@@ -135,6 +135,7 @@ export default function LoungePosPage() {
     });
 
     const [pendingRefunds, setPendingRefunds] = useState<any[]>([]);
+    const [processingRefundId, setProcessingRefundId] = useState<string | null>(null);
 
     // محرك الصوت
     const audioCtxRef = useRef<AudioContext | null>(null);
@@ -436,27 +437,59 @@ export default function LoungePosPage() {
         }
     };
 
-    // طلب الإلغاء أو التصفير
+    // طلب الإلغاء أو التصفير (الأمر 2 والأمر 3)
     const handleVoidRoom = async (voidType: 'time' | 'all') => {
         if (!activeManageRoom || isGlobalLoading) return;
         const confirmMsg = voidType === 'time'
-            ? 'تأكيد تصفير وقت الجلسة وإنهاء اللعب ومحاسبة الطلبات إن وُجدت؟'
-            : 'تأكيد إلغاء الغرفة بالكامل ومسح الوقت والطلبات؟';
+            ? 'تأكيد تصفير وقت العميل وإتاحة الغرفة فوراً؟\n(سيتم محاسبة العميل على المشاريب فقط، وتظل قيمة الوقت في عهدتك لحين قرار المدير)'
+            : 'تأكيد إلغاء الغرفة بالكامل وإتاحتها فوراً؟\n(تظل قيمة الوقت والمشاريب في عهدتك ولن تعود المنتجات للمخزن إلا بعد موافقة المدير)';
 
         if (!confirm(confirmMsg)) return;
 
         stopBuzzer(activeManageRoom._id);
+
+        const roomName = activeManageRoom.name;
+        const currentCharges = [...roomCharges];
+        const ordersTotal = currentCharges.reduce(
+            (sum, item) => sum + (Number(item.price) * (Number(item.qty) || 1)),
+            0
+        );
+
+        setIsGlobalLoading(true);
+        setLoadingMessage(voidType === 'time' ? 'جارٍ إتاحة الغرفة وإصدار فاتورة المشاريب...' : 'جارٍ إتاحة الغرفة ورفع طلب الإلغاء للمدير...');
         try {
-            await api.post('/lounge/refunds/request', {
+            const res = await api.post('/lounge/refunds/request', {
                 roomId: activeManageRoom._id,
                 voidType
             });
 
             // 1. إغلاق نافذة إدارة الغرفة
             setActiveManageRoom(null);
-            fetchLoungeData();
+
+            // 2. إظهار الفاتورة الحرارية للمشاريب فقط في حالة تصفير الوقت
+            if (voidType === 'time') {
+                const finalBill = res.data?.bill || {
+                    roomName: roomName,
+                    actualMinutes: 0,
+                    billedMinutes: 0,
+                    timeCost: 0,
+                    ordersCost: ordersTotal,
+                    total: ordersTotal,
+                    intervalsDetails: [{ mode: 'وقت مصفر (بانتظار اعتماد المدير)', billedMins: 0, cost: 0 }],
+                    chargesDetails: currentCharges
+                };
+
+                if (finalBill.total > 0 || finalBill.chargesDetails?.length > 0) {
+                    setCurrentBill(finalBill);
+                }
+            }
+
+            // 3. تحديث قائمة الغرف والوردية وطلبات المرتجع فوراً
+            await fetchLoungeData();
         } catch (err: any) {
-            alert(err.response?.data?.error || 'فشل رفع طلب الإلغاء');
+            alert(err.response?.data?.error || 'فشل تنفيذ العملية');
+        } finally {
+            setIsGlobalLoading(false);
         }
     };
 
@@ -576,13 +609,22 @@ export default function LoungePosPage() {
 
     // اعتماد أو رفض طلب المرتجع
     const handleProcessRefund = async (refundId: string, action: 'approve' | 'reject') => {
+        if (processingRefundId) return;
+        setProcessingRefundId(refundId);
         try {
-            await api.post('/lounge/refunds/process', { refundId, action });
+            const res = await api.post('/lounge/refunds/process', { refundId, action });
             setPendingRefunds(prev => prev.filter(r => r._id !== refundId));
-            alert(action === 'approve' ? 'تمت الموافقة على المرتجع بنجاح.' : 'تم رفض طلب المرتجع.');
-            fetchLoungeData();
+            alert(
+                res.data?.message ||
+                (action === 'approve'
+                    ? 'تمت الموافقة وحذف المبلغ من عهدة الكاشير بنجاح.'
+                    : 'تم رفض طلب المرتجع وإبقاء المبلغ في عهدة الكاشير.')
+            );
+            await Promise.all([fetchLoungeData(), fetchShiftsHistory()]);
         } catch (err: any) {
             alert(err.response?.data?.error || 'فشل معالجة المرتجع');
+        } finally {
+            setProcessingRefundId(null);
         }
     };
 
@@ -1644,19 +1686,21 @@ export default function LoungePosPage() {
                                                 <div>
                                                     <span className="font-bold text-rose-400 block text-xs">{r.description}</span>
                                                     <span className="text-[10px] text-slate-500 font-mono">
-                                                        المبلغ المحتسب: {r.amount} ج.م • الوقت: {new Date(r.createdAt).toLocaleTimeString('ar-EG')}
+                                                        المبلغ المعلّق بعهدة الكاشير: {r.amount} ج.م • الوقت: {new Date(r.createdAt).toLocaleTimeString('ar-EG')}
                                                     </span>
                                                 </div>
                                                 <div className="flex gap-1.5">
                                                     <button
+                                                        disabled={Boolean(processingRefundId)}
                                                         onClick={() => handleProcessRefund(r._id, 'approve')}
-                                                        className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-[11px]"
+                                                        className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-lg text-[11px]"
                                                     >
-                                                        قبول ✔️
+                                                        {processingRefundId === r._id ? 'جارٍ...' : 'قبول ✔️'}
                                                     </button>
                                                     <button
+                                                        disabled={Boolean(processingRefundId)}
                                                         onClick={() => handleProcessRefund(r._id, 'reject')}
-                                                        className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-lg text-[11px]"
+                                                        className="px-3 py-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 font-bold rounded-lg text-[11px]"
                                                     >
                                                         رفض ✖️
                                                     </button>
