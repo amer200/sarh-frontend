@@ -10,10 +10,9 @@ import {
     X, Check, Plus, Minus, VolumeX, ShieldAlert,
     RefreshCw, Trash2, ShieldCheck, KeyRound,
     RotateCcw, DollarSign, History, Layers, Edit3,
-    HelpCircle, Lock, Unlock, Calculator
+    HelpCircle, Lock, Unlock, Calculator, LogOut
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import AppSwitcher from '@/components/AppSwitcher';
 import SubscriptionModal from '@/components/SubscriptionModal';
 
 interface Room {
@@ -37,6 +36,7 @@ interface Room {
         playMode: 'single' | 'multi';
         status: string;
         chargesCount: number;
+        chargesTotal?: number;
     } | null;
 }
 
@@ -56,6 +56,7 @@ export default function LoungePosPage() {
     const [loading, setLoading] = useState(true);
     const [activeShift, setActiveShift] = useState<any>(null);
     const [cashierNameInput, setCashierNameInput] = useState('');
+    const [openingCashInput, setOpeningCashInput] = useState('0');
     const [currentTime, setCurrentTime] = useState(Date.now());
 
     // حالة الاشتراك
@@ -67,7 +68,9 @@ export default function LoungePosPage() {
     // تشغيل جهاز
     const [startModalRoom, setStartModalRoom] = useState<Room | null>(null);
     const [simTargetMins, setSimTargetMins] = useState(30);
+    const [psTargetMins, setPsTargetMins] = useState(0);
     const [isStartingRoom, setIsStartingRoom] = useState(false);
+    const [isMutatingCharge, setIsMutatingCharge] = useState(false);
     // قفل شاشة كامل لمنع أي نقرات متكررة أثناء انتظار استجابة السيرفر
     const [isGlobalLoading, setIsGlobalLoading] = useState(false);
     const [loadingMessage, setLoadingMessage] = useState('جارٍ معالجة الطلب وتحديث السيرفر...');
@@ -97,18 +100,21 @@ export default function LoungePosPage() {
     const [shiftNotes, setShiftNotes] = useState('');
     const [closingShiftLoading, setClosingShiftLoading] = useState(false);
 
-    // لوحة المدير
+    // لوحة المدير (التحقق عبر السيرفر بتوكن مؤقت محمي)
     const [showAdminPinModal, setShowAdminPinModal] = useState(false);
     const [adminPinInput, setAdminPinInput] = useState('');
-    const [adminPin, setAdminPin] = useState('1234');
+    const [verifyingPin, setVerifyingPin] = useState(false);
     const [showAdminModal, setShowAdminModal] = useState(false);
     const [adminActiveTab, setAdminActiveTab] = useState<'rooms' | 'products' | 'refunds' | 'shifts' | 'pin'>('rooms');
     const [newAdminPin, setNewAdminPin] = useState('');
     const [shiftsHistory, setShiftsHistory] = useState<any[]>([]);
 
-    // استعادة الرقم السري
+    // استعادة الرقم السري عبر كلمة مرور حساب المالك
     const [showForgotPinModal, setShowForgotPinModal] = useState(false);
+    const [ownerPasswordForReset, setOwnerPasswordForReset] = useState('');
     const [newRecoveredPin, setNewRecoveredPin] = useState('');
+    const [graceHoursLeft, setGraceHoursLeft] = useState(0);
+    const [isImpersonating, setIsImpersonating] = useState(false);
 
     // نموذج إضافة وتعديل الغرف
     const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
@@ -193,16 +199,16 @@ export default function LoungePosPage() {
             setActiveShift(shiftRes.data?.data || null);
             setPendingRefunds(refundsRes.data?.data || []);
 
-            if (menuRes.data?.data?.length > 0) {
-                setCafeProducts(menuRes.data.data.map((p: any) => ({ ...p, id: p._id || p.id })));
-            }
+            setCafeProducts((menuRes.data?.data || []).map((p: any) => ({ ...p, id: p._id || p.id })));
 
             if (subRes.data?.data?.lounge) {
                 const loungeSub = subRes.data.data.lounge;
                 setIsBlocked(Boolean(loungeSub.isBlocked));
                 setSubStatus(loungeSub.status || 'trial');
-                if (loungeSub.trialEndsAt) {
-                    const diff = new Date(loungeSub.trialEndsAt).getTime() - Date.now();
+                setGraceHoursLeft(Number(loungeSub.graceHoursLeft || 0));
+                const endTarget = loungeSub.expiresAt || loungeSub.trialEndsAt;
+                if (endTarget) {
+                    const diff = new Date(endTarget).getTime() - Date.now();
                     setDaysLeft(Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24))));
                 }
             }
@@ -223,14 +229,18 @@ export default function LoungePosPage() {
     };
 
     useEffect(() => {
-        const token = localStorage.getItem('sarh_token');
+        const token = sessionStorage.getItem('sarh_impersonate_token') || localStorage.getItem('sarh_token');
         if (!token) {
             router.push('/login');
             return;
         }
 
-        const savedPin = localStorage.getItem('sarh_lounge_pin');
-        if (savedPin) setAdminPin(savedPin);
+        if (sessionStorage.getItem('sarh_impersonate_token')) {
+            setIsImpersonating(true);
+        }
+
+        // إزالة أي بقايا قديمة للـ PIN المحلي
+        localStorage.removeItem('sarh_lounge_pin');
 
         fetchLoungeData();
 
@@ -238,24 +248,76 @@ export default function LoungePosPage() {
             setCurrentTime(Date.now());
         }, 1000);
 
+        // مزامنة تلقائية كل 15 ثانية لتحديث الشاشة بين أجهزة الكاشير وموبايل المالك
+        const syncInterval = setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+                fetchLoungeData();
+            }
+        }, 15000);
+
         return () => {
             clearInterval(timer);
+            clearInterval(syncInterval);
             Object.values(alarmsIntervalRef.current).forEach(clearInterval);
+            if (audioCtxRef.current) {
+                audioCtxRef.current.close().catch(() => null);
+                audioCtxRef.current = null;
+            }
         };
     }, []);
+
+    // تشغيل/إيقاف صافرة انتهاء الوقت عبر useEffect بدلاً من استدعائها أثناء الـ render
+    useEffect(() => {
+        const activeRoomIds = new Set<string>();
+
+        rooms.forEach((room) => {
+            const session = room.session;
+            if (!session) {
+                // تحرير حالة الكتم تلقائياً بمجرد فراغ الغرفة حتى تعمل الصافرة للجلسة التالية
+                if (alarmsIntervalRef.current[room._id]) {
+                    clearInterval(alarmsIntervalRef.current[room._id]);
+                    delete alarmsIntervalRef.current[room._id];
+                }
+                return;
+            }
+
+            activeRoomIds.add(room._id);
+            if (session.targetMinutes > 0) {
+                const startMs = new Date(session.startTime).getTime();
+                const diffSecs = Math.max(0, Math.floor((currentTime - startMs) / 1000));
+                if (diffSecs >= session.targetMinutes * 60 && !mutedRooms[room._id]) {
+                    startBuzzer(room._id);
+                }
+            }
+        });
+
+        setMutedRooms((prev) => {
+            let changed = false;
+            const next = { ...prev };
+            Object.keys(next).forEach((rid) => {
+                if (!activeRoomIds.has(rid) && next[rid]) {
+                    delete next[rid];
+                    changed = true;
+                }
+            });
+            return changed ? next : prev;
+        });
+    }, [rooms, currentTime, mutedRooms]);
 
     // فتح الوردية
     const handleStartShift = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!cashierNameInput.trim()) return;
+        const openingCash = Math.max(0, Number(openingCashInput) || 0);
         try {
             const res = await api.post('/lounge/shifts/open', {
                 cashierName: cashierNameInput.trim(),
-                openingCash: 0
+                openingCash
             });
             if (res.data?.data) {
                 setActiveShift(res.data.data);
                 setCashierNameInput('');
+                setOpeningCashInput('0');
                 fetchLoungeData();
             }
         } catch (err: any) {
@@ -263,6 +325,7 @@ export default function LoungePosPage() {
             if (existing) {
                 setActiveShift(existing);
                 setCashierNameInput('');
+                setOpeningCashInput('0');
                 fetchLoungeData();
                 return;
             }
@@ -296,33 +359,27 @@ export default function LoungePosPage() {
         }
     };
 
-    // فك الشيفت العالق
-    const handleForceCloseStuckShift = async () => {
-        if (!confirm('هل تريد إغلاق أي وردية صالة معلقة حالياً في السيرفر؟')) return;
-        try {
-            await api.post('/lounge/shifts/close', { actualCash: 0, notes: 'إغلاق طوارئ' });
-            alert('تم إنهاء الوردية المعلقة بنجاح، يمكنك الآن فتح وردية جديدة.');
-            setActiveShift(null);
-            fetchLoungeData();
-        } catch (err: any) {
-            alert(err.response?.data?.error || 'فشل إغلاق الوردية');
-        }
-    };
-
-    // تشغيل جهاز
+    // تشغيل جهاز (نقطة صريحة ومستقلة للبدء فقط)
     const executeStartRoom = async (consoleType: 'PS4' | 'PS5' | 'SIM', playMode: 'single' | 'multi', targetMinutes = 0) => {
         if (!startModalRoom || isStartingRoom || isGlobalLoading) return;
+        const targetRoomId = startModalRoom._id;
         setIsStartingRoom(true);
         setIsGlobalLoading(true);
         setLoadingMessage(`جارٍ بدء تشغيل ${startModalRoom.name}... يرجى الانتظار`);
         try {
-            await api.post('/lounge/toggle-room', {
-                roomId: startModalRoom._id,
+            await api.post('/lounge/sessions/start', {
+                roomId: targetRoomId,
                 consoleType,
                 playMode,
                 targetMinutes
             });
+            setMutedRooms(prev => {
+                const next = { ...prev };
+                delete next[targetRoomId];
+                return next;
+            });
             setStartModalRoom(null);
+            setPsTargetMins(0);
             await fetchLoungeData();
         } catch (err: any) {
             alert(err.response?.data?.error || 'فشل تشغيل الغرفة');
@@ -332,7 +389,7 @@ export default function LoungePosPage() {
         }
     };
 
-    // إنهاء الجلسة وإصدار الفاتورة
+    // إنهاء الجلسة وإصدار الفاتورة (نقطة صريحة ومحصّنة ذرياً للإيقاف فقط)
     const handleStopRoom = async (roomId: string) => {
         if (isGlobalLoading) return;
         if (!confirm('تأكيد إيقاف اللعب وإصدار الفاتورة؟')) return;
@@ -341,7 +398,7 @@ export default function LoungePosPage() {
         setIsGlobalLoading(true);
         setLoadingMessage('جارٍ إيقاف اللعب واحتساب الفاتورة وترحيل الوردية...');
         try {
-            const res = await api.post('/lounge/toggle-room', { roomId });
+            const res = await api.post('/lounge/sessions/stop', { roomId });
             setActiveManageRoom(null);
             setCurrentBill(res.data.bill);
             await fetchLoungeData();
@@ -369,9 +426,9 @@ export default function LoungePosPage() {
         }
     };
 
-    // إضافة طلب للغرفة
+    // إضافة طلب للغرفة (مع حماية ضد النقر المزدوج)
     const handleAddProductToRoom = async (product: ProductItem) => {
-        if (!activeManageRoom) return;
+        if (!activeManageRoom || isMutatingCharge) return;
 
         if (product.isCountable && product.stock <= 0) {
             alert(`نفذت كمية [${product.name}] من المخزن!`);
@@ -379,6 +436,7 @@ export default function LoungePosPage() {
         }
 
         const targetProductId = product._id || product.id;
+        setIsMutatingCharge(true);
 
         try {
             const res = await api.post('/lounge/charges', {
@@ -400,12 +458,15 @@ export default function LoungePosPage() {
             fetchLoungeData();
         } catch (err: any) {
             alert(err.response?.data?.error || 'فشل تسجيل الطلب بالسيرفر');
+        } finally {
+            setIsMutatingCharge(false);
         }
     };
 
     // إضافة طلب حر أو غرامة
     const handleAddCustomCharge = async (type: 'order' | 'penalty') => {
-        if (!activeManageRoom || !customChargeDesc.trim() || Number(customChargePrice) <= 0) return;
+        if (!activeManageRoom || isMutatingCharge || !customChargeDesc.trim() || Number(customChargePrice) <= 0) return;
+        setIsMutatingCharge(true);
         try {
             const res = await api.post('/lounge/charges', {
                 roomId: activeManageRoom._id,
@@ -422,18 +483,23 @@ export default function LoungePosPage() {
             fetchLoungeData();
         } catch (err: any) {
             alert(err.response?.data?.error || 'فشل إضافة الطلب الحر');
+        } finally {
+            setIsMutatingCharge(false);
         }
     };
 
     // حذف صنف من الغرفة النشطة مع إرجاع المخزن بالسيرفر
     const handleRemoveCharge = async (chargeId: string) => {
-        if (!activeManageRoom) return;
+        if (!activeManageRoom || isMutatingCharge) return;
+        setIsMutatingCharge(true);
         try {
             const res = await api.delete(`/lounge/charges/${activeManageRoom._id}/${chargeId}`);
             setRoomCharges(res.data.data || []);
             fetchLoungeData();
         } catch (err: any) {
             alert(err.response?.data?.error || 'فشل حذف الطلب');
+        } finally {
+            setIsMutatingCharge(false);
         }
     };
 
@@ -493,34 +559,94 @@ export default function LoungePosPage() {
         }
     };
 
-    // لوحة المدير
-    const handleVerifyAdminPin = () => {
-        if (adminPinInput.trim() === adminPin) {
-            setShowAdminPinModal(false);
-            setAdminPinInput('');
-            setShowAdminModal(true);
-            fetchShiftsHistory();
-        } else {
-            alert('الرقم السري غير صحيح! (الافتراضي: 1234)');
+    // لوحة المدير — التحقق المركزي الآمن عبر السيرفر
+    const handleVerifyAdminPin = async () => {
+        if (!adminPinInput.trim()) return;
+        setVerifyingPin(true);
+        try {
+            const res = await api.post('/lounge/verify-pin', { pin: adminPinInput.trim() });
+            if (res.data?.managerToken) {
+                sessionStorage.setItem('sarh_lounge_manager_token', res.data.managerToken);
+                setShowAdminPinModal(false);
+                setAdminPinInput('');
+                setShowAdminModal(true);
+                fetchShiftsHistory();
+            }
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'الرقم السري غير صحيح');
+        } finally {
+            setVerifyingPin(false);
         }
     };
 
-    const handleRecoverPin = () => {
-        const pinToSet = newRecoveredPin.trim() || '1234';
-        setAdminPin(pinToSet);
-        localStorage.setItem('sarh_lounge_pin', pinToSet);
-        setShowForgotPinModal(false);
-        setNewRecoveredPin('');
-        alert(`تم تعيين الرقم السري الجديد بنجاح: (${pinToSet})`);
-        setShowAdminPinModal(true);
+    const handleCloseAdminModal = () => {
+        sessionStorage.removeItem('sarh_lounge_manager_token');
+        setShowAdminModal(false);
     };
 
-    const handleChangePin = () => {
-        if (!newAdminPin.trim()) return;
-        setAdminPin(newAdminPin.trim());
-        localStorage.setItem('sarh_lounge_pin', newAdminPin.trim());
-        setNewAdminPin('');
-        alert('تم حفظ وتحديث الرقم السري بنجاح!');
+    const handleRecoverPin = async () => {
+        if (!ownerPasswordForReset || !/^\d{4,8}$/.test(newRecoveredPin.trim())) {
+            alert('يرجى إدخال كلمة مرور حساب المالك ورقم سري جديد من 4 إلى 8 أرقام');
+            return;
+        }
+        setVerifyingPin(true);
+        try {
+            const res = await api.post('/lounge/reset-pin', {
+                accountPassword: ownerPasswordForReset,
+                newPin: newRecoveredPin.trim()
+            });
+            if (res.data?.managerToken) {
+                sessionStorage.setItem('sarh_lounge_manager_token', res.data.managerToken);
+            }
+            setShowForgotPinModal(false);
+            setOwnerPasswordForReset('');
+            setNewRecoveredPin('');
+            alert(res.data?.message || 'تمت استعادة وتعيين الرقم السري الجديد بنجاح');
+            setShowAdminModal(true);
+            fetchShiftsHistory();
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'فشل استعادة الرقم السري');
+        } finally {
+            setVerifyingPin(false);
+        }
+    };
+
+    const handleChangePin = async () => {
+        const cleanPin = newAdminPin.trim();
+        if (!/^\d{4,8}$/.test(cleanPin)) {
+            alert('يجب أن يتكون الرقم السري الجديد من 4 إلى 8 أرقام فقط');
+            return;
+        }
+        setVerifyingPin(true);
+        try {
+            const res = await api.patch('/lounge/update-pin', { newPin: cleanPin });
+            if (res.data?.managerToken) {
+                sessionStorage.setItem('sarh_lounge_manager_token', res.data.managerToken);
+            }
+            setNewAdminPin('');
+            alert(res.data?.message || 'تم حفظ وتشفير الرقم السري في قاعدة البيانات بنجاح!');
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'فشل تحديث الرقم السري');
+        } finally {
+            setVerifyingPin(false);
+        }
+    };
+
+    const handleLogout = () => {
+        if (isImpersonating) {
+            sessionStorage.removeItem('sarh_impersonate_token');
+            sessionStorage.removeItem('sarh_impersonate_subdomain');
+            sessionStorage.removeItem('sarh_lounge_manager_token');
+            window.close();
+            router.replace('/admin');
+            return;
+        }
+        sessionStorage.clear();
+        localStorage.removeItem('sarh_token');
+        localStorage.removeItem('sarh_user');
+        localStorage.removeItem('sarh_role');
+        localStorage.removeItem('sarh_tenant_subdomain');
+        router.replace('/login');
     };
 
     // حفظ الغرفة في قاعدة البيانات
@@ -628,14 +754,17 @@ export default function LoungePosPage() {
         }
     };
 
-    // الكافيتريا والترحيل
+    // الكافيتريا والترحيل (مع التحقق من المخزون + تحكم كامل في الكمية + منع ابتلاع الأخطاء)
     const addToCafeCart = (prod: ProductItem) => {
-        if (prod.isCountable && prod.stock <= 0) {
-            alert(`نفذت كمية [${prod.name}] من المخزن!`);
+        const prodKey = prod._id || prod.id || prod.name;
+        const existingInCart = cafeCart.find(i => (i._id === prodKey || i.id === prodKey || i.name === prod.name));
+        const nextQty = (existingInCart?.qty || 0) + 1;
+
+        if (prod.isCountable && nextQty > prod.stock) {
+            alert(`الكمية المتاحة بالمخزن للصنف [${prod.name}] هي (${prod.stock}) فقط!`);
             return;
         }
 
-        const prodKey = prod._id || prod.id || prod.name;
         setCafeCart(prev => {
             const exists = prev.some(i => (i._id === prodKey || i.id === prodKey || i.name === prod.name));
             if (exists) {
@@ -643,6 +772,20 @@ export default function LoungePosPage() {
             }
             return [...prev, { ...prod, id: prodKey, qty: 1 }];
         });
+    };
+
+    const updateCafeCartQty = (itemKey: string | number, delta: number) => {
+        setCafeCart(prev => prev.flatMap(item => {
+            const key = item._id || item.id || item.name;
+            if (key !== itemKey) return [item];
+            const nextQty = (item.qty || 1) + delta;
+            if (nextQty <= 0) return [];
+            if (item.isCountable && nextQty > item.stock) {
+                alert(`الرصيد المتاح للصنف [${item.name}] هو (${item.stock}) فقط!`);
+                return [item];
+            }
+            return [{ ...item, qty: nextQty }];
+        }));
     };
 
     const addCustomToCafe = (type: 'order' | 'penalty') => {
@@ -660,35 +803,45 @@ export default function LoungePosPage() {
     };
 
     const handleConfirmCafeSale = async () => {
-        if (cafeCart.length === 0) return;
-        const total = cafeCart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+        if (cafeCart.length === 0 || isGlobalLoading) return;
 
+        setIsGlobalLoading(true);
+        setLoadingMessage('جارٍ تسجيل مبيعات الكافيتريا وتحديث المخزون والدرج...');
         try {
-            await api.post('/lounge/direct-order', {
+            const res = await api.post('/lounge/direct-order', {
                 items: cafeCart.map(c => ({
-                    productId: c._id || c.id,
+                    productId: c._id || null,
                     name: c.name,
-                    price: c.price,
-                    qty: c.qty
+                    price: Number(c.price),
+                    qty: Number(c.qty || 1)
                 }))
             });
-        } catch (err: any) {
-            console.error('Failed to sync cafe sale to DB:', err);
-        }
 
-        setCurrentBill({
-            roomName: 'كافيتريا (بيع مباشر)',
-            actualMinutes: 0,
-            billedMinutes: 0,
-            timeCost: 0,
-            ordersCost: total,
-            total,
-            intervalsDetails: [],
-            chargesDetails: cafeCart.map(i => ({ description: `${i.qty}x ${i.name}`, price: i.price * i.qty }))
-        });
-        setCafeCart([]);
-        setShowCafeModal(false);
-        fetchLoungeData();
+            const confirmedItems = res.data?.items || cafeCart;
+            const confirmedTotal = Number(res.data?.total ?? cafeCart.reduce((sum, item) => sum + (item.price * item.qty), 0));
+
+            setCurrentBill({
+                roomName: 'كافيتريا (بيع مباشر)',
+                actualMinutes: 0,
+                billedMinutes: 0,
+                timeCost: 0,
+                ordersCost: confirmedTotal,
+                total: confirmedTotal,
+                intervalsDetails: [],
+                chargesDetails: confirmedItems.map((i: any) => ({
+                    description: i.name,
+                    price: Number(i.price),
+                    qty: Number(i.qty || 1)
+                }))
+            });
+            setCafeCart([]);
+            setShowCafeModal(false);
+            await fetchLoungeData();
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'فشل تسجيل مبيعات الكافيتريا في السيرفر — لم يتم إصدار الفاتورة');
+        } finally {
+            setIsGlobalLoading(false);
+        }
     };
 
     const openManageModal = async (room: Room) => {
@@ -719,15 +872,30 @@ export default function LoungePosPage() {
                             <h2 className="text-lg font-black text-white">صَرْح Lounge • بدء الوردية</h2>
                             <p className="text-xs text-slate-400 mt-1">سجل اسم الكاشير لبدء تشغيل طاولات وأجهزة اللعب</p>
                         </div>
-                        <form onSubmit={handleStartShift} className="space-y-3">
-                            <input
-                                type="text"
-                                required
-                                placeholder="اسم الكاشير المسؤول..."
-                                value={cashierNameInput}
-                                onChange={e => setCashierNameInput(e.target.value)}
-                                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-center text-sm text-white focus:outline-none focus:border-violet-500"
-                            />
+                        <form onSubmit={handleStartShift} className="space-y-3 text-right">
+                            <div>
+                                <label className="text-[11px] text-slate-400 block mb-1">اسم الكاشير المسؤول:</label>
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="اسم الكاشير المسؤول..."
+                                    value={cashierNameInput}
+                                    onChange={e => setCashierNameInput(e.target.value)}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-center text-sm text-white focus:outline-none focus:border-violet-500"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-[11px] text-slate-400 block mb-1">الرصيد الافتتاحي بالدرج (ج.م):</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    placeholder="0"
+                                    value={openingCashInput}
+                                    onChange={e => setOpeningCashInput(e.target.value)}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center text-sm font-mono text-white focus:outline-none focus:border-violet-500"
+                                />
+                            </div>
                             <Button type="submit" className="w-full py-3 bg-violet-600 hover:bg-violet-500 text-white font-black text-xs rounded-xl shadow-lg">
                                 فتح الوردية وبدء العمل
                             </Button>
@@ -741,19 +909,12 @@ export default function LoungePosPage() {
                                     if (res?.data?.data) {
                                         setActiveShift(res.data.data);
                                     } else {
-                                        alert('لا توجد بيانات وردية صالة مسجلة حالياً');
+                                        alert('لا توجد بيانات وردية صالة مفتوحة حالياً');
                                     }
                                 }}
                                 className="text-violet-400 hover:text-violet-300 font-bold py-1"
                             >
                                 🔄 استئناف الوردية المفتوحة حالياً
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleForceCloseStuckShift}
-                                className="text-rose-400 hover:text-rose-300 font-bold py-1 bg-rose-500/10 hover:bg-rose-500/20 rounded-xl transition"
-                            >
-                                ⚠️ إغلاق الوردية العالقة فوراً
                             </button>
                         </div>
                     </div>
@@ -761,19 +922,25 @@ export default function LoungePosPage() {
             )}
 
             {/* Header */}
-            <header className="h-16 border-b border-slate-800 bg-slate-900/60 px-6 flex items-center justify-between shrink-0">
+            <header className="min-h-16 py-2 border-b border-slate-800 bg-slate-900/60 px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-3">
-                    <AppSwitcher />
-                    <div className="w-9 h-9 rounded-xl bg-violet-600/10 border border-violet-500/20 text-violet-400 flex items-center justify-center font-black">
+                    <div className="w-9 h-9 rounded-xl bg-violet-600/15 border border-violet-500/30 text-violet-400 flex items-center justify-center font-black">
                         <Gamepad2 size={20} />
                     </div>
                     <div>
-                        <h1 className="text-sm font-bold text-white leading-tight">صَرْح Lounge — إدارة الألعاب والكافيه</h1>
+                        <h1 className="text-sm font-bold text-white leading-tight flex items-center gap-2">
+                            صَرْح Lounge — إدارة الألعاب والكافيه
+                            {isImpersonating && (
+                                <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px]">
+                                    معاينة إدارة
+                                </span>
+                            )}
+                        </h1>
                         <p className="text-[11px] text-slate-400">البلايستيشن، المحاكيات، وجلسات الوقت المفتوح والمحدد</p>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                     <button
                         onClick={() => setShowCafeModal(true)}
                         className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 shadow-lg shadow-emerald-600/20 transition"
@@ -783,7 +950,7 @@ export default function LoungePosPage() {
 
                     <button
                         onClick={() => setShowAdminPinModal(true)}
-                        className="bg-slate-900 hover:bg-slate-850 border border-slate-800 text-rose-400 px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 transition"
+                        className="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-rose-400 px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 transition"
                     >
                         🛠️ لوحة المدير
                     </button>
@@ -806,6 +973,12 @@ export default function LoungePosPage() {
                         </button>
                     )}
 
+                    {subStatus === 'pending_approval' && (
+                        <span className="bg-sky-500/10 border border-sky-500/30 text-sky-400 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5">
+                            <Clock size={14} /> قيد المراجعة ({graceHoursLeft} س سماح)
+                        </span>
+                    )}
+
                     <button
                         onClick={() => {
                             if (activeShift) {
@@ -816,6 +989,14 @@ export default function LoungePosPage() {
                         className="bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition"
                     >
                         <PowerOff size={14} /> تقفيل الوردية
+                    </button>
+
+                    <button
+                        onClick={handleLogout}
+                        className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition"
+                        title={isImpersonating ? 'إغلاق المعاينة' : 'تسجيل الخروج'}
+                    >
+                        <LogOut size={15} />
                     </button>
                 </div>
             </header>
@@ -849,7 +1030,6 @@ export default function LoungePosPage() {
                                     const leftSecs = totalTargetSecs - diffSecs;
                                     if (leftSecs <= 0) {
                                         isOverdue = true;
-                                        startBuzzer(room._id);
                                     } else {
                                         const h = Math.floor(leftSecs / 3600).toString().padStart(2, '0');
                                         const m = Math.floor((leftSecs % 3600) / 60).toString().padStart(2, '0');
@@ -871,10 +1051,11 @@ export default function LoungePosPage() {
                                         if (isBusy) {
                                             openManageModal(room);
                                         } else {
+                                            setPsTargetMins(0);
                                             setStartModalRoom(room);
                                         }
                                     }}
-                                    className={`p-5 rounded-3xl border transition flex flex-col justify-between cursor-pointer active:scale-98 shadow-xl relative ${isOverdue
+                                    className={`p-5 rounded-3xl border transition flex flex-col justify-between cursor-pointer active:scale-95 shadow-xl relative ${isOverdue
                                         ? 'bg-rose-950/80 border-rose-500 animate-pulse'
                                         : isBusy
                                             ? 'bg-slate-900 border-rose-500/40 hover:border-rose-500'
@@ -890,7 +1071,9 @@ export default function LoungePosPage() {
                                                 <div>
                                                     <h3 className="font-black text-white text-sm">{room.name}</h3>
                                                     <span className="text-[10px] text-slate-400 block font-mono">
-                                                        {room.deviceType === 'SIM' ? 'محاكي قيادة' : 'PlayStation'}
+                                                        {isBusy
+                                                            ? `${session?.consoleType || (room.deviceType === 'SIM' ? 'SIM' : 'PS')}${session?.targetMinutes ? ` • ${session.targetMinutes}د` : ' • مفتوح'}`
+                                                            : (room.deviceType === 'SIM' ? 'محاكي قيادة' : 'PlayStation')}
                                                     </span>
                                                 </div>
                                             </div>
@@ -940,7 +1123,7 @@ export default function LoungePosPage() {
                                         )}
                                         {session?.chargesCount ? (
                                             <span className="text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-md shrink-0">
-                                                {session.chargesCount} طلبات
+                                                {session.chargesCount} طلبات{session.chargesTotal ? ` (${session.chargesTotal} ج)` : ''}
                                             </span>
                                         ) : null}
                                     </div>
@@ -995,14 +1178,39 @@ export default function LoungePosPage() {
                             </div>
                         ) : (
                             <div className="space-y-3 pt-2">
-                                <p className="text-slate-400 text-right font-bold">حدد نوع الكونسول ونمط اللعب المتوفر لهذه الغرفة:</p>
+                                <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-2">
+                                    <label className="text-slate-400 block text-right font-bold">1. اختر مدة الجلسة (مفتوح أو وقت محدد بجرس):</label>
+                                    <div className="grid grid-cols-5 gap-1.5">
+                                        {[
+                                            { m: 0, label: 'مفتوح ♾️' },
+                                            { m: 30, label: '30 د' },
+                                            { m: 60, label: 'ساعة' },
+                                            { m: 90, label: 'ساعة ونص' },
+                                            { m: 120, label: 'ساعتين' }
+                                        ].map(opt => (
+                                            <button
+                                                key={opt.m}
+                                                type="button"
+                                                onClick={() => setPsTargetMins(opt.m)}
+                                                className={`py-2 px-1 rounded-xl font-bold text-[10px] border transition ${psTargetMins === opt.m
+                                                    ? 'bg-violet-600 border-violet-500 text-white shadow'
+                                                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                                                    }`}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <p className="text-slate-400 text-right font-bold">2. حدد نوع الكونسول ونمط اللعب:</p>
                                 <div className="grid grid-cols-2 gap-2.5">
                                     {startModalRoom.supportsPS4 !== false && (
                                         <>
                                             <button
                                                 disabled={isStartingRoom}
-                                                onClick={() => executeStartRoom('PS4', 'single', 0)}
-                                                className={`p-3.5 bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-violet-500 rounded-2xl text-center space-y-1 transition ${isStartingRoom ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                onClick={() => executeStartRoom('PS4', 'single', psTargetMins)}
+                                                className={`p-3.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-violet-500 rounded-2xl text-center space-y-1 transition ${isStartingRoom ? 'opacity-50 cursor-not-allowed' : ''}`}
                                             >
                                                 <span className="font-mono font-bold text-violet-400 block">PS4</span>
                                                 <span className="font-bold text-white block">👤 فردي</span>
@@ -1011,8 +1219,8 @@ export default function LoungePosPage() {
 
                                             <button
                                                 disabled={isStartingRoom}
-                                                onClick={() => executeStartRoom('PS4', 'multi', 0)}
-                                                className={`p-3.5 bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-violet-500 rounded-2xl text-center space-y-1 transition ${isStartingRoom ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                onClick={() => executeStartRoom('PS4', 'multi', psTargetMins)}
+                                                className={`p-3.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-violet-500 rounded-2xl text-center space-y-1 transition ${isStartingRoom ? 'opacity-50 cursor-not-allowed' : ''}`}
                                             >
                                                 <span className="font-mono font-bold text-violet-400 block">PS4</span>
                                                 <span className="font-bold text-white block">👥 Multi (زوجي)</span>
@@ -1025,8 +1233,8 @@ export default function LoungePosPage() {
                                         <>
                                             <button
                                                 disabled={isStartingRoom}
-                                                onClick={() => executeStartRoom('PS5', 'single', 0)}
-                                                className={`p-3.5 bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-rose-500 rounded-2xl text-center space-y-1 transition ${isStartingRoom ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                onClick={() => executeStartRoom('PS5', 'single', psTargetMins)}
+                                                className={`p-3.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-rose-500 rounded-2xl text-center space-y-1 transition ${isStartingRoom ? 'opacity-50 cursor-not-allowed' : ''}`}
                                             >
                                                 <span className="font-mono font-bold text-rose-400 block">PS5</span>
                                                 <span className="font-bold text-white block">👤 فردي</span>
@@ -1035,8 +1243,8 @@ export default function LoungePosPage() {
 
                                             <button
                                                 disabled={isStartingRoom}
-                                                onClick={() => executeStartRoom('PS5', 'multi', 0)}
-                                                className={`p-3.5 bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-rose-500 rounded-2xl text-center space-y-1 transition ${isStartingRoom ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                onClick={() => executeStartRoom('PS5', 'multi', psTargetMins)}
+                                                className={`p-3.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-rose-500 rounded-2xl text-center space-y-1 transition ${isStartingRoom ? 'opacity-50 cursor-not-allowed' : ''}`}
                                             >
                                                 <span className="font-mono font-bold text-rose-400 block">PS5</span>
                                                 <span className="font-bold text-white block">👥 Multi (زوجي)</span>
@@ -1089,14 +1297,21 @@ export default function LoungePosPage() {
                             <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 bg-slate-950 rounded-2xl border border-slate-800">
                                 {cafeProducts.map((prod, idx) => {
                                     const prodKey = prod._id || prod.id || `menu-btn-${idx}`;
+                                    const outOfStock = prod.isCountable && prod.stock <= 0;
                                     return (
                                         <button
                                             key={prodKey}
+                                            disabled={isMutatingCharge || outOfStock}
                                             onClick={() => handleAddProductToRoom(prod)}
-                                            className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-emerald-500/50 text-slate-200 text-[11px] font-bold flex items-center gap-1.5 transition active:scale-95"
+                                            className={`px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-[11px] font-bold flex items-center gap-1.5 transition active:scale-95 ${outOfStock ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-800 hover:border-emerald-500/50'}`}
                                         >
                                             <span>{prod.name}</span>
                                             <span className="text-emerald-400 font-mono font-bold">({prod.price} ج)</span>
+                                            {prod.isCountable && (
+                                                <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${prod.stock <= 3 ? 'bg-rose-500/20 text-rose-400' : 'bg-slate-800 text-slate-400'}`}>
+                                                    {prod.stock}
+                                                </span>
+                                            )}
                                         </button>
                                     );
                                 })}
@@ -1206,7 +1421,7 @@ export default function LoungePosPage() {
                         <input
                             type="password"
                             autoFocus
-                            placeholder="الرقم السري (الافتراضي 1234)..."
+                            placeholder="أدخل الرقم السري للمدير..."
                             value={adminPinInput}
                             onChange={e => setAdminPinInput(e.target.value)}
                             onKeyDown={e => e.key === 'Enter' && handleVerifyAdminPin()}
@@ -1214,10 +1429,11 @@ export default function LoungePosPage() {
                         />
                         <div className="flex gap-2">
                             <Button
+                                disabled={verifyingPin}
                                 onClick={handleVerifyAdminPin}
                                 className="flex-1 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl"
                             >
-                                دخول
+                                {verifyingPin ? 'جارٍ التحقق...' : 'دخول'}
                             </Button>
                             <button
                                 onClick={() => { setShowAdminPinModal(false); setAdminPinInput(''); }}
@@ -1235,14 +1451,14 @@ export default function LoungePosPage() {
                                 }}
                                 className="text-xs text-rose-400 hover:underline font-bold inline-flex items-center gap-1"
                             >
-                                <HelpCircle size={13} /> نسيت كلمة السر؟
+                                <HelpCircle size={13} /> نسيت كلمة السر؟ (لمالك الصالة)
                             </button>
                         </div>
                     </div>
                 </div>
             )}
 
-            {/* MODAL 3.1: استعادة كلمة السر */}
+            {/* MODAL 3.1: استعادة كلمة السر بكلمة مرور حساب المالك */}
             {showForgotPinModal && (
                 <div className="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
                     <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl text-xs">
@@ -1252,30 +1468,48 @@ export default function LoungePosPage() {
                         <div>
                             <h3 className="text-sm font-black text-white">استعادة الرقم السري لمدير الصالة</h3>
                             <p className="text-[11px] text-slate-400 mt-1">
-                                أدخل الـ PIN الجديد الذي ترغب في تعيينه للصالة فورياً:
+                                لحماية الصالة، يلزم إدخال <b className="text-white">كلمة مرور حساب المالك</b> لتعيين PIN جديد:
                             </p>
                         </div>
 
-                        <div className="space-y-2 text-right">
-                            <label className="text-slate-300 font-bold block text-[11px] pt-1">الرقم السري الجديد:</label>
-                            <input
-                                type="text"
-                                placeholder="مثال: 1234 أو 5555"
-                                value={newRecoveredPin}
-                                onChange={e => setNewRecoveredPin(e.target.value)}
-                                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white font-mono text-center focus:outline-none focus:border-amber-500"
-                            />
+                        <div className="space-y-3 text-right">
+                            <div>
+                                <label className="text-slate-300 font-bold block text-[11px] mb-1">كلمة مرور حساب المالك:</label>
+                                <input
+                                    type="password"
+                                    placeholder="••••••••"
+                                    value={ownerPasswordForReset}
+                                    onChange={e => setOwnerPasswordForReset(e.target.value)}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white focus:outline-none focus:border-amber-500"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-slate-300 font-bold block text-[11px] mb-1">الرقم السري الجديد (4 إلى 8 أرقام):</label>
+                                <input
+                                    type="password"
+                                    inputMode="numeric"
+                                    placeholder="مثال: 5588"
+                                    value={newRecoveredPin}
+                                    onChange={e => setNewRecoveredPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white font-mono text-center tracking-widest focus:outline-none focus:border-amber-500"
+                                />
+                            </div>
                         </div>
 
                         <div className="flex gap-2 pt-2">
                             <Button
+                                disabled={verifyingPin}
                                 onClick={handleRecoverPin}
                                 className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs rounded-xl"
                             >
-                                تأكيد وتعيين الـ PIN
+                                {verifyingPin ? 'جارٍ التحقق...' : 'تأكيد وتعيين الـ PIN'}
                             </Button>
                             <button
-                                onClick={() => setShowForgotPinModal(false)}
+                                onClick={() => {
+                                    setShowForgotPinModal(false);
+                                    setOwnerPasswordForReset('');
+                                    setNewRecoveredPin('');
+                                }}
                                 className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl"
                             >
                                 إلغاء
@@ -1294,7 +1528,13 @@ export default function LoungePosPage() {
                                 <ShieldCheck size={20} className="text-rose-400" />
                                 <h2 className="text-base font-black text-white">لوحة مدير الصالة والأجهزة (Lounge Control)</h2>
                             </div>
-                            <button onClick={() => setShowAdminModal(false)}><X size={18} className="text-slate-400" /></button>
+                            <button
+                                onClick={handleCloseAdminModal}
+                                className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold flex items-center gap-1"
+                                title="إغلاق وقفل لوحة المدير"
+                            >
+                                <Lock size={13} /> قفل وإغلاق
+                            </button>
                         </div>
 
                         <div className="flex bg-slate-950 p-1 rounded-2xl border border-slate-800 gap-1">
@@ -1770,16 +2010,21 @@ export default function LoungePosPage() {
                         {/* PIN */}
                         {adminActiveTab === 'pin' && (
                             <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 max-w-sm mx-auto space-y-3">
-                                <h4 className="font-bold text-white text-xs">تغيير الرقم السري لمدير الصالة:</h4>
+                                <h4 className="font-bold text-white text-xs">تغيير الرقم السري لمدير الصالة (يُحفظ مشفراً في قاعدة البيانات):</h4>
                                 <input
                                     type="password"
-                                    placeholder="أدخل رقماً سرياً جديداً..."
+                                    inputMode="numeric"
+                                    placeholder="4 إلى 8 أرقام جديدة..."
                                     value={newAdminPin}
-                                    onChange={e => setNewAdminPin(e.target.value)}
-                                    className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-white font-mono text-center text-sm"
+                                    onChange={e => setNewAdminPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                                    className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-white font-mono text-center text-sm tracking-widest"
                                 />
-                                <Button onClick={handleChangePin} className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl">
-                                    حفظ الرقم السري
+                                <Button
+                                    disabled={verifyingPin}
+                                    onClick={handleChangePin}
+                                    className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl"
+                                >
+                                    {verifyingPin ? 'جارٍ الحفظ...' : 'حفظ وتشفير الرقم السري'}
                                 </Button>
                             </div>
                         )}
@@ -1828,13 +2073,22 @@ export default function LoungePosPage() {
                                 <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto">
                                     {cafeProducts.filter(p => p.type === 'order').map((p, idx) => {
                                         const prodKey = p._id || p.id || `cafe-grid-${idx}`;
+                                        const outOfStock = p.isCountable && p.stock <= 0;
                                         return (
                                             <button
                                                 key={prodKey}
+                                                disabled={outOfStock}
                                                 onClick={() => addToCafeCart(p)}
-                                                className="p-3 bg-slate-950 hover:bg-slate-850 border border-slate-800 rounded-xl text-right transition flex justify-between items-center"
+                                                className={`p-3 bg-slate-950 border border-slate-800 rounded-xl text-right transition flex justify-between items-center ${outOfStock ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-800 hover:border-emerald-500/40'}`}
                                             >
-                                                <span className="font-bold text-white">{p.name}</span>
+                                                <div>
+                                                    <span className="font-bold text-white block">{p.name}</span>
+                                                    {p.isCountable && (
+                                                        <span className={`text-[10px] font-mono ${p.stock <= 3 ? 'text-rose-400' : 'text-slate-500'}`}>
+                                                            متاح: {p.stock}
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <span className="font-mono text-emerald-400 font-bold">{p.price} ج</span>
                                             </button>
                                         );
@@ -1844,16 +2098,49 @@ export default function LoungePosPage() {
 
                             <div className="col-span-5 bg-slate-950 rounded-2xl border border-slate-800 p-3.5 flex flex-col justify-between space-y-2">
                                 <div>
-                                    <h4 className="font-bold text-white text-xs mb-2">سلة الطلبات:</h4>
-                                    <div className="space-y-1 max-h-40 overflow-y-auto">
+                                    <div className="flex justify-between items-center mb-2">
+                                        <h4 className="font-bold text-white text-xs">سلة الطلبات:</h4>
+                                        {cafeCart.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setCafeCart([])}
+                                                className="text-[10px] text-rose-400 hover:underline font-bold"
+                                            >
+                                                تفريغ السلة
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="space-y-1.5 max-h-44 overflow-y-auto">
                                         {cafeCart.length === 0 ? (
                                             <p className="text-slate-600 text-center py-4">السلة فارغة</p>
-                                        ) : cafeCart.map((item, idx) => (
-                                            <div key={item._id || item.id || `cart-row-${idx}`} className="flex justify-between items-center p-1.5 bg-slate-900 rounded-lg text-[11px]">
-                                                <span>{item.qty}x {item.name}</span>
-                                                <span className="font-mono font-bold text-white">{item.price * item.qty} ج</span>
-                                            </div>
-                                        ))}
+                                        ) : cafeCart.map((item, idx) => {
+                                            const itemKey = item._id || item.id || item.name;
+                                            return (
+                                                <div key={itemKey || `cart-row-${idx}`} className="flex justify-between items-center gap-1.5 p-1.5 bg-slate-900 rounded-lg text-[11px]">
+                                                    <span className="truncate flex-1 font-bold text-slate-200">{item.name}</span>
+                                                    <div className="flex items-center gap-1 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => updateCafeCartQty(itemKey, -1)}
+                                                            className="w-5 h-5 rounded bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-400 flex items-center justify-center"
+                                                        >
+                                                            <Minus size={10} />
+                                                        </button>
+                                                        <span className="font-mono w-5 text-center font-bold text-white">{item.qty}</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => updateCafeCartQty(itemKey, 1)}
+                                                            className="w-5 h-5 rounded bg-slate-800 hover:bg-emerald-500/20 text-slate-300 hover:text-emerald-400 flex items-center justify-center"
+                                                        >
+                                                            <Plus size={10} />
+                                                        </button>
+                                                    </div>
+                                                    <span className="font-mono font-bold text-emerald-400 w-12 text-left shrink-0">
+                                                        {(item.price * item.qty).toFixed(0)} ج
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 </div>
 
@@ -1878,55 +2165,63 @@ export default function LoungePosPage() {
                 </div>
             )}
 
-            {/* MODAL 6: الفاتورة الحرارية */}
+            {/* MODAL 6: الفاتورة الحرارية (80mm Ready) */}
             {currentBill && (
                 <div className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4">
-                    <div className="bg-white text-slate-950 rounded-3xl p-6 max-w-xs w-full text-xs space-y-3 font-sans shadow-2xl">
-                        <div className="text-center pb-2 border-b border-dashed border-slate-300">
+                    <div className="thermal-print-area bg-white text-slate-950 rounded-3xl p-6 max-w-xs w-full text-xs space-y-3 font-sans shadow-2xl">
+                        <div className="text-center pb-2 border-b border-dashed border-slate-400">
                             <h3 className="font-black text-base">صَرْح LOUNGE</h3>
-                            <h4 className="font-bold text-slate-700">{currentBill.roomName}</h4>
+                            <h4 className="font-bold text-slate-800">
+                                {currentBill.roomName}{currentBill.consoleType ? ` (${currentBill.consoleType})` : ''}
+                            </h4>
                             <p className="text-[10px] text-slate-500 font-mono mt-0.5">{new Date().toLocaleString('ar-EG')}</p>
                         </div>
 
                         {currentBill.intervalsDetails?.length > 0 && (
-                            <div className="space-y-1 py-1 border-b border-dashed border-slate-300 text-[11px]">
-                                <span className="font-bold block">حساب الوقت:</span>
+                            <div className="space-y-1 py-1 border-b border-dashed border-slate-400 text-[11px]">
+                                <span className="font-bold block">تفاصيل الوقت:</span>
                                 {currentBill.intervalsDetails.map((inv: any, idx: number) => (
-                                    <div key={idx} className="flex justify-between text-slate-600">
+                                    <div key={idx} className="flex justify-between text-slate-700">
                                         <span>{inv.mode} ({inv.billedMins} دقيقة)</span>
-                                        <span className="font-mono font-bold text-slate-950">{inv.cost} ج</span>
+                                        <span className="font-mono font-bold text-slate-950">{Number(inv.cost || 0).toFixed(2)} ج</span>
                                     </div>
                                 ))}
                                 <div className="flex justify-between font-bold pt-1 text-slate-900">
                                     <span>إجمالي الوقت:</span>
-                                    <span className="font-mono">{currentBill.timeCost} ج.م</span>
+                                    <span className="font-mono">{Number(currentBill.timeCost || 0).toFixed(2)} ج.م</span>
                                 </div>
                             </div>
                         )}
 
                         {currentBill.chargesDetails?.length > 0 && (
-                            <div className="space-y-1 py-1 border-b border-dashed border-slate-300 text-[11px]">
+                            <div className="space-y-1 py-1 border-b border-dashed border-slate-400 text-[11px]">
                                 <span className="font-bold block">المشاريب والطلبات:</span>
-                                {currentBill.chargesDetails.map((c: any, idx: number) => (
-                                    <div key={idx} className="flex justify-between text-slate-600">
-                                        <span>{c.description}</span>
-                                        <span className="font-mono font-bold text-slate-950">{c.price * (c.qty || 1)} ج</span>
-                                    </div>
-                                ))}
+                                {currentBill.chargesDetails.map((c: any, idx: number) => {
+                                    const qty = Number(c.qty || 1);
+                                    const lineTotal = Number(c.price || 0) * qty;
+                                    return (
+                                        <div key={idx} className="flex justify-between text-slate-700">
+                                            <span>{qty > 1 ? `${qty}× ` : ''}{c.description}</span>
+                                            <span className="font-mono font-bold text-slate-950">{lineTotal.toFixed(2)} ج</span>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         )}
 
                         <div className="pt-2 flex justify-between items-center text-sm font-black border-t-2 border-slate-950">
                             <span>الإجمالي المطلوب:</span>
-                            <span className="text-base font-mono">{currentBill.total}.00 ج.م</span>
+                            <span className="text-base font-mono">{Number(currentBill.total || 0).toFixed(2)} ج.م</span>
                         </div>
 
-                        <div className="pt-3 flex gap-2">
+                        <p className="text-center text-[10px] text-slate-500 pt-1">شكراً لزيارتكم — نرحب بكم دائماً</p>
+
+                        <div className="no-print pt-3 flex gap-2">
                             <Button
-                                onClick={() => { window.print(); setCurrentBill(null); }}
+                                onClick={() => window.print()}
                                 className="flex-1 py-2.5 bg-slate-950 text-white font-bold text-xs rounded-xl"
                             >
-                                <Printer size={14} className="ml-1" /> طباعة
+                                <Printer size={14} className="ml-1" /> طباعة 80mm
                             </Button>
                             <button
                                 onClick={() => setCurrentBill(null)}
@@ -1952,13 +2247,23 @@ export default function LoungePosPage() {
                         </div>
 
                         <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800/80 space-y-2 font-mono">
+                            {Number(activeShift.openingCash || 0) > 0 && (
+                                <div className="flex justify-between text-slate-400">
+                                    <span>الرصيد الافتتاحي بالدرج:</span>
+                                    <span className="text-slate-200 font-bold">{Number(activeShift.openingCash || 0).toFixed(2)} ج.م</span>
+                                </div>
+                            )}
                             <div className="flex justify-between text-slate-400">
                                 <span>مبيعات ألعاب البلايستيشن:</span>
-                                <span className="text-white font-bold">{activeShift.timeSales?.toFixed(2) || '0.00'} ج.م</span>
+                                <span className="text-white font-bold">{Number(activeShift.timeSales || 0).toFixed(2)} ج.م</span>
                             </div>
                             <div className="flex justify-between text-slate-400">
-                                <span>مبيعات الطلبات والكافيتريا:</span>
-                                <span className="text-emerald-400 font-bold">{((activeShift.ordersSales || 0) + (activeShift.directCafeSales || 0)).toFixed(2)} ج.م</span>
+                                <span>مبيعات طلبات الغرف:</span>
+                                <span className="text-emerald-400 font-bold">{Number(activeShift.ordersSales || 0).toFixed(2)} ج.م</span>
+                            </div>
+                            <div className="flex justify-between text-slate-400">
+                                <span>مبيعات الكافيتريا المباشرة:</span>
+                                <span className="text-amber-400 font-bold">{Number(activeShift.directCafeSales || 0).toFixed(2)} ج.م</span>
                             </div>
                             <div className="flex justify-between text-slate-300 font-bold pt-2 border-t border-slate-800 text-sm">
                                 <span>الكاش المتوقع في الدرج:</span>
@@ -2028,10 +2333,10 @@ export default function LoungePosPage() {
                 </div>
             )}
 
-            {/* تقرير إغلاق الوردية Z-Report */}
+            {/* تقرير إغلاق الوردية Z-Report (80mm Ready) */}
             {shiftReport && (
                 <div className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4">
-                    <div className="bg-white text-slate-950 rounded-3xl p-6 max-w-sm w-full text-xs space-y-3 font-sans shadow-2xl text-center">
+                    <div className="thermal-print-area bg-white text-slate-950 rounded-3xl p-6 max-w-sm w-full text-xs space-y-3 font-sans shadow-2xl text-center">
                         <h3 className="font-black text-base text-rose-600">تقرير تقفيل وردية الصالة (Z-Report)</h3>
                         <p className="text-slate-500 font-bold">
                             الكاشير: {shiftReport.shiftDetails?.cashierName || shiftReport.cashierName || 'كاشير الصالة'}
@@ -2042,19 +2347,29 @@ export default function LoungePosPage() {
                                 <span>رقم الشيفت:</span>
                                 <b>{shiftReport.shiftDetails?.shiftNumber || shiftReport.shiftNumber || 'LSH-0001'}</b>
                             </div>
+                            {Number(shiftReport.financialSummary?.openingCash || 0) > 0 && (
+                                <div className="flex justify-between">
+                                    <span>رصيد افتتاحي:</span>
+                                    <b>{Number(shiftReport.financialSummary.openingCash).toFixed(2)} ج.م</b>
+                                </div>
+                            )}
                             <div className="flex justify-between">
                                 <span>ساعات اللعب المفوترة:</span>
                                 <b>{shiftReport.financialSummary?.totalHoursBilled ?? shiftReport.totalHoursBilled ?? 0} ساعة</b>
                             </div>
                             <div className="flex justify-between">
-                                <span>إجمالي مبيعات الألعاب:</span>
+                                <span>مبيعات الوقت:</span>
                                 <b>{Number(shiftReport.financialSummary?.timeSales ?? shiftReport.timeSales ?? 0).toFixed(2)} ج.م</b>
                             </div>
                             <div className="flex justify-between">
-                                <span>مبيعات طلبات وكافيتريا:</span>
-                                <b>{Number((shiftReport.financialSummary?.ordersSales ?? shiftReport.ordersSales ?? 0) + (shiftReport.financialSummary?.directCafeSales ?? shiftReport.directCafeSales ?? 0)).toFixed(2)} ج.م</b>
+                                <span>طلبات الغرف:</span>
+                                <b>{Number(shiftReport.financialSummary?.ordersSales ?? shiftReport.ordersSales ?? 0).toFixed(2)} ج.م</b>
                             </div>
                             <div className="flex justify-between">
+                                <span>كافيتريا مباشر:</span>
+                                <b>{Number(shiftReport.financialSummary?.directCafeSales ?? shiftReport.directCafeSales ?? 0).toFixed(2)} ج.م</b>
+                            </div>
+                            <div className="flex justify-between pt-1 border-t border-slate-200">
                                 <span>الكاش المتوقع بالدرج:</span>
                                 <b>{Number(shiftReport.financialSummary?.expectedCash ?? shiftReport.expectedCash ?? 0).toFixed(2)} ج.م</b>
                             </div>
@@ -2070,12 +2385,12 @@ export default function LoungePosPage() {
                             </div>
                         </div>
 
-                        <div className="flex gap-2 pt-2">
+                        <div className="no-print flex gap-2 pt-2">
                             <Button
-                                onClick={() => { window.print(); setShiftReport(null); }}
+                                onClick={() => window.print()}
                                 className="flex-1 py-2.5 bg-slate-950 text-white font-bold text-xs rounded-xl"
                             >
-                                <Printer size={14} className="ml-1" /> طباعة الجرد
+                                <Printer size={14} className="ml-1" /> طباعة الجرد 80mm
                             </Button>
                             <button
                                 onClick={() => setShiftReport(null)}
@@ -2094,6 +2409,8 @@ export default function LoungePosPage() {
                     appModule="lounge"
                     appName="صَرْح Lounge للألعاب والبلايستيشن"
                     price={250}
+                    canClose={!isBlocked}
+                    onClose={() => setShowSubModal(false)}
                     onSuccess={() => {
                         setShowSubModal(false);
                         fetchLoungeData();

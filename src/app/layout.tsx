@@ -3,11 +3,11 @@ import "./globals.css";
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'صَرْح | المنظومة السحابية الموحدة',
-  description: 'إدارة نقاط البيع السريعة، شبكات التجزئة والملابس، والتوافق الضريبي',
+  title: 'صَرْح Lounge | نظام إدارة صالات البلايستيشن والكافيه السحابي',
+  description: 'نظام سحابي متكامل لإدارة غرف PS4/PS5 ومحاكيات SIM، الكافيتريا والجرد المزدوج، حماية عهدة الكاشير والمرتجعات، وتقارير الورديات Z-Report.',
   icons: {
-    icon: '/logo.png',
-    apple: '/logo.png',
+    icon: '/icon.png',
+    apple: '/icon.png',
   },
 };
 

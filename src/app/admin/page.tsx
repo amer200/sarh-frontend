@@ -5,12 +5,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import {
-    ShieldCheck, Gamepad2, Store, DollarSign, Users, Clock,
-    AlertCircle, Eye, Search, RefreshCw, Power,
-    Award, ArrowUpRight, CheckCircle2, XCircle,
+    ShieldCheck, Gamepad2, Store, DollarSign,
+    Eye, Search, RefreshCw, Power,
+    Award, ArrowUpRight, XCircle,
     Filter, TrendingUp, MessageCircle, Sliders,
-    Layers, AlertTriangle, ChevronRight, Phone, Unlock, Lock,
-    UtensilsCrossed, Shirt, Truck, Check, Play, Pause, X
+    Layers, AlertTriangle, Unlock, Lock,
+    Check, Play, Pause, X
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
@@ -52,31 +52,28 @@ interface PaymentProof {
 }
 
 const MODULE_DEFINITIONS = [
-    { key: 'pos', name: 'صَرْح POS للمطاعم والكافيهات', icon: UtensilsCrossed, color: 'text-amber-400', bg: 'bg-amber-500/10' },
-    { key: 'retail', name: 'صَرْح Retail للملابس والتجزئة', icon: Shirt, color: 'text-blue-400', bg: 'bg-blue-500/10' },
-    { key: 'lounge', name: 'صَرْح Lounge للألعاب والبلايستيشن', icon: Gamepad2, color: 'text-violet-400', bg: 'bg-violet-500/10' },
-    { key: 'fleet', name: 'صَرْح Fleet للتوصيل والأسطول', icon: Truck, color: 'text-emerald-400', bg: 'bg-emerald-500/10' }
+    { key: 'lounge', name: 'صَرْح Lounge للألعاب والبلايستيشن', icon: Gamepad2, color: 'text-violet-400', bg: 'bg-violet-500/10' }
 ];
 
 const AVAILABLE_MODULES = [
-    { key: 'pos', name: 'الكاشير السريع (POS)', desc: 'إصدار الفواتير وطباعة الإيصالات' },
-    { key: 'retail', name: 'إدارة التجزئة والمستودعات', desc: 'تحويلات المخزون ومصفوفة المقاسات' },
-    { key: 'lounge', name: 'إدارة صالات البلايستيشن والمحاكيات', desc: 'عدادات الوقت والتحويل لفردي وزوجي' },
-    { key: 'zatca', name: 'الفوترة الإلكترونية (ZATCA/ETA)', desc: 'تشفير الفواتير وQR Code' },
-    { key: 'kitchen', name: 'شاشة المطبخ (KDS)', desc: 'إرسال طلبات المطاعم للمطبخ لحظياً' },
-    { key: 'reports', name: 'التقارير المحاسبية المتقدمة', desc: 'تحليل الأرباح والتدفقات النقدية' }
+    { key: 'lounge', name: 'إدارة صالات البلايستيشن والمحاكيات (SARH Lounge)', desc: 'غرف PS4/PS5، المحاكيات، الكافيتريا والجرد، وحماية عهدة الكاشير' }
 ];
+
+const isSafeImageSrc = (url?: string | null) => {
+    if (!url || typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    return /^https?:\/\/\S+$/i.test(trimmed) || /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(trimmed);
+};
 
 export default function SuperAdminDashboard() {
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<'overview' | 'tenants' | 'radar' | 'proofs' | 'affiliates'>('overview');
+    const [activeTab, setActiveTab] = useState<'overview' | 'tenants' | 'radar' | 'proofs'>('overview');
 
     // Data States
     const [stats, setStats] = useState<any>(null);
     const [tenants, setTenants] = useState<Tenant[]>([]);
     const [expiringTenants, setExpiringTenants] = useState<Tenant[]>([]);
     const [proofs, setProofs] = useState<PaymentProof[]>([]);
-    const [affiliates, setAffiliates] = useState<any[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
 
@@ -133,19 +130,17 @@ export default function SuperAdminDashboard() {
         ensureAdminSession();
         setLoading(true);
         try {
-            const [statsRes, tenantsRes, expiringRes, proofsRes, affRes] = await Promise.all([
+            const [statsRes, tenantsRes, expiringRes, proofsRes] = await Promise.all([
                 api.get('/admin/stats'),
                 api.get('/admin/tenants'),
                 api.get('/admin/tenants/expiring'),
-                api.get('/subscriptions/admin/pending'),
-                api.get('/admin/affiliates')
+                api.get('/subscriptions/admin/pending')
             ]);
 
             setStats(statsRes.data.data);
             setTenants(tenantsRes.data.data);
             setExpiringTenants(expiringRes.data.data);
             setProofs(proofsRes.data.data);
-            setAffiliates(affRes.data.data);
 
             // تحديث المنشأة المفتوحة في المودال إن وجدت
             if (moduleSubModal.tenant) {
@@ -157,6 +152,7 @@ export default function SuperAdminDashboard() {
         } catch (err: any) {
             if (err.response?.status === 401 || err.response?.status === 403) {
                 localStorage.removeItem('sarh_token');
+                localStorage.removeItem('sarh_admin_token');
                 router.replace('/login');
             }
         } finally {
@@ -165,18 +161,9 @@ export default function SuperAdminDashboard() {
     };
 
     useEffect(() => {
-        if (typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
-            const queryToken = params.get('auth_token');
-            if (queryToken) {
-                localStorage.setItem('sarh_token', queryToken);
-                // تنظيف الرابط من التوكن بعد حفظه
-                window.history.replaceState({}, '', '/dashboard');
-            }
-        }
-
-        const token = localStorage.getItem('sarh_token');
-        if (!token) {
+        const token = localStorage.getItem('sarh_admin_token') || localStorage.getItem('sarh_token');
+        const role = localStorage.getItem('sarh_role');
+        if (!token || role !== 'SUPER_ADMIN') {
             router.replace('/login');
             return;
         }
@@ -198,10 +185,10 @@ export default function SuperAdminDashboard() {
         }
     };
 
-    // 2. تنفيذ إجراء على تطبيق محدد (POS أو Retail أو Fleet)
+    // 2. تنفيذ إجراء على تطبيق صَرْح Lounge
     const handleModuleSubscriptionAction = async (
         tenantId: string,
-        appModule: 'pos' | 'retail' | 'fleet',
+        appModule: 'lounge' | 'pos' | 'retail' | 'fleet',
         action: 'activate_module' | 'extend_trial_module' | 'freeze_module' | 'deactivate_module',
         payload: { plan?: 'monthly' | 'yearly'; days?: number; months?: number } = {}
     ) => {
@@ -222,18 +209,53 @@ export default function SuperAdminDashboard() {
         }
     };
 
-    // 3. الدخول كعميل (Impersonation) دون فقدان توكن الأدمن
+    // 3. الدخول كعميل (Impersonation) بتبويب معزول تماماً عبر URL Hash + sessionStorage
     const handleImpersonate = async (tenantId: string) => {
         try {
             ensureAdminSession();
             const res = await api.post(`/admin/tenants/${tenantId}/impersonate`);
             if (res.data?.data) {
-                const { token } = res.data.data;
-                // تمرير التوكن في الرابط لعزله عن نافذة الأدمن تماماً
-                window.open(`/dashboard?auth_token=${encodeURIComponent(token)}`, '_blank');
+                const { token, subdomain } = res.data.data;
+                const hash = `impersonate_token=${encodeURIComponent(token)}&subdomain=${encodeURIComponent(subdomain || '')}`;
+                window.open(`/dashboard#${hash}`, '_blank');
             }
         } catch (err: any) {
-            alert(err.response?.data?.error || 'تعذر الدخول لحساب المتجر');
+            alert(err.response?.data?.error || 'تعذر الدخول لحساب الصالة');
+        }
+    };
+
+    const handleApproveProof = async (proofId: string, durationMonths: number) => {
+        const label = durationMonths >= 12 ? 'سنة كاملة' : 'شهر واحد';
+        if (!confirm(`تأكيد اعتماد الإيصال وتفعيل اشتراك صَرْح Lounge لمدة ${label}؟`)) return;
+        ensureAdminSession();
+        setActionLoading(`proof_${proofId}`);
+        try {
+            const res = await api.post('/subscriptions/admin/approve', { proofId, durationMonths });
+            alert(res.data?.message || 'تم اعتماد الاشتراك بنجاح');
+            await fetchData();
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'فشل اعتماد الاشتراك');
+        } finally {
+            setActionLoading(null);
+        }
+    };
+
+    const handleRejectProof = async () => {
+        if (!rejectionModal.proofId) return;
+        ensureAdminSession();
+        setActionLoading(`reject_${rejectionModal.proofId}`);
+        try {
+            const res = await api.post('/admin/proofs/reject', {
+                proofId: rejectionModal.proofId,
+                rejectionReason: rejectionModal.reason
+            });
+            alert(res.data?.message || 'تم رفض الإشعار وإلغاء مهلة السماح');
+            setRejectionModal({ open: false, proofId: null, reason: '' });
+            await fetchData();
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'فشل رفض الإشعار');
+        } finally {
+            setActionLoading(null);
         }
     };
 
@@ -262,14 +284,12 @@ export default function SuperAdminDashboard() {
         const cleanPhone = rawPhone.replace(/\D/g, '');
         const targetPhone = cleanPhone.startsWith('0') ? `2${cleanPhone}` : cleanPhone;
 
-        const isTrial = tenant.subscription?.status === 'trial';
-        const expiryDate = tenant.subscription?.expiresAt
-            ? new Date(tenant.subscription.expiresAt).toLocaleDateString('ar-EG')
-            : tenant.subscription?.trialEndsAt
-                ? new Date(tenant.subscription.trialEndsAt).toLocaleDateString('ar-EG')
-                : 'اليوم';
+        const loungeSub = tenant.subscriptions?.lounge;
+        const isTrial = (loungeSub?.status || tenant.subscription?.status) === 'trial';
+        const rawExpiry = loungeSub?.expiresAt || loungeSub?.trialEndsAt || tenant.subscription?.expiresAt || tenant.subscription?.trialEndsAt;
+        const expiryDate = rawExpiry ? new Date(rawExpiry).toLocaleDateString('ar-EG') : 'اليوم';
 
-        const text = `مرحباً أستاذ إدارة متجر (${tenant.name}) 👋\nمعكم إدارة منصة صَرْح السحابية.\nنود إحاطتكم علماً بأن فترة ${isTrial ? 'التجربة المجانية' : 'الاشتراك'} الخاصة بنقاط البيع تنتهي بتاريخ (${expiryDate}).\nلضمان استمرار عمل الكاشير والفواتير دون توقف، يمكنك تجديد الاشتراك بسهولة.\nرابط منصتكم: https://${tenant.subdomain}.sarh.cloud`;
+        const text = `مرحباً إدارة صالة (${tenant.name}) 👋\nمعكم إدارة منصة صَرْح Lounge السحابية.\nنود إحاطتكم علماً بأن فترة ${isTrial ? 'التجربة المجانية' : 'الاشتراك'} تنتهي بتاريخ (${expiryDate}).\nلضمان استمرار تشغيل الغرف والورديات دون توقف، يمكنك تجديد الاشتراك بسهولة.\nرابط صالتكم: https://${tenant.subdomain}.sarh.cloud`;
 
         window.open(`https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}`, '_blank');
     };
@@ -308,9 +328,9 @@ export default function SuperAdminDashboard() {
                         </div>
                         <div>
                             <h1 className="text-xl font-black text-white tracking-wide">
-                                منصة صَرْح السحابية • الإدارة المركزية
+                                منصة صَرْح Lounge • الإدارة المركزية
                             </h1>
-                            <p className="text-xs text-slate-400">إدارة الـ SaaS Unit Economics، التحكم في اشتراكات كل نظام، والمسوقين</p>
+                            <p className="text-xs text-slate-400">إدارة الصالات المشتركة، رادار التجديد، واعتماد إيصالات الاشتراك</p>
                         </div>
                     </div>
 
@@ -323,13 +343,13 @@ export default function SuperAdminDashboard() {
                             <RefreshCw size={16} className={loading ? 'animate-spin text-blue-400' : ''} />
                         </button>
                         <Button
-                            onClick={() => window.open('/pos', '_blank')}
+                            onClick={() => window.open('/lounge', '_blank')}
                             className="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs py-2.5 px-4 rounded-xl font-bold flex items-center gap-1.5"
                         >
-                            واجهة الكاشير <ArrowUpRight size={14} />
+                            واجهة الصالة <ArrowUpRight size={14} />
                         </Button>
                         <button
-                            onClick={() => { localStorage.clear(); router.replace('/login'); }}
+                            onClick={() => { sessionStorage.clear(); localStorage.clear(); router.replace('/login'); }}
                             className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 hover:bg-rose-500/20 transition"
                             title="تسجيل الخروج"
                         >
@@ -339,13 +359,12 @@ export default function SuperAdminDashboard() {
                 </div>
 
                 {/* Navigation Tabs */}
-                <div className="flex flex-wrap bg-slate-900 p-1.5 rounded-2xl border border-slate-800 max-w-3xl gap-1">
+                <div className="flex flex-wrap bg-slate-900 p-1.5 rounded-2xl border border-slate-800 max-w-2xl gap-1">
                     {[
                         { id: 'overview', label: 'المؤشرات الكلية', icon: Award },
-                        { id: 'tenants', label: `المتاجر (${tenants.length})`, icon: Store },
+                        { id: 'tenants', label: `الصالات (${tenants.length})`, icon: Store },
                         { id: 'radar', label: `رادار التجديد (${expiringTenants.length})`, icon: AlertTriangle, highlight: expiringTenants.length > 0 },
                         { id: 'proofs', label: `إشعارات التحويل (${proofs.length})`, icon: DollarSign },
-                        { id: 'affiliates', label: `المسوقين (${affiliates.length})`, icon: Users },
                     ].map(tab => (
                         <button
                             key={tab.id}
@@ -443,25 +462,23 @@ export default function SuperAdminDashboard() {
                                     </div>
                                 </div>
 
-                                <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl text-xs">
-                                    <table className="w-full text-right border-collapse">
+                                <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-x-auto shadow-xl text-xs">
+                                    <table className="w-full min-w-[780px] text-right border-collapse">
                                         <thead className="bg-slate-950 text-slate-400 border-b border-slate-800 text-[11px]">
                                             <tr>
-                                                <th className="p-4">اسم المنشأة والنطاق</th>
-                                                <th className="p-4">حالة الأنظمة المستقلة</th>
+                                                <th className="p-4">اسم الصالة والنطاق</th>
+                                                <th className="p-4">اشتراك صَرْح Lounge</th>
                                                 <th className="p-4">الحالة العامة</th>
                                                 <th className="p-4">الحصص (فروع / كاشير)</th>
-                                                <th className="p-4 text-center">إجراءات التحكم والأنظمة</th>
+                                                <th className="p-4 text-center">إجراءات التحكم</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-800/60">
                                             {filteredTenants.map(t => {
                                                 const isFrozen = !t.isActive || t.subscription?.status === 'suspended' || t.subscription?.status === 'expired';
                                                 const isActive = t.isActive && t.subscription?.status === 'active';
-                                                const posStatus = t.subscriptions?.pos?.status || 'inactive';
-                                                const retailStatus = t.subscriptions?.retail?.status || 'inactive';
-                                                const fleetStatus = t.subscriptions?.fleet?.status || 'inactive';
                                                 const loungeStatus = t.subscriptions?.lounge?.status || 'inactive';
+                                                const loungeExp = t.subscriptions?.lounge?.expiresAt || t.subscriptions?.lounge?.trialEndsAt;
                                                 return (
                                                     <tr key={t._id} className="hover:bg-slate-800/30 transition">
                                                         <td className="p-4">
@@ -469,32 +486,18 @@ export default function SuperAdminDashboard() {
                                                             <span className="font-mono text-slate-400 text-[11px]">{t.subdomain}.sarh.cloud</span>
                                                         </td>
                                                         <td className="p-4">
-                                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${posStatus === 'active' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
-                                                                    posStatus === 'trial' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
-                                                                        posStatus === 'expired' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' :
-                                                                            'bg-slate-800 text-slate-400'
-                                                                    }`}>
-                                                                    POS: {posStatus === 'active' ? 'نشط' : posStatus === 'trial' ? 'تجربة' : posStatus === 'expired' ? 'موقف' : 'معطل'}
-                                                                </span>
-                                                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${loungeStatus === 'active' ? 'bg-violet-500/10 text-violet-400 border border-violet-500/20' :
+                                                            <div className="flex flex-col gap-1 items-start">
+                                                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${loungeStatus === 'active' ? 'bg-violet-500/15 text-violet-300 border border-violet-500/30' :
                                                                     loungeStatus === 'trial' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
-                                                                        loungeStatus === 'expired' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' :
-                                                                            'bg-slate-800 text-slate-400'
+                                                                        loungeStatus === 'pending_approval' ? 'bg-sky-500/10 text-sky-400 border border-sky-500/20' :
+                                                                            loungeStatus === 'expired' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' :
+                                                                                'bg-slate-800 text-slate-400'
                                                                     }`}>
-                                                                    Lounge: {loungeStatus === 'active' ? 'نشط' : loungeStatus === 'trial' ? 'تجربة' : loungeStatus === 'expired' ? 'موقف' : 'معطل'}
+                                                                    Lounge: {loungeStatus === 'active' ? 'نشط' : loungeStatus === 'trial' ? 'تجربة' : loungeStatus === 'pending_approval' ? 'قيد المراجعة' : loungeStatus === 'expired' ? 'منتهي' : 'معطل'}
                                                                 </span>
-                                                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${retailStatus === 'active' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' :
-                                                                    retailStatus === 'trial' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
-                                                                        retailStatus === 'expired' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' :
-                                                                            'bg-slate-800 text-slate-400'
-                                                                    }`}>
-                                                                    Retail: {retailStatus === 'active' ? 'نشط' : retailStatus === 'trial' ? 'تجربة' : retailStatus === 'expired' ? 'موقف' : 'معطل'}
-                                                                </span>
-
-                                                                {fleetStatus !== 'inactive' && (
-                                                                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                                                        Fleet: {fleetStatus === 'active' ? 'نشط' : 'تجربة'}
+                                                                {loungeExp && (
+                                                                    <span className="text-[10px] font-mono text-slate-500">
+                                                                        حتى {new Date(loungeExp).toLocaleDateString('ar-EG')}
                                                                     </span>
                                                                 )}
                                                             </div>
@@ -506,7 +509,7 @@ export default function SuperAdminDashboard() {
                                                                     ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                                                                     : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                                                                 }`}>
-                                                                {isFrozen ? 'مجمد كلياً' : isActive ? 'مفعل' : 'تجريبي'}
+                                                                {isFrozen ? 'مجمد / منتهي' : isActive ? 'مفعل' : 'تجريبي'}
                                                             </span>
                                                         </td>
                                                         <td className="p-4 font-mono text-slate-300">
@@ -514,21 +517,19 @@ export default function SuperAdminDashboard() {
                                                         </td>
                                                         <td className="p-4">
                                                             <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                                                                {/* زر إدارة باقات كل نظام على حدة */}
                                                                 <button
                                                                     onClick={() => setModuleSubModal({ open: true, tenant: t })}
                                                                     className="px-2.5 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 rounded-lg text-[10px] font-bold border border-amber-500/30 flex items-center gap-1 transition"
-                                                                    title="تفعيل أو إيقاف اشتراك كل نظام بمفرده"
+                                                                    title="تفعيل أو تمديد أو إيقاف اشتراك Lounge"
                                                                 >
-                                                                    <Sliders size={12} /> باقات الأنظمة
+                                                                    <Sliders size={12} /> إدارة الاشتراك
                                                                 </button>
 
-                                                                {/* زر التراخيص والموديولات */}
                                                                 <button
                                                                     onClick={() => setQuotaModal({
                                                                         open: true,
                                                                         tenant: t,
-                                                                        modules: t.allowedModules || ['pos'],
+                                                                        modules: t.allowedModules || ['lounge'],
                                                                         branches: t.maxBranches || 1,
                                                                         cashiers: t.maxCashiers || 1
                                                                     })}
@@ -690,26 +691,21 @@ export default function SuperAdminDashboard() {
 
                                                 <div className="grid grid-cols-3 gap-1.5 pt-1">
                                                     <Button
-                                                        onClick={() => {
-                                                            if (confirm('تفعيل شهر لهذا التطبيق؟')) {
-                                                                api.post('/subscriptions/admin/approve', { proofId: p._id, durationMonths: 1 }).then(fetchData);
-                                                            }
-                                                        }}
+                                                        disabled={actionLoading === `proof_${p._id}`}
+                                                        onClick={() => handleApproveProof(p._id, 1)}
                                                         className="bg-emerald-600 hover:bg-emerald-500 text-[11px] py-1.5 font-bold rounded-xl"
                                                     >
                                                         شهر
                                                     </Button>
                                                     <Button
-                                                        onClick={() => {
-                                                            if (confirm('تفعيل سنة لهذا التطبيق؟')) {
-                                                                api.post('/subscriptions/admin/approve', { proofId: p._id, durationMonths: 12 }).then(fetchData);
-                                                            }
-                                                        }}
+                                                        disabled={actionLoading === `proof_${p._id}`}
+                                                        onClick={() => handleApproveProof(p._id, 12)}
                                                         className="bg-blue-600 hover:bg-blue-500 text-[11px] py-1.5 font-bold rounded-xl"
                                                     >
                                                         سنة
                                                     </Button>
                                                     <Button
+                                                        disabled={actionLoading === `proof_${p._id}`}
                                                         onClick={() => setRejectionModal({ open: true, proofId: p._id, reason: '' })}
                                                         className="bg-rose-600/80 hover:bg-rose-600 text-[11px] py-1.5 font-bold rounded-xl"
                                                     >
@@ -720,46 +716,6 @@ export default function SuperAdminDashboard() {
                                         ))}
                                     </div>
                                 )}
-                            </div>
-                        )}
-
-                        {/* TAB 5: AFFILIATES */}
-                        {activeTab === 'affiliates' && (
-                            <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl text-xs">
-                                <table className="w-full text-right border-collapse">
-                                    <thead className="bg-slate-950 text-slate-400 border-b border-slate-800 text-[11px]">
-                                        <tr>
-                                            <th className="p-4">اسم المسوق</th>
-                                            <th className="p-4">البريد الإلكتروني</th>
-                                            <th className="p-4">الهاتف</th>
-                                            <th className="p-4">كود الإحالة</th>
-                                            <th className="p-4">نسبة العمولة</th>
-                                            <th className="p-4">إجمالي الأرباح</th>
-                                            <th className="p-4">الرصيد المتاح</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-800/60 font-mono">
-                                        {affiliates.length === 0 ? (
-                                            <tr>
-                                                <td colSpan={7} className="text-center py-8 text-slate-500 font-sans">
-                                                    لا يوجد مسوقين مسجلين بعد.
-                                                </td>
-                                            </tr>
-                                        ) : (
-                                            affiliates.map(aff => (
-                                                <tr key={aff._id} className="hover:bg-slate-800/30 transition">
-                                                    <td className="p-4 font-bold text-white font-sans">{aff.name}</td>
-                                                    <td className="p-4 text-slate-400">{aff.email}</td>
-                                                    <td className="p-4 text-slate-400">{aff.phone || '-'}</td>
-                                                    <td className="p-4 text-emerald-400 font-bold">{aff.referralCode || '-'}</td>
-                                                    <td className="p-4 text-slate-300 font-sans">{aff.commissionRate || '25%'}</td>
-                                                    <td className="p-4 text-slate-300 font-bold">{aff.totalEarned || 0} ج.م</td>
-                                                    <td className="p-4 text-emerald-400 font-bold">{aff.balance || 0} ج.م</td>
-                                                </tr>
-                                            ))
-                                        )}
-                                    </tbody>
-                                </table>
                             </div>
                         )}
                     </>
@@ -787,7 +743,7 @@ export default function SuperAdminDashboard() {
                             </div>
 
                             <p className="text-slate-400 text-[11px] leading-relaxed">
-                                يمكنك هنا تفعيل أو تمديد أو إيقاف كل تطبيق بشكل مستقل تماماً؛ إيقاف كاشير المطاعم لن يؤثر على كاشير الملابس أو العكس.
+                                يمكنك هنا تفعيل أو تمديد أو إيقاف اشتراك نظام صَرْح Lounge لهذه الصالة بشكل مباشر.
                             </p>
 
                             <div className="space-y-4">
@@ -834,7 +790,7 @@ export default function SuperAdminDashboard() {
                                             </div>
 
                                             {/* أزرار التحكم الفوري في اشتراك هذا النظام */}
-                                            <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-slate-850">
+                                            <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-slate-800">
                                                 <button
                                                     disabled={isLoading}
                                                     onClick={() => handleModuleSubscriptionAction(moduleSubModal.tenant!._id, modDef.key as any, 'activate_module', { plan: 'monthly', months: 1 })}
@@ -993,11 +949,17 @@ export default function SuperAdminDashboard() {
                         onClick={() => setSelectedProofImg(null)}
                         className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4 cursor-pointer backdrop-blur-sm"
                     >
-                        <img
-                            src={selectedProofImg}
-                            alt="Receipt"
-                            className="max-h-[85vh] max-w-full rounded-2xl shadow-2xl object-contain border border-slate-700"
-                        />
+                        {isSafeImageSrc(selectedProofImg) ? (
+                            <img
+                                src={selectedProofImg}
+                                alt="Receipt"
+                                className="max-h-[85vh] max-w-full rounded-2xl shadow-2xl object-contain border border-slate-700"
+                            />
+                        ) : (
+                            <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 text-rose-400 text-xs">
+                                رابط الصورة غير صالح أو غير آمن للعرض.
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -1012,7 +974,7 @@ export default function SuperAdminDashboard() {
                             <textarea
                                 value={rejectionModal.reason}
                                 onChange={e => setRejectionModal({ ...rejectionModal, reason: e.target.value })}
-                                placeholder="سبب الرفض ليظهر للتاجر..."
+                                placeholder="سبب الرفض ليظهر للعميل..."
                                 className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-white focus:outline-none focus:border-rose-500 h-24 text-xs"
                             />
                             <div className="flex justify-end gap-2 pt-2">
@@ -1023,18 +985,11 @@ export default function SuperAdminDashboard() {
                                     إلغاء
                                 </button>
                                 <Button
-                                    onClick={async () => {
-                                        if (!rejectionModal.proofId) return;
-                                        await api.post('/admin/proofs/reject', {
-                                            proofId: rejectionModal.proofId,
-                                            rejectionReason: rejectionModal.reason
-                                        });
-                                        setRejectionModal({ open: false, proofId: null, reason: '' });
-                                        fetchData();
-                                    }}
+                                    disabled={actionLoading === `reject_${rejectionModal.proofId}`}
+                                    onClick={handleRejectProof}
                                     className="bg-rose-600 hover:bg-rose-500 font-bold px-4 py-2 rounded-xl text-white"
                                 >
-                                    تأكيد الرفض
+                                    {actionLoading === `reject_${rejectionModal.proofId}` ? 'جارٍ الرفض...' : 'تأكيد الرفض'}
                                 </Button>
                             </div>
                         </div>
