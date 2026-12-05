@@ -14,3 +14,54 @@
         @apply bg-slate-950 text-slate-100 min-h-screen antialiased;
     }
 }
+
+/* طباعة حرارية نظيفة بمقاس 80mm للفواتير وتقارير الوردية Z-Report */
+@media print {
+    @page {
+        size: 80mm auto;
+        margin: 0;
+    }
+
+    html,
+    body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 80mm !important;
+        min-height: auto !important;
+        overflow: visible !important;
+    }
+
+    body * {
+        visibility: hidden !important;
+    }
+
+    .thermal-print-area,
+    .thermal-print-area * {
+        visibility: visible !important;
+        color: #000000 !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+    }
+
+    .thermal-print-area {
+        position: fixed !important;
+        top: 0 !important;
+        right: 0 !important;
+        left: 0 !important;
+        width: 76mm !important;
+        max-width: 76mm !important;
+        margin: 0 auto !important;
+        padding: 3mm 2mm !important;
+        border: none !important;
+        border-radius: 0 !important;
+        background: #ffffff !important;
+    }
+
+    .no-print,
+    .no-print * {
+        display: none !important;
+        visibility: hidden !important;
+    }
+}

@@ -2,14 +2,11 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
-import { Mail, Lock, AlertCircle } from 'lucide-react';
+import { Mail, Lock, AlertCircle, Gamepad2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Logo } from '@/components/ui/Logo';
 
 export default function LoginPage() {
-    const router = useRouter();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
@@ -22,12 +19,17 @@ export default function LoginPage() {
 
         try {
             const res = await api.post('/auth/login', {
-                email: email.trim(),
+                email: email.trim().toLowerCase(),
                 password
             });
 
             if (res.data && res.data.token) {
-                // 1. حفظ التوكن وبيانات الجلسة
+                // تنظيف أي جلسات قديمة أو معاينات معلّقة
+                sessionStorage.removeItem('sarh_impersonate_token');
+                sessionStorage.removeItem('sarh_impersonate_subdomain');
+                sessionStorage.removeItem('sarh_lounge_manager_token');
+                localStorage.removeItem('sarh_admin_token');
+
                 localStorage.setItem('sarh_token', res.data.token);
 
                 const userData = res.data.data?.user || res.data.data;
@@ -43,29 +45,28 @@ export default function LoginPage() {
                 const subdomain = userData?.tenantId?.subdomain || userData?.tenant?.subdomain;
                 if (subdomain) {
                     localStorage.setItem('sarh_tenant_subdomain', subdomain);
+                } else {
+                    localStorage.removeItem('sarh_tenant_subdomain');
                 }
 
-                // 2. التوجيه المباشر والصلب حسب الرول
                 if (userRole === 'SUPER_ADMIN') {
+                    localStorage.setItem('sarh_admin_token', res.data.token);
                     window.location.href = '/admin';
                     return;
                 }
 
-                if (userRole === 'AFFILIATE') {
-                    window.location.href = '/affiliate/dashboard';
-                    return;
-                }
-
-                window.location.href = '/dashboard';
+                window.location.href = '/lounge';
             } else {
-                setErrorMsg('استجابة الخادم غير مكتملة (لم يتم استلام التوكن)');
+                setErrorMsg('استجابة الخادم غير مكتملة (لم يتم استلام رمز الدخول)');
             }
         } catch (err: any) {
             console.error('Login error:', err);
             const backendError =
                 err.response?.data?.error ||
                 err.response?.data?.message ||
-                (err.message === 'Network Error' ? 'تعذر الاتصال بخادم الباك إند (Port 5000)' : 'البريد الإلكتروني أو كلمة المرور غير صحيحة');
+                (err.message === 'Network Error'
+                    ? 'تعذر الاتصال بالخادم حالياً، يرجى التأكد من اتصالك بالإنترنت'
+                    : 'البريد الإلكتروني أو كلمة المرور غير صحيحة');
             setErrorMsg(backendError);
         } finally {
             setLoading(false);
@@ -73,14 +74,16 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6 font-sans selection:bg-blue-600 selection:text-white" dir="rtl">
+        <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6 font-sans selection:bg-violet-600 selection:text-white" dir="rtl">
             <div className="max-w-md w-full space-y-6">
 
                 {/* Brand Header */}
                 <div className="text-center space-y-2">
-                    <Logo size={48} showText={true} />
-                    <h1 className="text-lg font-black text-white">تسجيل الدخول للمنظومة</h1>
-                    <p className="text-xs text-slate-400">ادخل لإدارة كاشير المطاعم، مبيعات التجزئة، أو الاشتراكات</p>
+                    <Link href="/" className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 border border-violet-500/40 text-white shadow-xl shadow-violet-600/20 mx-auto">
+                        <Gamepad2 size={28} />
+                    </Link>
+                    <h1 className="text-lg font-black text-white">تسجيل الدخول إلى صَرْح Lounge</h1>
+                    <p className="text-xs text-slate-400">ادخل لإدارة الغرف والأجهزة، الكافيتريا، الورديات، والاشتراك</p>
                 </div>
 
                 {/* Login Card */}
@@ -96,16 +99,17 @@ export default function LoginPage() {
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <div>
                             <label className="text-slate-400 block mb-1 font-semibold flex items-center gap-1.5">
-                                <Mail size={14} className="text-blue-400" /> البريد الإلكتروني:
+                                <Mail size={14} className="text-violet-400" /> البريد الإلكتروني:
                             </label>
                             <input
                                 id="email-input"
                                 type="email"
                                 required
-                                placeholder="name@company.com"
+                                dir="ltr"
+                                placeholder="owner@lounge.com"
                                 value={email}
                                 onChange={e => setEmail(e.target.value)}
-                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-blue-500 transition"
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white text-left focus:outline-none focus:border-violet-500 transition"
                             />
                         </div>
 
@@ -120,7 +124,7 @@ export default function LoginPage() {
                                 placeholder="••••••••"
                                 value={password}
                                 onChange={e => setPassword(e.target.value)}
-                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-blue-500 transition"
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-violet-500 transition"
                             />
                         </div>
 
@@ -128,16 +132,16 @@ export default function LoginPage() {
                             id="login-submit-btn"
                             type="submit"
                             disabled={loading}
-                            className="w-full py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs rounded-xl shadow-xl transition active:scale-98"
+                            className="w-full py-3.5 bg-violet-600 hover:bg-violet-500 text-white font-black text-xs rounded-xl shadow-xl transition active:scale-95"
                         >
-                            {loading ? 'جارٍ التحقق...' : 'دخول المنظومة'}
+                            {loading ? 'جارٍ التحقق...' : 'دخول الصالة'}
                         </Button>
                     </form>
 
                     <div className="text-center pt-3 border-t border-slate-800 text-slate-400">
                         ليس لديك حساب بعد؟{' '}
-                        <Link href="/register" className="text-blue-400 font-bold hover:underline">
-                            ابدأ تجربة مجانية
+                        <Link href="/register" className="text-violet-400 font-bold hover:underline">
+                            ابدأ تجربة مجانية 7 أيام
                         </Link>
                     </div>
                 </div>
