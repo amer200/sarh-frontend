@@ -678,7 +678,17 @@ export default function SuperAdminDashboard() {
                                                     </div>
                                                     <div className="flex justify-between">
                                                         <span>طريقة الدفع:</span>
-                                                        <span className="text-white font-mono uppercase">{p.paymentMethod}</span>
+                                                        <span className="text-white font-bold">
+                                                            {p.paymentMethod === 'instapay'
+                                                                ? 'InstaPay'
+                                                                : p.paymentMethod === 'e_wallet'
+                                                                    ? 'محفظة إلكترونية'
+                                                                    : p.paymentMethod === 'vodafone_cash'
+                                                                        ? 'فودافون كاش'
+                                                                        : p.paymentMethod === 'bank_transfer'
+                                                                            ? 'تحويل بنكي'
+                                                                            : p.paymentMethod}
+                                                        </span>
                                                     </div>
                                                 </div>
 
