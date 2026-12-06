@@ -2,9 +2,12 @@ import React from 'react';
 import Link from 'next/link';
 import {
     Gamepad2, Coffee, ShieldCheck, Clock,
-    CheckCircle2, Sparkles, KeyRound, Receipt, Zap
+    CheckCircle2, Sparkles, KeyRound, Receipt, Zap, MessageCircle
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+
+const SUPPORT_PHONE = '01152306375';
+const SUPPORT_WHATSAPP_URL = `https://wa.me/201152306375?text=${encodeURIComponent('مرحباً، أرغب في الاستفسار عن نظام صَرْح Lounge')}`;
 
 const LOUNGE_PILLARS = [
     {
@@ -75,6 +78,14 @@ export default function HomePage() {
                 </div>
 
                 <div className="flex items-center gap-2 sm:gap-3">
+                    <a
+                        href={SUPPORT_WHATSAPP_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 transition"
+                    >
+                        <MessageCircle size={14} /> تواصل واتساب
+                    </a>
                     <Link href="/login" className="px-3 sm:px-4 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white transition">
                         تسجيل الدخول
                     </Link>
@@ -88,7 +99,7 @@ export default function HomePage() {
 
             <section className="py-16 sm:py-24 px-4 text-center max-w-4xl mx-auto space-y-6">
                 <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-300 text-xs font-bold">
-                    <Sparkles size={14} /> الحل السحابي المتخصص لصلات البلايستيشن والمحاكيات والكافيه
+                    <Sparkles size={14} /> الحل السحابي المتخصص لصالات البلايستيشن والمحاكيات والكافيه
                 </div>
 
                 <h1 className="text-3xl sm:text-5xl font-black text-white leading-tight">
@@ -188,7 +199,19 @@ export default function HomePage() {
                 </div>
             </section>
 
-            <footer className="py-8 px-6 text-center text-xs text-slate-500 border-t border-slate-800">
+            <footer className="py-8 px-6 text-center text-xs text-slate-500 border-t border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                    <a
+                        href={SUPPORT_WHATSAPP_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-400 font-bold transition"
+                    >
+                        <MessageCircle size={15} />
+                        <span>الدعم الفني والمبيعات (واتساب):</span>
+                        <span className="font-mono" dir="ltr">{SUPPORT_PHONE}</span>
+                    </a>
+                </div>
                 <p>© 2026 منصة صَرْح Lounge (SARH Cloud) — جميع الحقوق محفوظة</p>
             </footer>
         </div>

@@ -3,11 +3,34 @@ import "./globals.css";
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://sarh.cloud'),
   title: 'صَرْح Lounge | نظام إدارة صالات البلايستيشن والكافيه السحابي',
   description: 'نظام سحابي متكامل لإدارة غرف PS4/PS5 ومحاكيات SIM، الكافيتريا والجرد المزدوج، حماية عهدة الكاشير والمرتجعات، وتقارير الورديات Z-Report.',
   icons: {
     icon: '/icon.png',
     apple: '/icon.png',
+  },
+  openGraph: {
+    title: 'صَرْح Lounge | نظام إدارة صالات البلايستيشن والكافيه السحابي',
+    description: 'تحكّم كامل في الوقت، عهدة الكاشير، والمخزون — إدارة غرف PS4/PS5 والمحاكيات والكافيتريا وتقارير Z-Report.',
+    url: 'https://sarh.cloud',
+    siteName: 'صَرْح Lounge',
+    locale: 'ar_EG',
+    type: 'website',
+    images: [
+      {
+        url: '/logo.png',
+        width: 512,
+        height: 512,
+        alt: 'صَرْح Lounge',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'صَرْح Lounge | نظام إدارة صالات البلايستيشن والكافيه السحابي',
+    description: 'نظام سحابي متكامل لإدارة غرف PS4/PS5 والمحاكيات والكافيتريا وحماية عهدة الكاشير.',
+    images: ['/logo.png'],
   },
 };
 

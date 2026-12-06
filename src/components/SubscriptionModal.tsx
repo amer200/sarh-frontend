@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import api from '@/lib/api';
-import { ShieldAlert, CheckCircle2, AlertCircle, Upload, X } from 'lucide-react';
+import { ShieldAlert, CheckCircle2, AlertCircle, Upload, X, Copy, Check } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 interface SubscriptionModalProps {
@@ -27,16 +27,28 @@ export default function SubscriptionModal({
     const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'yearly'>('monthly');
     const [formData, setFormData] = useState({
         senderPhoneOrName: '',
-        paymentMethod: 'instapay' as 'instapay' | 'vodafone_cash' | 'bank_transfer',
+        paymentMethod: 'instapay' as 'instapay' | 'e_wallet',
         screenshotUrl: '',
         notes: ''
     });
     const [uploadPreviewName, setUploadPreviewName] = useState('');
+    const [copied, setCopied] = useState(false);
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState('');
     const [errorMsg, setErrorMsg] = useState('');
 
+    const TRANSFER_NUMBER = '01152306375';
     const displayAmount = selectedPlan === 'yearly' ? currentPrice * 10 : currentPrice;
+
+    const handleCopyNumber = async () => {
+        try {
+            await navigator.clipboard.writeText(TRANSFER_NUMBER);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            // تجاهل خطأ النسخ في المتصفحات غير الداعمة
+        }
+    };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -142,24 +154,36 @@ export default function SubscriptionModal({
                 </div>
 
                 {/* Payment Methods Info Box */}
-                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
+                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2.5">
                     <div className="flex justify-between items-center text-slate-300">
                         <span>طريقة الدفع:</span>
                         <select
                             value={formData.paymentMethod}
-                            onChange={(e) => setFormData({ ...formData, paymentMethod: e.target.value as any })}
+                            onChange={(e) => setFormData({ ...formData, paymentMethod: e.target.value as 'instapay' | 'e_wallet' })}
                             className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white font-bold focus:outline-none"
                         >
-                            <option value="instapay">InstaPay</option>
-                            <option value="vodafone_cash">فودافون كاش</option>
-                            <option value="bank_transfer">تحويل بنكي</option>
+                            <option value="instapay">InstaPay (إنستا باي)</option>
+                            <option value="e_wallet">محفظة إلكترونية</option>
                         </select>
                     </div>
                     <div className="flex justify-between items-center text-slate-300 font-mono">
-                        <span className="font-sans">بيانات التحويل:</span>
-                        <span className="text-violet-400 font-black select-all">
-                            {formData.paymentMethod === 'vodafone_cash' ? '01152306375' : 'sarh.pay@instapay'}
+                        <span className="font-sans">
+                            {formData.paymentMethod === 'e_wallet' ? 'رقم المحفظة الإلكترونية:' : 'رقم InstaPay:'}
                         </span>
+                        <div className="flex items-center gap-2">
+                            <span className="text-violet-400 font-black select-all" dir="ltr">
+                                {TRANSFER_NUMBER}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={handleCopyNumber}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-sans font-bold transition"
+                                title="نسخ الرقم"
+                            >
+                                {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                                <span>{copied ? 'تم النسخ' : 'نسخ'}</span>
+                            </button>
+                        </div>
                     </div>
                     <div className="flex justify-between items-center text-slate-300 pt-1.5 border-t border-slate-800/80 font-mono">
                         <span className="font-sans">المطلوب تحويله:</span>

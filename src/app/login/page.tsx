@@ -3,8 +3,10 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
-import { Mail, Lock, AlertCircle, Gamepad2 } from 'lucide-react';
+import { Mail, Lock, AlertCircle, Gamepad2, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+
+const FORGOT_PASSWORD_WHATSAPP_URL = `https://wa.me/201152306375?text=${encodeURIComponent('مرحباً، نسيت كلمة المرور لحساب صالتي على صَرْح Lounge وأحتاج المساعدة في استعادتها.')}`;
 
 export default function LoginPage() {
     const [email, setEmail] = useState('');
@@ -137,6 +139,18 @@ export default function LoginPage() {
                             {loading ? 'جارٍ التحقق...' : 'دخول الصالة'}
                         </Button>
                     </form>
+
+                    <div className="text-center">
+                        <a
+                            href={FORGOT_PASSWORD_WHATSAPP_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 hover:text-emerald-300 font-bold transition"
+                        >
+                            <MessageCircle size={13} />
+                            <span>نسيت كلمة المرور؟ تواصل مع الدعم عبر واتساب</span>
+                        </a>
+                    </div>
 
                     <div className="text-center pt-3 border-t border-slate-800 text-slate-400">
                         ليس لديك حساب بعد؟{' '}
