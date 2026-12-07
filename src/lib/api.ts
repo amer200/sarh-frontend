@@ -8,9 +8,11 @@ const RESERVED_SUBDOMAINS = ['api', 'admin', 'www', 'sarh', 'mail', 'dashboard',
 const detectSubdomainFromHost = (): string | null => {
     if (typeof window === 'undefined') return null;
     const hostname = window.location.hostname.toLowerCase();
+    const isIpv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
     if (
         hostname === 'localhost' ||
         hostname === '127.0.0.1' ||
+        isIpv4 ||
         hostname.endsWith('.vercel.app') ||
         hostname.endsWith('.onrender.com')
     ) {

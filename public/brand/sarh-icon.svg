@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="sarhGrad" x1="26" y1="24" x2="102" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="42%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <linearGradient id="crownGrad" x1="54" y1="28" x2="74" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+  <g>
+    <polygon points="54,18 74,8 74,18 54,28" fill="url(#crownGrad)"/>
+    <polygon points="26,48 46,38 46,70 26,60" fill="url(#sarhGrad)"/>
+    <polygon points="26,69 46,79 46,111 26,101" fill="url(#sarhGrad)"/>
+    <polygon points="54,34 74,24 74,64 102,78 102,101 82,111 82,88 54,74" fill="url(#sarhGrad)"/>
+    <polygon points="82,28 102,38 102,69 82,59" fill="url(#sarhGrad)"/>
+    <polygon points="54,83 74,93 74,115 64,120 54,115" fill="url(#sarhGrad)"/>
+  </g>
+</svg>
