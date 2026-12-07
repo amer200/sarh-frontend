@@ -4,9 +4,10 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import {
-    Gamepad2, AlertCircle, Building2, Lock, Mail, Phone, User, Globe, Sparkles
+    AlertCircle, Building2, Lock, Mail, Phone, User, Globe, Sparkles
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { SarhIcon } from '@/components/ui/Logo';
 
 export default function RegisterPage() {
     const [formData, setFormData] = useState({
@@ -112,8 +113,8 @@ export default function RegisterPage() {
         <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 font-sans selection:bg-violet-600 selection:text-white" dir="rtl">
             <div className="max-w-xl w-full mx-auto space-y-6">
                 <div className="text-center space-y-2">
-                    <Link href="/" className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 border border-violet-500/40 text-white shadow-lg shadow-violet-600/20 mx-auto">
-                        <Gamepad2 size={24} />
+                    <Link href="/" className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-900 border border-violet-500/40 shadow-lg shadow-violet-600/20 mx-auto hover:border-violet-400/60 transition">
+                        <SarhIcon size={38} />
                     </Link>
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-300 text-xs font-bold">
                         <Sparkles size={14} /> تجربة مجانية كاملة لمدة 7 أيام بدون بطاقة بنكية

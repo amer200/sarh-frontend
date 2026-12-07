@@ -3,8 +3,9 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
-import { Mail, Lock, AlertCircle, Gamepad2, MessageCircle } from 'lucide-react';
+import { Mail, Lock, AlertCircle, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { SarhIcon } from '@/components/ui/Logo';
 
 const FORGOT_PASSWORD_WHATSAPP_URL = `https://wa.me/201152306375?text=${encodeURIComponent('مرحباً، نسيت كلمة المرور لحساب صالتي على صَرْح Lounge وأحتاج المساعدة في استعادتها.')}`;
 
@@ -81,8 +82,8 @@ export default function LoginPage() {
 
                 {/* Brand Header */}
                 <div className="text-center space-y-2">
-                    <Link href="/" className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 border border-violet-500/40 text-white shadow-xl shadow-violet-600/20 mx-auto">
-                        <Gamepad2 size={28} />
+                    <Link href="/" className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-900 border border-violet-500/40 shadow-xl shadow-violet-600/20 mx-auto hover:border-violet-400/60 transition">
+                        <SarhIcon size={40} />
                     </Link>
                     <h1 className="text-lg font-black text-white">تسجيل الدخول إلى صَرْح Lounge</h1>
                     <p className="text-xs text-slate-400">ادخل لإدارة الغرف والأجهزة، الكافيتريا، الورديات، والاشتراك</p>

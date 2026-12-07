@@ -19,10 +19,10 @@ export const metadata: Metadata = {
     type: 'website',
     images: [
       {
-        url: '/logo.png',
-        width: 512,
-        height: 512,
-        alt: 'صَرْح Lounge',
+        url: '/brand/og-cover-1200x630.png',
+        width: 1200,
+        height: 630,
+        alt: 'صَرْح Lounge | نظام إدارة صالات البلايستيشن والكافيه السحابي',
       },
     ],
   },
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'صَرْح Lounge | نظام إدارة صالات البلايستيشن والكافيه السحابي',
     description: 'نظام سحابي متكامل لإدارة غرف PS4/PS5 والمحاكيات والكافيتريا وحماية عهدة الكاشير.',
-    images: ['/logo.png'],
+    images: ['/brand/og-cover-1200x630.png'],
   },
 };
 

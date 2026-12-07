@@ -13,6 +13,7 @@ import {
     HelpCircle, Lock, Unlock, Calculator, LogOut
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { SarhIcon } from '@/components/ui/Logo';
 import SubscriptionModal from '@/components/SubscriptionModal';
 
 interface Room {
@@ -865,8 +866,8 @@ export default function LoungePosPage() {
             {!activeShift && !loading && (
                 <div className="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-50 flex items-center justify-center p-4">
                     <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 max-w-sm w-full text-center space-y-5 shadow-2xl">
-                        <div className="w-14 h-14 rounded-2xl bg-violet-600/10 border border-violet-500/30 text-violet-400 flex items-center justify-center mx-auto shadow-inner">
-                            <Gamepad2 size={32} />
+                        <div className="w-14 h-14 rounded-2xl bg-slate-950 border border-violet-500/35 flex items-center justify-center mx-auto shadow-lg shadow-violet-600/15">
+                            <SarhIcon size={40} />
                         </div>
                         <div>
                             <h2 className="text-lg font-black text-white">صَرْح Lounge • بدء الوردية</h2>
@@ -924,8 +925,8 @@ export default function LoungePosPage() {
             {/* Header */}
             <header className="min-h-16 py-2 border-b border-slate-800 bg-slate-900/60 px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-violet-600/15 border border-violet-500/30 text-violet-400 flex items-center justify-center font-black">
-                        <Gamepad2 size={20} />
+                    <div className="w-9 h-9 rounded-xl bg-slate-950 border border-violet-500/35 flex items-center justify-center shadow-md shadow-violet-600/15">
+                        <SarhIcon size={26} />
                     </div>
                     <div>
                         <h1 className="text-sm font-bold text-white leading-tight flex items-center gap-2">

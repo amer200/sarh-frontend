@@ -5,6 +5,7 @@ import {
     CheckCircle2, Sparkles, KeyRound, Receipt, Zap, MessageCircle
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { Logo } from '@/components/ui/Logo';
 
 const SUPPORT_PHONE = '01152306375';
 const SUPPORT_WHATSAPP_URL = `https://wa.me/201152306375?text=${encodeURIComponent('مرحباً، أرغب في الاستفسار عن نظام صَرْح Lounge')}`;
@@ -67,15 +68,11 @@ export default function HomePage() {
     return (
         <div className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-violet-600 selection:text-white" dir="rtl">
             <header className="h-16 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 z-50 px-4 sm:px-6 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 border border-violet-500/50 text-white flex items-center justify-center font-black text-xl shadow-lg shadow-violet-600/30">
-                        ص
-                    </div>
-                    <div>
-                        <span className="text-base font-black text-white tracking-wide">صَرْح Lounge</span>
-                        <span className="text-[10px] text-violet-400 font-mono block">Gaming Lounge & Cafe Cloud</span>
-                    </div>
-                </div>
+                <Logo
+                    variant="lounge"
+                    size={40}
+                    subtitle="Gaming Lounge & Cafe Cloud"
+                />
 
                 <div className="flex items-center gap-2 sm:gap-3">
                     <a
