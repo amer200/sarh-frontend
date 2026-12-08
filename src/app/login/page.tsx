@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
-import { Mail, Lock, AlertCircle, MessageCircle } from 'lucide-react';
+import { Mail, Lock, AlertCircle, MessageCircle, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { SarhIcon } from '@/components/ui/Logo';
 
@@ -12,6 +12,7 @@ const FORGOT_PASSWORD_WHATSAPP_URL = `https://wa.me/201152306375?text=${encodeUR
 export default function LoginPage() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
 
@@ -120,15 +121,26 @@ export default function LoginPage() {
                             <label className="text-slate-400 block mb-1 font-semibold flex items-center gap-1.5">
                                 <Lock size={14} className="text-amber-400" /> كلمة المرور:
                             </label>
-                            <input
-                                id="password-input"
-                                type="password"
-                                required
-                                placeholder="••••••••"
-                                value={password}
-                                onChange={e => setPassword(e.target.value)}
-                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-violet-500 transition"
-                            />
+                            <div className="relative">
+                                <input
+                                    id="password-input"
+                                    type={showPassword ? 'text' : 'password'}
+                                    required
+                                    dir="ltr"
+                                    placeholder="••••••••"
+                                    value={password}
+                                    onChange={e => setPassword(e.target.value)}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-3.5 pl-10 py-2.5 text-white text-left focus:outline-none focus:border-violet-500 transition"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword(prev => !prev)}
+                                    aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition"
+                                >
+                                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                                </button>
+                            </div>
                         </div>
 
                         <Button

@@ -1,7 +1,79 @@
 // src/lib/api.ts
-import axios from 'axios';
+import axios, { type InternalAxiosRequestConfig } from 'axios';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+
+export const SERVER_WAKING_EVENT = 'sarh:server-waking';
+
+const SLOW_REQUEST_THRESHOLD_MS = 3500;
+const WAKEUP_RETRY_DELAY_MS = 2500;
+
+interface TrackedAxiosConfig extends InternalAxiosRequestConfig {
+    __startedAt?: number;
+    __wakeTimer?: ReturnType<typeof setTimeout>;
+    __triggeredWake?: boolean;
+    __retried?: boolean;
+}
+
+let slowRequestsCount = 0;
+let inflightPing: Promise<boolean> | null = null;
+let lastSuccessfulPingAt = 0;
+
+const emitServerWaking = (waking: boolean) => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent(SERVER_WAKING_EVENT, { detail: { waking } }));
+};
+
+const clearWakeTracker = (config?: TrackedAxiosConfig) => {
+    if (!config) return;
+    if (config.__wakeTimer) {
+        clearTimeout(config.__wakeTimer);
+        config.__wakeTimer = undefined;
+    }
+    if (config.__triggeredWake) {
+        config.__triggeredWake = false;
+        slowRequestsCount = Math.max(0, slowRequestsCount - 1);
+        if (slowRequestsCount === 0) {
+            emitServerWaking(false);
+        }
+    }
+};
+
+export const pingBackend = async (force = false): Promise<boolean> => {
+    if (typeof window === 'undefined') return false;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+
+    const now = Date.now();
+    if (!force && lastSuccessfulPingAt > 0 && now - lastSuccessfulPingAt < 60_000) {
+        return true;
+    }
+
+    if (inflightPing) return inflightPing;
+
+    inflightPing = (async () => {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 65_000);
+        try {
+            const res = await fetch(`${API_BASE_URL}/ping`, {
+                method: 'GET',
+                cache: 'no-store',
+                signal: controller.signal,
+            });
+            if (res.ok) {
+                lastSuccessfulPingAt = Date.now();
+                return true;
+            }
+            return false;
+        } catch {
+            return false;
+        } finally {
+            clearTimeout(timeoutId);
+            inflightPing = null;
+        }
+    })();
+
+    return inflightPing;
+};
 
 const RESERVED_SUBDOMAINS = ['api', 'admin', 'www', 'sarh', 'mail', 'dashboard', 'auth', 'app', 'programs', 'lounge'];
 
@@ -33,7 +105,8 @@ const api = axios.create({
 });
 
 api.interceptors.request.use(
-    (config) => {
+    (rawConfig) => {
+        const config = rawConfig as TrackedAxiosConfig;
         if (typeof window !== 'undefined') {
             // دعم جلسة المعاينة المعزولة في التبويب (sessionStorage) قبل الجلسة العادية (localStorage)
             const token = sessionStorage.getItem('sarh_impersonate_token') || localStorage.getItem('sarh_token');
@@ -52,6 +125,20 @@ api.interceptors.request.use(
             if (managerToken && !config.headers['x-lounge-manager-token']) {
                 config.headers['x-lounge-manager-token'] = managerToken;
             }
+
+            // تتبع الطلبات البطيئة أثناء استيقاظ السيرفر السحابي (فقط عند توفر الإنترنت)
+            config.__startedAt = Date.now();
+            if (navigator.onLine) {
+                config.__wakeTimer = setTimeout(() => {
+                    if (typeof navigator !== 'undefined' && navigator.onLine) {
+                        config.__triggeredWake = true;
+                        slowRequestsCount += 1;
+                        if (slowRequestsCount === 1) {
+                            emitServerWaking(true);
+                        }
+                    }
+                }, SLOW_REQUEST_THRESHOLD_MS);
+            }
         }
         return config;
     },
@@ -59,8 +146,39 @@ api.interceptors.request.use(
 );
 
 api.interceptors.response.use(
-    (response) => response,
-    (error) => {
+    (response) => {
+        clearWakeTracker(response.config as TrackedAxiosConfig);
+        lastSuccessfulPingAt = Date.now();
+        return response;
+    },
+    async (error) => {
+        const config = error.config as TrackedAxiosConfig | undefined;
+        clearWakeTracker(config);
+
+        if (typeof window !== 'undefined' && config && !config.__retried && navigator.onLine) {
+            const method = (config.method || 'get').toLowerCase();
+            const reqUrl: string = config.url || '';
+            const status = error.response?.status;
+            const elapsedMs = config.__startedAt ? Date.now() - config.__startedAt : 0;
+
+            const isSafeToRetry =
+                method === 'get' ||
+                method === 'head' ||
+                reqUrl.includes('/auth/login');
+
+            const isWakeupTransientError =
+                status === 502 ||
+                status === 503 ||
+                status === 504 ||
+                (!error.response && elapsedMs >= 4000);
+
+            if (isSafeToRetry && isWakeupTransientError) {
+                config.__retried = true;
+                await new Promise((resolve) => setTimeout(resolve, WAKEUP_RETRY_DELAY_MS));
+                return api(config);
+            }
+        }
+
         if (typeof window !== 'undefined' && error.response) {
             const status = error.response.status;
             const code = error.response.data?.code;
