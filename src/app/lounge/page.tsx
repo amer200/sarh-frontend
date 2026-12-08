@@ -10,11 +10,37 @@ import {
     X, Check, Plus, Minus, VolumeX, ShieldAlert,
     RefreshCw, Trash2, ShieldCheck, KeyRound,
     RotateCcw, DollarSign, History, Layers, Edit3,
-    HelpCircle, Lock, Unlock, Calculator, LogOut
+    HelpCircle, Lock, Unlock, Calculator, LogOut,
+    Wifi, WifiOff, CloudUpload, Download
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { SarhIcon } from '@/components/ui/Logo';
 import SubscriptionModal from '@/components/SubscriptionModal';
+import {
+    clearFailedOps,
+    getCurrentTenantKey,
+    getTenantQueue,
+    loadLoungeSnapshot,
+    LoungeSnapshot,
+    resetFailedOpsToPending,
+    saveLoungeSnapshot
+} from '@/lib/offlineDb';
+import {
+    exportOfflineBackupJson,
+    flushOfflineQueue,
+    isCachedSubscriptionStillValid,
+    isNetworkOfflineError,
+    LocalLoungeState,
+    runOfflineAddCharge,
+    runOfflineCloseShift,
+    runOfflineDirectOrder,
+    runOfflineOpenShift,
+    runOfflineRefundRequest,
+    runOfflineRemoveCharge,
+    runOfflineStartSession,
+    runOfflineStopSession,
+    runOfflineSwitchMode
+} from '@/lib/loungeOfflineEngine';
 
 interface Room {
     _id: string;
@@ -38,6 +64,15 @@ interface Room {
         status: string;
         chargesCount: number;
         chargesTotal?: number;
+        intervals?: Array<{
+            playMode: 'single' | 'multi';
+            startTime: string;
+            endTime?: string | null;
+            actualMins?: number;
+            billedMins?: number;
+            cost?: number;
+        }>;
+        charges?: any[];
     } | null;
 }
 
@@ -144,6 +179,85 @@ export default function LoungePosPage() {
     const [pendingRefunds, setPendingRefunds] = useState<any[]>([]);
     const [processingRefundId, setProcessingRefundId] = useState<string | null>(null);
 
+    // حالة وضع الأوفلاين و PWA والمزامنة
+    const [isOnline, setIsOnline] = useState(true);
+    const [pendingOpsCount, setPendingOpsCount] = useState(0);
+    const [failedOpsCount, setFailedOpsCount] = useState(0);
+    const [isSyncingQueue, setIsSyncingQueue] = useState(false);
+    const [syncBannerMsg, setSyncBannerMsg] = useState<string | null>(null);
+    const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<any>(null);
+    const [cachedSubObj, setCachedSubObj] = useState<LoungeSnapshot['subscription']>(null);
+    const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+    const tenantKeyRef = useRef<string>('default');
+    const latestStateRef = useRef<LocalLoungeState>({
+        rooms: [],
+        activeShift: null,
+        cafeProducts: [],
+        pendingRefunds: [],
+        subscription: null,
+        lastSyncedAt: null
+    });
+
+    latestStateRef.current = {
+        rooms,
+        activeShift,
+        cafeProducts,
+        pendingRefunds,
+        subscription: cachedSubObj,
+        lastSyncedAt
+    };
+
+    const applyLocalState = (next: LocalLoungeState) => {
+        latestStateRef.current = next;
+        setRooms(next.rooms);
+        setActiveShift(next.activeShift);
+        setCafeProducts(next.cafeProducts);
+        setPendingRefunds(next.pendingRefunds);
+        setCachedSubObj(next.subscription);
+        setLastSyncedAt(next.lastSyncedAt);
+    };
+
+    const refreshQueueCounts = async () => {
+        const ops = await getTenantQueue(tenantKeyRef.current);
+        const pending = ops.filter((o) => o.status === 'pending').length;
+        const failed = ops.filter((o) => o.status === 'failed').length;
+        setPendingOpsCount(pending);
+        setFailedOpsCount(failed);
+        return { pending, failed };
+    };
+
+    const shouldUseOfflineMode = () => {
+        if (isImpersonating) return false;
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+        return !isOnline || pendingOpsCount > 0;
+    };
+
+    const applyCachedSubStatus = (sub: LoungeSnapshot['subscription']) => {
+        if (!sub) return;
+        const evaluated = isCachedSubscriptionStillValid(sub);
+        setIsBlocked(evaluated.isBlocked);
+        setSubStatus(evaluated.status);
+        setDaysLeft(evaluated.daysLeft);
+        setGraceHoursLeft(evaluated.graceHoursLeft);
+    };
+
+    const hydrateFromOfflineSnapshot = async () => {
+        const snap = await loadLoungeSnapshot(tenantKeyRef.current);
+        if (!snap) return false;
+        applyLocalState({
+            rooms: snap.rooms || [],
+            activeShift: snap.activeShift || null,
+            cafeProducts: snap.cafeProducts || [],
+            pendingRefunds: snap.pendingRefunds || [],
+            subscription: snap.subscription || null,
+            lastSyncedAt: snap.lastSyncedAt || null
+        });
+        if (snap.subscription) {
+            applyCachedSubStatus(snap.subscription);
+        }
+        return true;
+    };
+
     // محرك الصوت
     const audioCtxRef = useRef<AudioContext | null>(null);
     const alarmsIntervalRef = useRef<{ [roomId: string]: NodeJS.Timeout }>({});
@@ -185,25 +299,52 @@ export default function LoungePosPage() {
         setMutedRooms(prev => ({ ...prev, [roomId]: true }));
     };
 
-    // جلب البيانات وتوحيد المعرفات
-    const fetchLoungeData = async () => {
+    // جلب البيانات وتوحيد المعرفات (مع دعم التخزين المحلي ومنع مسح البيانات عند انقطاع النت)
+    const fetchLoungeData = async (options?: { forceServer?: boolean }) => {
         try {
+            const tenantKey = tenantKeyRef.current;
+
+            // لا تستبدل الحالة المحلية من السيرفر طالما يوجد عمليات أوفلاين لم تُزامن بعد
+            if (!isImpersonating && !options?.forceServer) {
+                const { pending } = await refreshQueueCounts();
+                if (pending > 0 || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+                    if (latestStateRef.current.rooms.length === 0) {
+                        await hydrateFromOfflineSnapshot();
+                    }
+                    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                        setIsOnline(false);
+                    }
+                    return;
+                }
+            }
+
             const [roomsRes, shiftRes, menuRes, refundsRes, subRes] = await Promise.all([
-                api.get('/lounge/rooms').catch(() => ({ data: { data: [] } })),
-                api.get('/lounge/shifts/current').catch(() => ({ data: { data: null } })),
-                api.get('/lounge/products').catch(() => ({ data: { data: [] } })),
-                api.get('/lounge/refunds/pending').catch(() => ({ data: { data: [] } })),
+                api.get('/lounge/rooms'),
+                api.get('/lounge/shifts/current'),
+                api.get('/lounge/products'),
+                api.get('/lounge/refunds/pending'),
                 api.get('/subscriptions/status').catch(() => ({ data: { data: null } }))
             ]);
 
-            setRooms(roomsRes.data?.data || []);
-            setActiveShift(shiftRes.data?.data || null);
-            setPendingRefunds(refundsRes.data?.data || []);
+            setIsOnline(true);
 
-            setCafeProducts((menuRes.data?.data || []).map((p: any) => ({ ...p, id: p._id || p.id })));
+            const nextRooms = roomsRes.data?.data || [];
+            const nextShift = shiftRes.data?.data || null;
+            const nextProducts = (menuRes.data?.data || []).map((p: any) => ({ ...p, id: p._id || p.id }));
+            const nextRefunds = refundsRes.data?.data || [];
+            const syncedAt = new Date().toISOString();
 
+            let nextSubObj: LoungeSnapshot['subscription'] = latestStateRef.current.subscription;
             if (subRes.data?.data?.lounge) {
                 const loungeSub = subRes.data.data.lounge;
+                nextSubObj = {
+                    isBlocked: Boolean(loungeSub.isBlocked),
+                    status: loungeSub.status || 'trial',
+                    expiresAt: loungeSub.expiresAt || null,
+                    trialEndsAt: loungeSub.trialEndsAt || null,
+                    graceEndsAt: loungeSub.graceEndsAt || null,
+                    graceHoursLeft: Number(loungeSub.graceHoursLeft || 0)
+                };
                 setIsBlocked(Boolean(loungeSub.isBlocked));
                 setSubStatus(loungeSub.status || 'trial');
                 setGraceHoursLeft(Number(loungeSub.graceHoursLeft || 0));
@@ -213,10 +354,111 @@ export default function LoungePosPage() {
                     setDaysLeft(Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24))));
                 }
             }
-        } catch (err) {
-            console.error('Lounge fetch error:', err);
+
+            const freshState: LocalLoungeState = {
+                rooms: nextRooms,
+                activeShift: nextShift,
+                cafeProducts: nextProducts,
+                pendingRefunds: nextRefunds,
+                subscription: nextSubObj,
+                lastSyncedAt: syncedAt
+            };
+            applyLocalState(freshState);
+
+            if (!isImpersonating) {
+                saveLoungeSnapshot(tenantKey, freshState).catch(() => null);
+            }
+        } catch (err: any) {
+            if (isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                if (latestStateRef.current.rooms.length === 0) {
+                    await hydrateFromOfflineSnapshot();
+                }
+            } else {
+                console.error('Lounge fetch error:', err);
+            }
         } finally {
             setLoading(false);
+        }
+    };
+
+    // مزامنة الطابور الأوفلاين مع السيرفر ثم تحديث الشاشة
+    const syncAndRefresh = async (showFeedback = false) => {
+        if (isImpersonating) {
+            await fetchLoungeData({ forceServer: true });
+            return;
+        }
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            setIsOnline(false);
+            if (showFeedback) {
+                setSyncBannerMsg('لا يوجد اتصال بالإنترنت حالياً — العمليات محفوظة بأمان محلياً.');
+            }
+            return;
+        }
+
+        const tenantKey = tenantKeyRef.current;
+        setIsSyncingQueue(true);
+        try {
+            const summary = await flushOfflineQueue(tenantKey);
+            const counts = await refreshQueueCounts();
+
+            if (summary.networkFailed) {
+                setIsOnline(false);
+                if (showFeedback) {
+                    setSyncBannerMsg('تعذر الوصول للسيرفر حالياً — سيتم إعادة المزامنة تلقائياً فور استقرار الاتصال.');
+                }
+                return;
+            }
+
+            setIsOnline(true);
+
+            if (summary.syncedCount > 0 || summary.duplicateCount > 0) {
+                const warnSuffix = summary.warnings.length > 0 ? ` (${summary.warnings[0]})` : '';
+                setSyncBannerMsg(
+                    `تمت مزامنة ${summary.syncedCount + summary.duplicateCount} عملية مع السيرفر بنجاح${warnSuffix}`
+                );
+                setTimeout(() => setSyncBannerMsg(null), 6000);
+            } else if (showFeedback && counts.pending === 0 && counts.failed === 0) {
+                setSyncBannerMsg('كل البيانات متزامنة ومحدثة مع السيرفر.');
+                setTimeout(() => setSyncBannerMsg(null), 4000);
+            }
+
+            if (counts.pending === 0) {
+                await fetchLoungeData({ forceServer: true });
+            }
+        } catch (err: any) {
+            if (isNetworkOfflineError(err)) {
+                setIsOnline(false);
+            } else {
+                console.error('Sync queue error:', err);
+            }
+        } finally {
+            setIsSyncingQueue(false);
+        }
+    };
+
+    const handleRetryFailedOps = async () => {
+        const count = await resetFailedOpsToPending(tenantKeyRef.current);
+        if (count > 0) {
+            await refreshQueueCounts();
+            await syncAndRefresh(true);
+        }
+    };
+
+    const handleClearFailedOps = async () => {
+        if (!confirm('هل تريد مسح العمليات المتعثرة فقط من الطابور؟ (يفضل تحميل نسخة احتياطية JSON أولاً)')) return;
+        await clearFailedOps(tenantKeyRef.current);
+        await refreshQueueCounts();
+        await fetchLoungeData();
+    };
+
+    const handleInstallPwa = async () => {
+        if (!deferredInstallPrompt) return;
+        try {
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+        } finally {
+            setDeferredInstallPrompt(null);
         }
     };
 
@@ -236,27 +478,70 @@ export default function LoungePosPage() {
             return;
         }
 
-        if (sessionStorage.getItem('sarh_impersonate_token')) {
+        const impersonating = Boolean(sessionStorage.getItem('sarh_impersonate_token'));
+        if (impersonating) {
             setIsImpersonating(true);
         }
 
-        // إزالة أي بقايا قديمة للـ PIN المحلي
+        tenantKeyRef.current = getCurrentTenantKey();
         localStorage.removeItem('sarh_lounge_pin');
+        setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
-        fetchLoungeData();
+        const initBoot = async () => {
+            if (!impersonating) {
+                await hydrateFromOfflineSnapshot();
+                const counts = await refreshQueueCounts();
+                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                    setIsOnline(false);
+                    setLoading(false);
+                    return;
+                }
+                if (counts.pending > 0) {
+                    await syncAndRefresh(false);
+                    setLoading(false);
+                    return;
+                }
+            }
+            await fetchLoungeData();
+        };
+
+        initBoot();
+
+        const handleOnline = () => {
+            setIsOnline(true);
+            syncAndRefresh(false);
+        };
+
+        const handleOffline = () => {
+            setIsOnline(false);
+        };
+
+        const handleBeforeInstallPrompt = (e: Event) => {
+            e.preventDefault();
+            setDeferredInstallPrompt(e);
+        };
+
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
 
         const timer = setInterval(() => {
             setCurrentTime(Date.now());
         }, 1000);
 
-        // مزامنة تلقائية كل 15 ثانية لتحديث الشاشة بين أجهزة الكاشير وموبايل المالك
+        // مزامنة تلقائية كل 15 ثانية (ترفع أي طابور معلق أولاً ثم تجلب أحدث البيانات عند الاتصال)
         const syncInterval = setInterval(() => {
             if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-                fetchLoungeData();
+                if (typeof navigator !== 'undefined' && navigator.onLine) {
+                    syncAndRefresh(false);
+                }
             }
         }, 15000);
 
         return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+            window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
             clearInterval(timer);
             clearInterval(syncInterval);
             Object.values(alarmsIntervalRef.current).forEach(clearInterval);
@@ -305,14 +590,39 @@ export default function LoungePosPage() {
         });
     }, [rooms, currentTime, mutedRooms]);
 
-    // فتح الوردية
+    // فتح الوردية (أونلاين + أوفلاين)
     const handleStartShift = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!cashierNameInput.trim()) return;
         const openingCash = Math.max(0, Number(openingCashInput) || 0);
+        const cashierName = cashierNameInput.trim();
+
+        const executeOffline = async () => {
+            const { nextState } = await runOfflineOpenShift(tenantKeyRef.current, latestStateRef.current, {
+                cashierName,
+                openingCash
+            });
+            applyLocalState(nextState);
+            setCashierNameInput('');
+            setOpeningCashInput('0');
+            await refreshQueueCounts();
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                syncAndRefresh(false);
+            }
+        };
+
+        if (shouldUseOfflineMode()) {
+            try {
+                await executeOffline();
+            } catch (err: any) {
+                alert(err?.message || 'فشل فتح وردية الصالة أوفلاين');
+            }
+            return;
+        }
+
         try {
             const res = await api.post('/lounge/shifts/open', {
-                cashierName: cashierNameInput.trim(),
+                cashierName,
                 openingCash
             });
             if (res.data?.data) {
@@ -322,6 +632,11 @@ export default function LoungePosPage() {
                 fetchLoungeData();
             }
         } catch (err: any) {
+            if (!isImpersonating && isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                await executeOffline();
+                return;
+            }
             const existing = err.response?.data?.data || err.response?.data?.shift;
             if (existing) {
                 setActiveShift(existing);
@@ -334,16 +649,38 @@ export default function LoungePosPage() {
         }
     };
 
-    // تأكيد إغلاق الوردية وجرد النقدية
+    // تأكيد إغلاق الوردية وجرد النقدية (أونلاين + أوفلاين)
     const handleConfirmCloseShift = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!activeShift) return;
         setClosingShiftLoading(true);
+        const actualCash = Number(actualCashInput) || 0;
+
+        const executeOffline = async () => {
+            const { nextState, report } = await runOfflineCloseShift(tenantKeyRef.current, latestStateRef.current, {
+                actualCash,
+                notes: shiftNotes
+            });
+            applyLocalState(nextState);
+            setShowCloseShiftModal(false);
+            setActualCashInput('');
+            setShiftNotes('');
+            setShiftReport(report);
+            await refreshQueueCounts();
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                syncAndRefresh(false);
+            }
+        };
 
         try {
+            if (shouldUseOfflineMode()) {
+                await executeOffline();
+                return;
+            }
+
             const res = await api.post('/lounge/shifts/close', {
                 shiftId: activeShift._id,
-                actualCash: Number(actualCashInput) || 0,
+                actualCash,
                 notes: shiftNotes
             });
 
@@ -354,20 +691,57 @@ export default function LoungePosPage() {
             setActiveShift(null);
             fetchLoungeData();
         } catch (err: any) {
-            alert(err.response?.data?.error || 'فشل تقفيل وردية الصالة');
+            if (!isImpersonating && isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                try {
+                    await executeOffline();
+                    return;
+                } catch (offlineErr: any) {
+                    alert(offlineErr?.message || 'فشل تقفيل الوردية أوفلاين');
+                    return;
+                }
+            }
+            alert(err.response?.data?.error || err?.message || 'فشل تقفيل وردية الصالة');
         } finally {
             setClosingShiftLoading(false);
         }
     };
 
-    // تشغيل جهاز (نقطة صريحة ومستقلة للبدء فقط)
+    // تشغيل جهاز (نقطة صريحة ومستقلة للبدء فقط — أونلاين + أوفلاين)
     const executeStartRoom = async (consoleType: 'PS4' | 'PS5' | 'SIM', playMode: 'single' | 'multi', targetMinutes = 0) => {
         if (!startModalRoom || isStartingRoom || isGlobalLoading) return;
         const targetRoomId = startModalRoom._id;
         setIsStartingRoom(true);
         setIsGlobalLoading(true);
         setLoadingMessage(`جارٍ بدء تشغيل ${startModalRoom.name}... يرجى الانتظار`);
+
+        const executeOffline = async () => {
+            const { nextState } = await runOfflineStartSession(tenantKeyRef.current, latestStateRef.current, {
+                roomId: targetRoomId,
+                consoleType,
+                playMode,
+                targetMinutes
+            });
+            applyLocalState(nextState);
+            setMutedRooms(prev => {
+                const next = { ...prev };
+                delete next[targetRoomId];
+                return next;
+            });
+            setStartModalRoom(null);
+            setPsTargetMins(0);
+            await refreshQueueCounts();
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                syncAndRefresh(false);
+            }
+        };
+
         try {
+            if (shouldUseOfflineMode()) {
+                await executeOffline();
+                return;
+            }
+
             await api.post('/lounge/sessions/start', {
                 roomId: targetRoomId,
                 consoleType,
@@ -383,14 +757,24 @@ export default function LoungePosPage() {
             setPsTargetMins(0);
             await fetchLoungeData();
         } catch (err: any) {
-            alert(err.response?.data?.error || 'فشل تشغيل الغرفة');
+            if (!isImpersonating && isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                try {
+                    await executeOffline();
+                    return;
+                } catch (offlineErr: any) {
+                    alert(offlineErr?.message || 'فشل تشغيل الغرفة أوفلاين');
+                    return;
+                }
+            }
+            alert(err.response?.data?.error || err?.message || 'فشل تشغيل الغرفة');
         } finally {
             setIsStartingRoom(false);
             setIsGlobalLoading(false);
         }
     };
 
-    // إنهاء الجلسة وإصدار الفاتورة (نقطة صريحة ومحصّنة ذرياً للإيقاف فقط)
+    // إنهاء الجلسة وإصدار الفاتورة (نقطة صريحة ومحصّنة ذرياً للإيقاف فقط — أونلاين + أوفلاين)
     const handleStopRoom = async (roomId: string) => {
         if (isGlobalLoading) return;
         if (!confirm('تأكيد إيقاف اللعب وإصدار الفاتورة؟')) return;
@@ -398,36 +782,94 @@ export default function LoungePosPage() {
 
         setIsGlobalLoading(true);
         setLoadingMessage('جارٍ إيقاف اللعب واحتساب الفاتورة وترحيل الوردية...');
+
+        const executeOffline = async () => {
+            const { nextState, bill } = await runOfflineStopSession(tenantKeyRef.current, latestStateRef.current, {
+                roomId
+            });
+            applyLocalState(nextState);
+            setActiveManageRoom(null);
+            setCurrentBill(bill);
+            await refreshQueueCounts();
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                syncAndRefresh(false);
+            }
+        };
+
         try {
+            if (shouldUseOfflineMode()) {
+                await executeOffline();
+                return;
+            }
+
             const res = await api.post('/lounge/sessions/stop', { roomId });
             setActiveManageRoom(null);
             setCurrentBill(res.data.bill);
             await fetchLoungeData();
         } catch (err: any) {
-            alert(err.response?.data?.error || 'فشل محاسبة الغرفة');
+            if (!isImpersonating && isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                try {
+                    await executeOffline();
+                    return;
+                } catch (offlineErr: any) {
+                    alert(offlineErr?.message || 'فشل محاسبة الغرفة أوفلاين');
+                    return;
+                }
+            }
+            alert(err.response?.data?.error || err?.message || 'فشل محاسبة الغرفة');
         } finally {
             setIsGlobalLoading(false);
         }
     };
 
-    // تحويل نمط اللعب الحي
+    // تحويل نمط اللعب الحي (أونلاين + أوفلاين)
     const handleSwitchMode = async (roomId: string, newMode: 'single' | 'multi') => {
         if (isGlobalLoading) return;
         if (!confirm(`تأكيد التحويل إلى وضع ${newMode === 'multi' ? 'Multi 👥' : 'فردي 👤'} واحتساب الوقت السابق؟`)) return;
         setIsGlobalLoading(true);
         setLoadingMessage('جارٍ تحويل نمط اللعب واحتساب فترات الوقت...');
+
+        const executeOffline = async () => {
+            const { nextState } = await runOfflineSwitchMode(tenantKeyRef.current, latestStateRef.current, {
+                roomId,
+                newMode
+            });
+            applyLocalState(nextState);
+            setActiveManageRoom(null);
+            await refreshQueueCounts();
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                syncAndRefresh(false);
+            }
+        };
+
         try {
+            if (shouldUseOfflineMode()) {
+                await executeOffline();
+                return;
+            }
+
             await api.post('/lounge/switch-mode', { roomId, newMode });
             setActiveManageRoom(null);
             await fetchLoungeData();
         } catch (err: any) {
-            alert(err.response?.data?.error || 'فشل تحويل نمط اللعب');
+            if (!isImpersonating && isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                try {
+                    await executeOffline();
+                    return;
+                } catch (offlineErr: any) {
+                    alert(offlineErr?.message || 'فشل تحويل نمط اللعب أوفلاين');
+                    return;
+                }
+            }
+            alert(err.response?.data?.error || err?.message || 'فشل تحويل نمط اللعب');
         } finally {
             setIsGlobalLoading(false);
         }
     };
 
-    // إضافة طلب للغرفة (مع حماية ضد النقر المزدوج)
+    // إضافة طلب للغرفة (مع حماية ضد النقر المزدوج — أونلاين + أوفلاين)
     const handleAddProductToRoom = async (product: ProductItem) => {
         if (!activeManageRoom || isMutatingCharge) return;
 
@@ -439,7 +881,29 @@ export default function LoungePosPage() {
         const targetProductId = product._id || product.id;
         setIsMutatingCharge(true);
 
+        const executeOffline = async () => {
+            const { nextState, charges } = await runOfflineAddCharge(tenantKeyRef.current, latestStateRef.current, {
+                roomId: activeManageRoom._id,
+                productId: targetProductId ? String(targetProductId) : null,
+                description: product.name,
+                price: Number(product.price),
+                qty: 1,
+                type: product.type
+            });
+            applyLocalState(nextState);
+            setRoomCharges(charges);
+            await refreshQueueCounts();
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                syncAndRefresh(false);
+            }
+        };
+
         try {
+            if (shouldUseOfflineMode()) {
+                await executeOffline();
+                return;
+            }
+
             const res = await api.post('/lounge/charges', {
                 roomId: activeManageRoom._id,
                 productId: targetProductId,
@@ -458,21 +922,58 @@ export default function LoungePosPage() {
             }
             fetchLoungeData();
         } catch (err: any) {
-            alert(err.response?.data?.error || 'فشل تسجيل الطلب بالسيرفر');
+            if (!isImpersonating && isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                try {
+                    await executeOffline();
+                    return;
+                } catch (offlineErr: any) {
+                    alert(offlineErr?.message || 'فشل تسجيل الطلب محلياً');
+                    return;
+                }
+            }
+            alert(err.response?.data?.error || err?.message || 'فشل تسجيل الطلب بالسيرفر');
         } finally {
             setIsMutatingCharge(false);
         }
     };
 
-    // إضافة طلب حر أو غرامة
+    // إضافة طلب حر أو غرامة (أونلاين + أوفلاين)
     const handleAddCustomCharge = async (type: 'order' | 'penalty') => {
         if (!activeManageRoom || isMutatingCharge || !customChargeDesc.trim() || Number(customChargePrice) <= 0) return;
         setIsMutatingCharge(true);
+        const desc = customChargeDesc.trim();
+        const price = Number(customChargePrice);
+
+        const executeOffline = async () => {
+            const { nextState, charges } = await runOfflineAddCharge(tenantKeyRef.current, latestStateRef.current, {
+                roomId: activeManageRoom._id,
+                productId: null,
+                description: desc,
+                price,
+                qty: 1,
+                type
+            });
+            applyLocalState(nextState);
+            setRoomCharges(charges);
+            setCustomChargeDesc('');
+            setCustomChargePrice('');
+            await refreshQueueCounts();
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                syncAndRefresh(false);
+            }
+        };
+
         try {
+            if (shouldUseOfflineMode()) {
+                await executeOffline();
+                return;
+            }
+
             const res = await api.post('/lounge/charges', {
                 roomId: activeManageRoom._id,
-                description: customChargeDesc.trim(),
-                price: Number(customChargePrice),
+                description: desc,
+                price,
                 qty: 1,
                 type
             });
@@ -483,28 +984,67 @@ export default function LoungePosPage() {
             setCustomChargePrice('');
             fetchLoungeData();
         } catch (err: any) {
-            alert(err.response?.data?.error || 'فشل إضافة الطلب الحر');
+            if (!isImpersonating && isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                try {
+                    await executeOffline();
+                    return;
+                } catch (offlineErr: any) {
+                    alert(offlineErr?.message || 'فشل إضافة الطلب الحر محلياً');
+                    return;
+                }
+            }
+            alert(err.response?.data?.error || err?.message || 'فشل إضافة الطلب الحر');
         } finally {
             setIsMutatingCharge(false);
         }
     };
 
-    // حذف صنف من الغرفة النشطة مع إرجاع المخزن بالسيرفر
+    // حذف صنف من الغرفة النشطة مع إرجاع المخزن (أونلاين + أوفلاين)
     const handleRemoveCharge = async (chargeId: string) => {
         if (!activeManageRoom || isMutatingCharge) return;
         setIsMutatingCharge(true);
+
+        const executeOffline = async () => {
+            const { nextState, charges } = await runOfflineRemoveCharge(tenantKeyRef.current, latestStateRef.current, {
+                roomId: activeManageRoom._id,
+                chargeId
+            });
+            applyLocalState(nextState);
+            setRoomCharges(charges);
+            await refreshQueueCounts();
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                syncAndRefresh(false);
+            }
+        };
+
         try {
+            if (shouldUseOfflineMode()) {
+                await executeOffline();
+                return;
+            }
+
             const res = await api.delete(`/lounge/charges/${activeManageRoom._id}/${chargeId}`);
             setRoomCharges(res.data.data || []);
             fetchLoungeData();
         } catch (err: any) {
-            alert(err.response?.data?.error || 'فشل حذف الطلب');
+            if (!isImpersonating && isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                try {
+                    await executeOffline();
+                    return;
+                } catch (offlineErr: any) {
+                    alert(offlineErr?.message || 'فشل حذف الطلب محلياً');
+                    return;
+                }
+            }
+            alert(err.response?.data?.error || err?.message || 'فشل حذف الطلب');
         } finally {
             setIsMutatingCharge(false);
         }
     };
 
-    // طلب الإلغاء أو التصفير (الأمر 2 والأمر 3)
+    // طلب الإلغاء أو التصفير (الأمر 2 والأمر 3 — أونلاين + أوفلاين)
     const handleVoidRoom = async (voidType: 'time' | 'all') => {
         if (!activeManageRoom || isGlobalLoading) return;
         const confirmMsg = voidType === 'time'
@@ -515,6 +1055,7 @@ export default function LoungePosPage() {
 
         stopBuzzer(activeManageRoom._id);
 
+        const roomId = activeManageRoom._id;
         const roomName = activeManageRoom.name;
         const currentCharges = [...roomCharges];
         const ordersTotal = currentCharges.reduce(
@@ -524,9 +1065,31 @@ export default function LoungePosPage() {
 
         setIsGlobalLoading(true);
         setLoadingMessage(voidType === 'time' ? 'جارٍ إتاحة الغرفة وإصدار فاتورة المشاريب...' : 'جارٍ إتاحة الغرفة ورفع طلب الإلغاء للمدير...');
+
+        const executeOffline = async () => {
+            const { nextState, bill } = await runOfflineRefundRequest(tenantKeyRef.current, latestStateRef.current, {
+                roomId,
+                voidType
+            });
+            applyLocalState(nextState);
+            setActiveManageRoom(null);
+            if (voidType === 'time' && bill && (bill.total > 0 || bill.chargesDetails?.length > 0)) {
+                setCurrentBill(bill);
+            }
+            await refreshQueueCounts();
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                syncAndRefresh(false);
+            }
+        };
+
         try {
+            if (shouldUseOfflineMode()) {
+                await executeOffline();
+                return;
+            }
+
             const res = await api.post('/lounge/refunds/request', {
-                roomId: activeManageRoom._id,
+                roomId,
                 voidType
             });
 
@@ -554,7 +1117,17 @@ export default function LoungePosPage() {
             // 3. تحديث قائمة الغرف والوردية وطلبات المرتجع فوراً
             await fetchLoungeData();
         } catch (err: any) {
-            alert(err.response?.data?.error || 'فشل تنفيذ العملية');
+            if (!isImpersonating && isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                try {
+                    await executeOffline();
+                    return;
+                } catch (offlineErr: any) {
+                    alert(offlineErr?.message || 'فشل تنفيذ العملية محلياً');
+                    return;
+                }
+            }
+            alert(err.response?.data?.error || err?.message || 'فشل تنفيذ العملية');
         } finally {
             setIsGlobalLoading(false);
         }
@@ -641,6 +1214,12 @@ export default function LoungePosPage() {
             window.close();
             router.replace('/admin');
             return;
+        }
+        if (pendingOpsCount > 0 || failedOpsCount > 0) {
+            const ok = confirm(
+                `تنبيه: يوجد (${pendingOpsCount + failedOpsCount}) عملية أوفلاين لم تُزامن مع السيرفر بعد. هل تريد تسجيل الخروج رغم ذلك؟ (ستبقى محفوظة على هذا المتصفح حتى إعادة تسجيل الدخول والمزامنة)`
+            );
+            if (!ok) return;
         }
         sessionStorage.clear();
         localStorage.removeItem('sarh_token');
@@ -808,14 +1387,51 @@ export default function LoungePosPage() {
 
         setIsGlobalLoading(true);
         setLoadingMessage('جارٍ تسجيل مبيعات الكافيتريا وتحديث المخزون والدرج...');
-        try {
-            const res = await api.post('/lounge/direct-order', {
-                items: cafeCart.map(c => ({
-                    productId: c._id || null,
-                    name: c.name,
-                    price: Number(c.price),
-                    qty: Number(c.qty || 1)
+
+        const cartPayload = cafeCart.map(c => ({
+            productId: c._id || null,
+            name: c.name,
+            price: Number(c.price),
+            qty: Number(c.qty || 1)
+        }));
+
+        const executeOffline = async () => {
+            const { nextState, total, items } = await runOfflineDirectOrder(
+                tenantKeyRef.current,
+                latestStateRef.current,
+                { items: cartPayload }
+            );
+            applyLocalState(nextState);
+            setCurrentBill({
+                roomName: 'كافيتريا (بيع مباشر)',
+                actualMinutes: 0,
+                billedMinutes: 0,
+                timeCost: 0,
+                ordersCost: total,
+                total,
+                intervalsDetails: [],
+                chargesDetails: items.map((i: any) => ({
+                    description: i.name,
+                    price: Number(i.price),
+                    qty: Number(i.qty || 1)
                 }))
+            });
+            setCafeCart([]);
+            setShowCafeModal(false);
+            await refreshQueueCounts();
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                syncAndRefresh(false);
+            }
+        };
+
+        try {
+            if (shouldUseOfflineMode()) {
+                await executeOffline();
+                return;
+            }
+
+            const res = await api.post('/lounge/direct-order', {
+                items: cartPayload
             });
 
             const confirmedItems = res.data?.items || cafeCart;
@@ -839,7 +1455,17 @@ export default function LoungePosPage() {
             setShowCafeModal(false);
             await fetchLoungeData();
         } catch (err: any) {
-            alert(err.response?.data?.error || 'فشل تسجيل مبيعات الكافيتريا في السيرفر — لم يتم إصدار الفاتورة');
+            if (!isImpersonating && isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                try {
+                    await executeOffline();
+                    return;
+                } catch (offlineErr: any) {
+                    alert(offlineErr?.message || 'فشل تسجيل مبيعات الكافيتريا محلياً');
+                    return;
+                }
+            }
+            alert(err.response?.data?.error || err?.message || 'فشل تسجيل مبيعات الكافيتريا في السيرفر — لم يتم إصدار الفاتورة');
         } finally {
             setIsGlobalLoading(false);
         }
@@ -847,11 +1473,21 @@ export default function LoungePosPage() {
 
     const openManageModal = async (room: Room) => {
         setActiveManageRoom(room);
+        const localCharges = Array.isArray(room.session?.charges) ? room.session!.charges! : [];
+        if (shouldUseOfflineMode()) {
+            setRoomCharges(localCharges);
+            return;
+        }
         try {
             const res = await api.get(`/lounge/rooms/${room._id}/charges`);
             setRoomCharges(res.data?.data || []);
-        } catch {
-            setRoomCharges([]);
+        } catch (err: any) {
+            if (isNetworkOfflineError(err)) {
+                setIsOnline(false);
+                setRoomCharges(localCharges);
+            } else {
+                setRoomCharges(localCharges);
+            }
         }
     };
 
@@ -906,6 +1542,15 @@ export default function LoungePosPage() {
                             <button
                                 type="button"
                                 onClick={async () => {
+                                    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+                                        const snap = await loadLoungeSnapshot(tenantKeyRef.current);
+                                        if (snap?.activeShift) {
+                                            setActiveShift(snap.activeShift);
+                                        } else {
+                                            alert('لا توجد وردية محفوظة محلياً — يمكنك فتح وردية جديدة أوفلاين الآن');
+                                        }
+                                        return;
+                                    }
                                     const res = await api.get('/lounge/shifts/current').catch(() => null);
                                     if (res?.data?.data) {
                                         setActiveShift(res.data.data);
@@ -950,11 +1595,66 @@ export default function LoungePosPage() {
                     </button>
 
                     <button
-                        onClick={() => setShowAdminPinModal(true)}
+                        onClick={() => {
+                            if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+                                alert('لوحة المدير (تعديل الغرف والأسعار واعتماد المرتجعات) تتطلب اتصالاً بالإنترنت.\nجميع عمليات الكاشير اليومية متاحة بالكامل في وضع الأوفلاين.');
+                                return;
+                            }
+                            setShowAdminPinModal(true);
+                        }}
                         className="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-rose-400 px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 transition"
                     >
                         🛠️ لوحة المدير
                     </button>
+
+                    {/* مؤشر حالة الاتصال والمزامنة */}
+                    <button
+                        type="button"
+                        onClick={() => syncAndRefresh(true)}
+                        disabled={isSyncingQueue}
+                        title={
+                            isOnline
+                                ? pendingOpsCount > 0
+                                    ? `اضغط لمزامنة ${pendingOpsCount} عملية الآن`
+                                    : 'متصل بالسيرفر — اضغط للتحديث والمزامنة'
+                                : 'وضع الأوفلاين — يتم حفظ جميع العمليات محلياً'
+                        }
+                        className={`px-3 py-1.5 rounded-xl border font-bold flex items-center gap-1.5 transition ${
+                            !isOnline
+                                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                                : pendingOpsCount > 0 || failedOpsCount > 0
+                                    ? 'bg-sky-500/15 border-sky-500/40 text-sky-300 hover:bg-sky-500/25'
+                                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
+                        }`}
+                    >
+                        {isSyncingQueue ? (
+                            <RefreshCw size={14} className="animate-spin" />
+                        ) : isOnline ? (
+                            <Wifi size={14} />
+                        ) : (
+                            <WifiOff size={14} />
+                        )}
+                        <span>
+                            {isSyncingQueue
+                                ? 'جارٍ المزامنة...'
+                                : !isOnline
+                                    ? 'وضع الأوفلاين'
+                                    : pendingOpsCount > 0
+                                        ? `مزامنة (${pendingOpsCount})`
+                                        : 'متصل'}
+                        </span>
+                    </button>
+
+                    {deferredInstallPrompt && (
+                        <button
+                            type="button"
+                            onClick={handleInstallPwa}
+                            className="bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/40 text-violet-300 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition"
+                            title="تثبيت صَرْح Lounge كتطبيق على الجهاز يعمل أوفلاين"
+                        >
+                            <Download size={14} /> تثبيت التطبيق
+                        </button>
+                    )}
 
                     {activeShift && (
                         <div className="bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 flex items-center gap-2">
@@ -1001,6 +1701,90 @@ export default function LoungePosPage() {
                     </button>
                 </div>
             </header>
+
+            {/* شريط حالة الأوفلاين والمزامنة */}
+            {(!isOnline || pendingOpsCount > 0 || failedOpsCount > 0 || syncBannerMsg) && (
+                <div
+                    className={`px-4 sm:px-6 py-2 text-xs border-b flex flex-wrap items-center justify-between gap-2 ${
+                        !isOnline
+                            ? 'bg-amber-950/50 border-amber-500/30 text-amber-200'
+                            : failedOpsCount > 0
+                                ? 'bg-rose-950/50 border-rose-500/30 text-rose-200'
+                                : pendingOpsCount > 0
+                                    ? 'bg-sky-950/50 border-sky-500/30 text-sky-200'
+                                    : 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
+                    }`}
+                >
+                    <div className="flex items-center gap-2 flex-wrap">
+                        {!isOnline ? (
+                            <>
+                                <WifiOff size={15} className="text-amber-400 shrink-0" />
+                                <span className="font-bold">وضع الأوفلاين مفعّل:</span>
+                                <span>
+                                    يمكنك الاستمرار في تشغيل/إيقاف الغرف والكافيتريا وتقفيل الوردية بشكل طبيعي، وسيتم الترحيل تلقائياً فور عودة الإنترنت.
+                                </span>
+                            </>
+                        ) : syncBannerMsg ? (
+                            <>
+                                <CloudUpload size={15} className="text-emerald-400 shrink-0" />
+                                <span className="font-bold">{syncBannerMsg}</span>
+                            </>
+                        ) : failedOpsCount > 0 ? (
+                            <>
+                                <AlertTriangle size={15} className="text-rose-400 shrink-0" />
+                                <span className="font-bold">
+                                    تعذر ترحيل ({failedOpsCount}) عملية أوفلاين (غالباً بسبب تغيير حالة الغرفة أو الوردية على جهاز آخر).
+                                </span>
+                            </>
+                        ) : (
+                            <>
+                                <CloudUpload size={15} className="text-sky-400 shrink-0" />
+                                <span className="font-bold">
+                                    يوجد ({pendingOpsCount}) عملية محفوظة محلياً بانتظار المزامنة مع السيرفر.
+                                </span>
+                            </>
+                        )}
+                        {pendingOpsCount > 0 && !isOnline && (
+                            <span className="px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold">
+                                {pendingOpsCount} عملية محفوظة محلياً
+                            </span>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        {isOnline && (pendingOpsCount > 0 || failedOpsCount > 0) && (
+                            <button
+                                type="button"
+                                onClick={() => (failedOpsCount > 0 ? handleRetryFailedOps() : syncAndRefresh(true))}
+                                disabled={isSyncingQueue}
+                                className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center gap-1 transition disabled:opacity-50"
+                            >
+                                <RefreshCw size={12} className={isSyncingQueue ? 'animate-spin' : ''} />
+                                {failedOpsCount > 0 ? 'إعادة المحاولة' : 'مزامنة الآن'}
+                            </button>
+                        )}
+                        {(pendingOpsCount > 0 || failedOpsCount > 0) && (
+                            <button
+                                type="button"
+                                onClick={() => exportOfflineBackupJson(tenantKeyRef.current)}
+                                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold flex items-center gap-1 transition"
+                                title="تنزيل نسخة احتياطية للعمليات المحفوظة محلياً"
+                            >
+                                <Download size={12} /> نسخة احتياطية
+                            </button>
+                        )}
+                        {failedOpsCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleClearFailedOps}
+                                className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 font-bold transition"
+                            >
+                                تجاهل المتعثرة
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
 
             {/* Main Rooms Grid */}
             <main className="flex-1 p-6 overflow-y-auto">

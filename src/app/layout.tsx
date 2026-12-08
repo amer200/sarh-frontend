@@ -1,9 +1,20 @@
 // src/app/layout.tsx
 import "./globals.css";
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import PwaRegistrar from '@/components/PwaRegistrar';
+
+export const viewport: Viewport = {
+  themeColor: '#020617',
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://sarh.cloud'),
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'صَرْح Lounge',
+  },
   title: 'صَرْح Lounge | نظام إدارة صالات البلايستيشن والكافيه السحابي',
   description: 'نظام سحابي متكامل لإدارة غرف PS4/PS5 ومحاكيات SIM، الكافيتريا والجرد المزدوج، حماية عهدة الكاشير والمرتجعات، وتقارير الورديات Z-Report.',
   icons: {
@@ -45,6 +56,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-blue-500 selection:text-white"
       >
+        <PwaRegistrar />
         {children}
       </body>
     </html>
