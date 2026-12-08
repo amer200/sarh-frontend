@@ -2,6 +2,7 @@
 import "./globals.css";
 import type { Metadata, Viewport } from 'next';
 import PwaRegistrar from '@/components/PwaRegistrar';
+import ServerWakeupBanner from '@/components/ServerWakeupBanner';
 
 export const viewport: Viewport = {
   themeColor: '#020617',
@@ -57,6 +58,7 @@ export default function RootLayout({
         className="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-blue-500 selection:text-white"
       >
         <PwaRegistrar />
+        <ServerWakeupBanner />
         {children}
       </body>
     </html>

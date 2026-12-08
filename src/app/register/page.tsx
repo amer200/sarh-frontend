@@ -112,8 +112,8 @@ export default function RegisterPage() {
     return (
         <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 font-sans selection:bg-violet-600 selection:text-white" dir="rtl">
             <div className="max-w-xl w-full mx-auto space-y-6">
-                <div className="text-center space-y-2">
-                    <Link href="/" className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-900 border border-violet-500/40 shadow-lg shadow-violet-600/20 mx-auto hover:border-violet-400/60 transition">
+                <div className="text-center flex flex-col items-center space-y-2.5">
+                    <Link href="/" className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-900 border border-violet-500/40 shadow-lg shadow-violet-600/20 hover:border-violet-400/60 transition">
                         <SarhIcon size={38} />
                     </Link>
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-300 text-xs font-bold">
@@ -165,7 +165,7 @@ export default function RegisterPage() {
                                         }}
                                         className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-28 py-2 text-white font-mono text-left focus:outline-none focus:border-violet-500"
                                     />
-                                    <span className="absolute left-3 top-2.5 text-slate-500 text-[11px] font-mono select-none">
+                                    <span dir="ltr" className="absolute left-3 top-2.5 text-slate-500 text-[11px] font-mono select-none">
                                         .sarh.cloud
                                     </span>
                                 </div>
