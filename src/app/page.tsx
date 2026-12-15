@@ -56,12 +56,12 @@ const LOUNGE_PILLARS = [
 ];
 
 const HIGHLIGHTS = [
-    'فتح الغرفة فورياً للعميل التالي حتى مع وجود مرتجع معلّق',
-    'خصم فوري للمخزون المعدود ولا يُرد إلا بموافقة المدير',
-    'حماية ذرية تمنع النقر المزدوج أو فتح جلستين لنفس الغرفة',
-    'فصل محاسبي بين مبيعات الوقت، طلبات الغرف، والكافيه المباشر',
-    'يعمل من المتصفح على أي كمبيوتر أو لابتوب أو تابلت بدون تثبيت',
-    'متابعة مبيعات الصالة والورديات والمرتجعات من هاتف المالك لحظياً'
+    'شغّال أوفلاين (PWA) حتى لو النت قطع، مع مزامنة تلقائية فور عودة الاتصال',
+    'يعمل من موبايلك أو أي لابتوب/تابلت قديم بدون تسطيب وبدون اشتراط طابعة',
+    'فتح الغرفة فورياً للعميل التالي حتى مع وجود مرتجع معلّق بعهدة الكاشير',
+    'خصم فوري للكانز والمخزون المعدود ولا يُرد إلا بموافقة المدير بـ PIN',
+    'فصل محاسبي بين مبيعات الوقت، طلبات الغرف، والكافيه المباشر في Z-Report',
+    'متابعة مبيعات الصالة والغرف المفتوحة والورديات من هاتف المالك لحظياً'
 ];
 
 export default function HomePage() {
@@ -79,9 +79,9 @@ export default function HomePage() {
                         href={SUPPORT_WHATSAPP_URL}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 transition"
+                        className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 transition"
                     >
-                        <MessageCircle size={14} /> تواصل واتساب
+                        <MessageCircle size={14} /> <span className="hidden sm:inline">تواصل واتساب</span><span className="sm:hidden">واتساب</span>
                     </a>
                     <Link href="/login" className="px-3 sm:px-4 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white transition">
                         تسجيل الدخول
@@ -107,7 +107,7 @@ export default function HomePage() {
                 </h1>
 
                 <p className="text-sm sm:text-base text-slate-400 max-w-2xl mx-auto leading-relaxed">
-                    نظام سحابي متكامل يجمع تشغيل غرف PS4/PS5 ومحاكيات SIM، الكافيتريا والمخزون، الرقابة الصارمة على المرتجعات وعهدة الكاشير، وتقارير الورديات والفواتير الحرارية في شاشة واحدة سريعة.
+                    سيب الورقة والقلم — نظام سحابي شغّال أوفلاين (PWA) ومن موبايلك أو أي لابتوب قديم، يجمع غرف PS4/PS5 ومحاكيات SIM، جرد الكانز والكافيتريا، حماية عهدة الكاشير بـ PIN المدير، وتقارير Z-Report في شاشة واحدة سريعة.
                 </p>
 
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
@@ -167,15 +167,16 @@ export default function HomePage() {
                             </div>
                             <div>
                                 <h3 className="text-xl font-black text-white">باقة صَرْح Lounge الشاملة</h3>
-                                <p className="text-xs text-slate-400">تجهيز الغرف والمنيو وتشغيل الصالة بالكامل في أقل من 15 دقيقة</p>
+                                <p className="text-xs text-slate-400">تجهيز الغرف والمنيو مجاناً في 10 دقايق + 7 أيام تجربة بدون فيزا</p>
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-4">
+                        <div className="flex flex-wrap items-center gap-4">
                             <div className="text-left font-mono">
-                                <span className="text-xs text-slate-400 block font-sans">تبدأ من</span>
+                                <span className="text-xs text-slate-400 block font-sans">الشهري / أو السنوي (شهرين مجاناً)</span>
                                 <span className="text-2xl font-black text-emerald-400">250 ج.م</span>
                                 <span className="text-xs text-slate-500"> / شهر</span>
+                                <span className="block text-[11px] font-bold text-amber-300 font-sans mt-0.5">أو 2,500 ج.م / سنة</span>
                             </div>
                             <Link href="/register">
                                 <Button className="bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold py-3 px-5 rounded-xl">

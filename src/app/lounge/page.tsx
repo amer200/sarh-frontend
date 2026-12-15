@@ -151,6 +151,8 @@ export default function LoungePosPage() {
     const [newRecoveredPin, setNewRecoveredPin] = useState('');
     const [graceHoursLeft, setGraceHoursLeft] = useState(0);
     const [isImpersonating, setIsImpersonating] = useState(false);
+    const isImpersonatingRef = useRef(false);
+    const [tenantName, setTenantName] = useState('صَرْح LOUNGE');
 
     // نموذج إضافة وتعديل الغرف
     const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
@@ -237,8 +239,12 @@ export default function LoungePosPage() {
         return { pending, failed };
     };
 
+    const isCurrentlyImpersonating = () =>
+        isImpersonatingRef.current ||
+        (typeof window !== 'undefined' && Boolean(sessionStorage.getItem('sarh_impersonate_token')));
+
     const shouldUseOfflineMode = () => {
-        if (isImpersonating) return false;
+        if (isCurrentlyImpersonating()) return false;
         if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
         return !isOnline || pendingOpsCount > 0;
     };
@@ -315,8 +321,10 @@ export default function LoungePosPage() {
         try {
             const tenantKey = tenantKeyRef.current;
 
+            const impersonatingNow = isCurrentlyImpersonating();
+
             // لا تستبدل الحالة المحلية من السيرفر طالما يوجد عمليات أوفلاين لم تُزامن بعد
-            if (!isImpersonating && !options?.forceServer) {
+            if (!impersonatingNow && !options?.forceServer) {
                 const { pending } = await refreshQueueCounts();
                 if (pending > 0 || (typeof navigator !== 'undefined' && !navigator.onLine)) {
                     if (latestStateRef.current.rooms.length === 0) {
@@ -329,25 +337,18 @@ export default function LoungePosPage() {
                 }
             }
 
-            const [roomsRes, shiftRes, menuRes, refundsRes, subRes] = await Promise.all([
+            const [roomsResult, shiftResult, menuResult, refundsResult, subResult] = await Promise.allSettled([
                 api.get('/lounge/rooms'),
                 api.get('/lounge/shifts/current'),
                 api.get('/lounge/products'),
                 api.get('/lounge/refunds/pending'),
-                api.get('/subscriptions/status').catch(() => ({ data: { data: null } }))
+                api.get('/subscriptions/status')
             ]);
 
-            setIsOnline(true);
-
-            const nextRooms = roomsRes.data?.data || [];
-            const nextShift = shiftRes.data?.data || null;
-            const nextProducts = (menuRes.data?.data || []).map((p: any) => ({ ...p, id: p._id || p.id }));
-            const nextRefunds = refundsRes.data?.data || [];
-            const syncedAt = new Date().toISOString();
-
+            // معالجة حالة الاشتراك دائماً أولاً حتى لو رجعت مسارات /lounge/* برمز 403 بعد انتهاء التجربة
             let nextSubObj: LoungeSnapshot['subscription'] = latestStateRef.current.subscription;
-            if (subRes.data?.data?.lounge) {
-                const loungeSub = subRes.data.data.lounge;
+            if (subResult.status === 'fulfilled' && subResult.value.data?.data?.lounge) {
+                const loungeSub = subResult.value.data.data.lounge;
                 nextSubObj = {
                     isBlocked: Boolean(loungeSub.isBlocked),
                     status: loungeSub.status || 'trial',
@@ -366,6 +367,75 @@ export default function LoungePosPage() {
                 }
             }
 
+            const loungeResults = [roomsResult, shiftResult, menuResult, refundsResult];
+            const isPaymentBlockError = (reason: any) => {
+                const status = reason?.response?.status;
+                const data = reason?.response?.data;
+                return (
+                    status === 403 &&
+                    (Boolean(data?.requiresPayment) ||
+                        data?.code === 'LOUNGE_MODULE_LOCKED' ||
+                        data?.code === 'TENANT_SUSPENDED')
+                );
+            };
+
+            const blockedFailure = loungeResults.find(
+                (r): r is PromiseRejectedResult => r.status === 'rejected' && isPaymentBlockError(r.reason)
+            );
+
+            if (blockedFailure || nextSubObj?.isBlocked) {
+                setIsOnline(true);
+                const errCode = blockedFailure?.reason?.response?.data?.code;
+                const resolvedStatus =
+                    errCode === 'TENANT_SUSPENDED'
+                        ? 'suspended'
+                        : (nextSubObj?.status && nextSubObj.status !== 'trial' && nextSubObj.status !== 'active'
+                            ? nextSubObj.status
+                            : 'expired');
+
+                const blockedSub: LoungeSnapshot['subscription'] = {
+                    isBlocked: true,
+                    status: resolvedStatus,
+                    expiresAt: nextSubObj?.expiresAt || null,
+                    trialEndsAt: nextSubObj?.trialEndsAt || null,
+                    graceEndsAt: nextSubObj?.graceEndsAt || null,
+                    graceHoursLeft: 0
+                };
+                setIsBlocked(true);
+                setSubStatus(resolvedStatus);
+                setGraceHoursLeft(0);
+                setDaysLeft(0);
+                setCachedSubObj(blockedSub);
+                latestStateRef.current = {
+                    ...latestStateRef.current,
+                    subscription: blockedSub
+                };
+                if (!impersonatingNow) {
+                    saveLoungeSnapshot(tenantKey, latestStateRef.current).catch(() => null);
+                }
+                return;
+            }
+
+            const firstFailure = loungeResults.find(
+                (r): r is PromiseRejectedResult => r.status === 'rejected'
+            );
+            if (firstFailure) {
+                throw firstFailure.reason;
+            }
+
+            const roomsRes = (roomsResult as PromiseFulfilledResult<any>).value;
+            const shiftRes = (shiftResult as PromiseFulfilledResult<any>).value;
+            const menuRes = (menuResult as PromiseFulfilledResult<any>).value;
+            const refundsRes = (refundsResult as PromiseFulfilledResult<any>).value;
+
+            setIsOnline(true);
+
+            const nextRooms = roomsRes.data?.data || [];
+            const nextShift = shiftRes.data?.data || null;
+            const nextProducts = (menuRes.data?.data || []).map((p: any) => ({ ...p, id: p._id || p.id }));
+            const nextRefunds = refundsRes.data?.data || [];
+            const syncedAt = new Date().toISOString();
+
             const freshState: LocalLoungeState = {
                 rooms: nextRooms,
                 activeShift: nextShift,
@@ -376,7 +446,7 @@ export default function LoungePosPage() {
             };
             applyLocalState(freshState);
 
-            if (!isImpersonating) {
+            if (!impersonatingNow) {
                 saveLoungeSnapshot(tenantKey, freshState).catch(() => null);
             }
         } catch (err: any) {
@@ -395,7 +465,7 @@ export default function LoungePosPage() {
 
     // مزامنة الطابور الأوفلاين مع السيرفر ثم تحديث الشاشة
     const syncAndRefresh = async (showFeedback = false) => {
-        if (isImpersonating) {
+        if (isCurrentlyImpersonating()) {
             await fetchLoungeData({ forceServer: true });
             return;
         }
@@ -490,8 +560,22 @@ export default function LoungePosPage() {
         }
 
         const impersonating = Boolean(sessionStorage.getItem('sarh_impersonate_token'));
+        isImpersonatingRef.current = impersonating;
         if (impersonating) {
             setIsImpersonating(true);
+        }
+
+        try {
+            const rawUser = localStorage.getItem('sarh_user');
+            if (rawUser) {
+                const parsedUser = JSON.parse(rawUser);
+                const resolvedName = parsedUser?.tenantId?.name || parsedUser?.tenantName;
+                if (typeof resolvedName === 'string' && resolvedName.trim()) {
+                    setTenantName(resolvedName.trim());
+                }
+            }
+        } catch {
+            // تجاهل أي خطأ في قراءة اسم الصالة المحلي
         }
 
         tenantKeyRef.current = getCurrentTenantKey();
@@ -654,6 +738,18 @@ export default function LoungePosPage() {
                 setCashierNameInput('');
                 setOpeningCashInput('0');
                 fetchLoungeData();
+                return;
+            }
+            if (
+                err.response?.status === 403 &&
+                (err.response?.data?.requiresPayment ||
+                    err.response?.data?.code === 'LOUNGE_MODULE_LOCKED' ||
+                    err.response?.data?.code === 'TENANT_SUSPENDED')
+            ) {
+                setIsBlocked(true);
+                setSubStatus(err.response?.data?.code === 'TENANT_SUSPENDED' ? 'suspended' : 'expired');
+                setDaysLeft(0);
+                setGraceHoursLeft(0);
                 return;
             }
             alert(err.response?.data?.error || 'فشل فتح وردية الصالة');
@@ -1517,7 +1613,7 @@ export default function LoungePosPage() {
         <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none" dir="rtl">
 
             {/* شاشة بدء الوردية الإلزامية */}
-            {!activeShift && !loading && (
+            {!activeShift && !loading && !isBlocked && !showAdminPinModal && !showAdminModal && (
                 <div className="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-50 flex items-center justify-center p-4">
                     <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 max-w-sm w-full text-center space-y-5 shadow-2xl">
                         <div className="w-14 h-14 rounded-2xl bg-slate-950 border border-violet-500/35 flex items-center justify-center mx-auto shadow-lg shadow-violet-600/15">
@@ -1556,37 +1652,52 @@ export default function LoungePosPage() {
                             </Button>
                         </form>
 
-                        <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2 text-xs">
+                        <div className="pt-2 border-t border-slate-800 space-y-2.5 text-xs">
                             <button
                                 type="button"
-                                onClick={async () => {
+                                onClick={() => {
                                     if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-                                        const snap = await loadLoungeSnapshot(tenantKeyRef.current);
-                                        if (snap?.activeShift) {
-                                            setActiveShift(snap.activeShift);
-                                        } else {
-                                            showToast('لا توجد وردية محفوظة محلياً — يمكنك فتح وردية جديدة أوفلاين الآن', 'info');
-                                        }
+                                        showToast('لوحة المدير تتطلب اتصالاً بالإنترنت — يمكنك فتح الوردية والعمل أوفلاين.', 'info');
                                         return;
                                     }
-                                    const res = await api.get('/lounge/shifts/current').catch(() => null);
-                                    if (res?.data?.data) {
-                                        setActiveShift(res.data.data);
-                                    } else {
-                                        showToast('لا توجد وردية مفتوحة حالياً — افتح وردية جديدة للبدء', 'info');
-                                    }
+                                    setShowAdminPinModal(true);
                                 }}
-                                className="text-violet-400 hover:text-violet-300 font-bold py-1"
+                                className="w-full py-2 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-rose-400 font-bold transition"
                             >
-                                🔄 استئناف وردية مفتوحة
+                                🛠️ إعداد الغرف والأسعار (لوحة المدير • PIN الافتراضي: 1234)
                             </button>
-                            <button
-                                type="button"
-                                onClick={handleLogout}
-                                className="text-slate-400 hover:text-rose-400 font-bold py-1 inline-flex items-center gap-1 transition"
-                            >
-                                <LogOut size={13} /> {isImpersonating ? 'إغلاق المعاينة' : 'تسجيل الخروج'}
-                            </button>
+                            <div className="flex items-center justify-between gap-2">
+                                <button
+                                    type="button"
+                                    onClick={async () => {
+                                        if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+                                            const snap = await loadLoungeSnapshot(tenantKeyRef.current);
+                                            if (snap?.activeShift) {
+                                                setActiveShift(snap.activeShift);
+                                            } else {
+                                                showToast('لا توجد وردية محفوظة محلياً — يمكنك فتح وردية جديدة أوفلاين الآن', 'info');
+                                            }
+                                            return;
+                                        }
+                                        const res = await api.get('/lounge/shifts/current').catch(() => null);
+                                        if (res?.data?.data) {
+                                            setActiveShift(res.data.data);
+                                        } else {
+                                            showToast('لا توجد وردية مفتوحة حالياً — افتح وردية جديدة للبدء', 'info');
+                                        }
+                                    }}
+                                    className="text-violet-400 hover:text-violet-300 font-bold py-1"
+                                >
+                                    🔄 استئناف وردية مفتوحة
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleLogout}
+                                    className="text-slate-400 hover:text-rose-400 font-bold py-1 inline-flex items-center gap-1 transition"
+                                >
+                                    <LogOut size={13} /> {isImpersonating ? 'إغلاق المعاينة' : 'تسجيل الخروج'}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -2541,8 +2652,8 @@ export default function LoungePosPage() {
                                     </Button>
                                 </form>
 
-                                <div className="border border-slate-800 rounded-2xl overflow-hidden">
-                                    <table className="w-full text-right">
+                                <div className="border border-slate-800 rounded-2xl overflow-x-auto">
+                                    <table className="w-full min-w-[460px] text-right">
                                         <thead className="bg-slate-950 text-slate-400 p-2">
                                             <tr>
                                                 <th className="p-3">اسم الجهاز</th>
@@ -2683,8 +2794,8 @@ export default function LoungePosPage() {
                                     </Button>
                                 </form>
 
-                                <div className="border border-slate-800 rounded-2xl overflow-hidden max-h-56 overflow-y-auto">
-                                    <table className="w-full text-right">
+                                <div className="border border-slate-800 rounded-2xl overflow-x-auto max-h-56 overflow-y-auto">
+                                    <table className="w-full min-w-[460px] text-right">
                                         <thead className="bg-slate-950 text-slate-400">
                                             <tr>
                                                 <th className="p-3">الصنف</th>
@@ -2803,8 +2914,8 @@ export default function LoungePosPage() {
                                     </div>
                                 </div>
 
-                                <div className="border border-slate-800 rounded-2xl overflow-hidden max-h-60 overflow-y-auto">
-                                    <table className="w-full text-right text-xs">
+                                <div className="border border-slate-800 rounded-2xl overflow-x-auto max-h-60 overflow-y-auto">
+                                    <table className="w-full min-w-[520px] text-right text-xs">
                                         <thead className="bg-slate-950 text-slate-400">
                                             <tr>
                                                 <th className="p-3">رقم الوردية</th>
@@ -3003,7 +3114,7 @@ export default function LoungePosPage() {
                 <div className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4">
                     <div className="thermal-print-area bg-white text-slate-950 rounded-3xl p-6 max-w-xs w-full text-xs space-y-3 font-sans shadow-2xl">
                         <div className="text-center pb-2 border-b border-dashed border-slate-400">
-                            <h3 className="font-black text-base">صَرْح LOUNGE</h3>
+                            <h3 className="font-black text-base">{tenantName}</h3>
                             <h4 className="font-bold text-slate-800">
                                 {currentBill.roomName}{currentBill.consoleType ? ` (${currentBill.consoleType})` : ''}
                             </h4>
@@ -3170,7 +3281,10 @@ export default function LoungePosPage() {
             {shiftReport && (
                 <div className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4">
                     <div className="thermal-print-area bg-white text-slate-950 rounded-3xl p-6 max-w-sm w-full text-xs space-y-3 font-sans shadow-2xl text-center">
-                        <h3 className="font-black text-base text-rose-600">تقرير تقفيل وردية الصالة (Z-Report)</h3>
+                        <div className="space-y-0.5">
+                            <p className="font-black text-sm text-slate-900">{tenantName}</p>
+                            <h3 className="font-black text-base text-rose-600">تقرير تقفيل وردية الصالة (Z-Report)</h3>
+                        </div>
                         <p className="text-slate-500 font-bold">
                             الكاشير: {shiftReport.shiftDetails?.cashierName || shiftReport.cashierName || 'كاشير الصالة'}
                         </p>
@@ -3246,7 +3360,8 @@ export default function LoungePosPage() {
                     onClose={() => setShowSubModal(false)}
                     onSuccess={() => {
                         setShowSubModal(false);
-                        fetchLoungeData();
+                        setIsBlocked(false);
+                        fetchLoungeData({ forceServer: true });
                     }}
                 />
             )}
