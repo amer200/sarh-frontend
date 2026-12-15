@@ -8,8 +8,10 @@ export const viewport: Viewport = {
   themeColor: '#020617',
 };
 
+const SITE_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://sarh-eg.vercel.app').replace(/\/$/, '');
+
 export const metadata: Metadata = {
-  metadataBase: new URL('https://sarh.cloud'),
+  metadataBase: new URL(SITE_URL),
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
@@ -25,7 +27,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'صَرْح Lounge | نظام إدارة صالات البلايستيشن والكافيه السحابي',
     description: 'تحكّم كامل في الوقت، عهدة الكاشير، والمخزون — إدارة غرف PS4/PS5 والمحاكيات والكافيتريا وتقارير Z-Report.',
-    url: 'https://sarh.cloud',
+    url: SITE_URL,
     siteName: 'صَرْح Lounge',
     locale: 'ar_EG',
     type: 'website',

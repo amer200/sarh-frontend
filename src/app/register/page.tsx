@@ -4,10 +4,25 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import {
-    AlertCircle, Building2, Lock, Mail, Phone, User, Globe, Sparkles
+    AlertCircle, Building2, Lock, Mail, Phone, User, Globe, Sparkles, Eye, EyeOff, MessageCircle
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { SarhIcon } from '@/components/ui/Logo';
+
+const SUPPORT_WHATSAPP_URL = `https://wa.me/201152306375?text=${encodeURIComponent('أهلاً، عايز مساعدة في تجهيز حساب صالتي على صَرْح Lounge مجاناً')}`;
+
+const generateAutoSubdomain = (tenantName: string, phone: string): string => {
+    const asciiBase = tenantName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 18);
+    const digits = phone.replace(/\D/g, '').slice(-4);
+    const randomSuffix = Math.random().toString(36).slice(2, 6);
+    const suffix = digits.length >= 3 ? `${digits}-${randomSuffix.slice(0, 2)}` : randomSuffix;
+    const base = asciiBase.length >= 3 ? `${asciiBase}-${suffix}` : `lounge-${suffix}`;
+    return base.replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 30);
+};
 
 export default function RegisterPage() {
     const [formData, setFormData] = useState({
@@ -20,6 +35,8 @@ export default function RegisterPage() {
         country: 'EG'
     });
 
+    const [showCustomSubdomain, setShowCustomSubdomain] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
     const [subdomainStatus, setSubdomainStatus] = useState<{ checking: boolean; available?: boolean; message?: string }>({
         checking: false
     });
@@ -30,7 +47,7 @@ export default function RegisterPage() {
     const checkSubdomain = async (rawSub: string): Promise<boolean> => {
         const sub = rawSub.trim().toLowerCase();
         if (sub.length < 3) {
-            setSubdomainStatus({ checking: false, available: false, message: 'اسم النطاق يجب أن يكون 3 أحرف على الأقل' });
+            setSubdomainStatus({ checking: false, available: false, message: 'المعرّف يجب أن يكون 3 أحرف إنجليزية على الأقل' });
             return false;
         }
 
@@ -44,7 +61,7 @@ export default function RegisterPage() {
             });
             return Boolean(res.data.available);
         } catch {
-            setSubdomainStatus({ checking: false, available: false, message: 'تعذر التحقق من النطاق' });
+            setSubdomainStatus({ checking: false, available: false, message: 'تعذر التحقق حالياً — حاول مرة أخرى' });
             return false;
         }
     };
@@ -63,20 +80,28 @@ export default function RegisterPage() {
             return;
         }
 
-        const cleanSub = formData.subdomain.trim().toLowerCase();
-        if (subdomainStatus.available !== true) {
-            const isAvailable = await checkSubdomain(cleanSub);
-            if (!isAvailable) {
-                setErrorMessage('يرجى اختيار اسم نطاق متاح وصحيح للمتابعة');
-                return;
-            }
-        }
-
         setIsSubmitting(true);
         try {
+            let finalSubdomain = formData.subdomain.trim().toLowerCase();
+
+            if (!finalSubdomain) {
+                finalSubdomain = generateAutoSubdomain(formData.tenantName, formData.phone);
+                const ok = await checkSubdomain(finalSubdomain);
+                if (!ok) {
+                    finalSubdomain = generateAutoSubdomain('lounge', `${Date.now()}`);
+                }
+            } else if (subdomainStatus.available !== true) {
+                const isAvailable = await checkSubdomain(finalSubdomain);
+                if (!isAvailable) {
+                    setErrorMessage('يرجى اختيار معرّف صالة متاح (حروف إنجليزية وأرقام فقط) أو اتركه فارغاً ليُنشأ تلقائياً');
+                    setIsSubmitting(false);
+                    return;
+                }
+            }
+
             const payload = {
                 ...formData,
-                subdomain: cleanSub,
+                subdomain: finalSubdomain,
                 email: formData.email.trim().toLowerCase(),
                 activityType: 'lounge'
             };
@@ -103,7 +128,7 @@ export default function RegisterPage() {
 
             setErrorMessage('تم إنشاء الحساب ولكن لم يتم تسجيل الدخول تلقائياً، يرجى تسجيل الدخول.');
         } catch (err: any) {
-            setErrorMessage(err.response?.data?.error || 'فشل في إتمام التسجيل، يرجى مراجعة البيانات');
+            setErrorMessage(err.response?.data?.error || 'فشل في إتمام التسجيل، يرجى مراجعة البيانات أو التواصل معنا واتساب');
         } finally {
             setIsSubmitting(false);
         }
@@ -117,10 +142,10 @@ export default function RegisterPage() {
                         <SarhIcon size={38} />
                     </Link>
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-300 text-xs font-bold">
-                        <Sparkles size={14} /> تجربة مجانية كاملة لمدة 7 أيام بدون بطاقة بنكية
+                        <Sparkles size={14} /> تجربة مجانية كاملة 7 أيام بدون فيزا • شغّال من الموبايل وأوفلاين
                     </div>
                     <h1 className="text-2xl sm:text-3xl font-black text-white">أنشئ حساب صالتك على صَرْح Lounge</h1>
-                    <p className="text-xs sm:text-sm text-slate-400">جهّز غرف PS4/PS5 والمحاكيات والكافيتريا وابدأ التشغيل فوراً</p>
+                    <p className="text-xs sm:text-sm text-slate-400">سيب الورقة والقلم وابدأ التشغيل في دقيقة — بدون تسطيب وبدون طابعة</p>
                 </div>
 
                 {errorMessage && (
@@ -131,49 +156,18 @@ export default function RegisterPage() {
 
                 <form onSubmit={handleSubmit} className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-5 shadow-2xl">
                     <div className="space-y-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                            <div>
-                                <label className="text-slate-400 block mb-1">اسم الصالة (PlayStation Lounge):</label>
-                                <div className="relative">
-                                    <Building2 className="absolute right-3 top-2.5 text-slate-500" size={16} />
-                                    <input
-                                        type="text"
-                                        required
-                                        placeholder="مثال: أرينا بلايستيشن"
-                                        value={formData.tenantName}
-                                        onChange={e => setFormData({ ...formData, tenantName: e.target.value })}
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2 text-white focus:outline-none focus:border-violet-500"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="text-slate-400 block mb-1">الرابط السحابي للصالة (Subdomain):</label>
-                                <div className="relative">
-                                    <Globe className="absolute right-3 top-2.5 text-slate-500" size={16} />
-                                    <input
-                                        type="text"
-                                        required
-                                        minLength={3}
-                                        dir="ltr"
-                                        placeholder="arena-lounge"
-                                        value={formData.subdomain}
-                                        onBlur={handleSubdomainBlur}
-                                        onChange={e => {
-                                            setSubdomainStatus({ checking: false });
-                                            setFormData({ ...formData, subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') });
-                                        }}
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-28 py-2 text-white font-mono text-left focus:outline-none focus:border-violet-500"
-                                    />
-                                    <span dir="ltr" className="absolute left-3 top-2.5 text-slate-500 text-[11px] font-mono select-none">
-                                        .sarh.cloud
-                                    </span>
-                                </div>
-                                {subdomainStatus.message && (
-                                    <span className={`text-[10px] mt-1 block ${subdomainStatus.available ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                        {subdomainStatus.message}
-                                    </span>
-                                )}
+                        <div className="text-xs">
+                            <label className="text-slate-400 block mb-1">اسم الصالة (بالعربي أو الإنجليزي):</label>
+                            <div className="relative">
+                                <Building2 className="absolute right-3 top-2.5 text-slate-500" size={16} />
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="مثال: أرينا بلايستيشن"
+                                    value={formData.tenantName}
+                                    onChange={e => setFormData({ ...formData, tenantName: e.target.value })}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2.5 text-white focus:outline-none focus:border-violet-500"
+                                />
                             </div>
                         </div>
 
@@ -188,13 +182,13 @@ export default function RegisterPage() {
                                         placeholder="أحمد محمد"
                                         value={formData.name}
                                         onChange={e => setFormData({ ...formData, name: e.target.value })}
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2 text-white focus:outline-none focus:border-violet-500"
+                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2.5 text-white focus:outline-none focus:border-violet-500"
                                     />
                                 </div>
                             </div>
 
                             <div>
-                                <label className="text-slate-400 block mb-1">رقم الهاتف أو الواتساب:</label>
+                                <label className="text-slate-400 block mb-1">رقم الموبايل / الواتساب:</label>
                                 <div className="relative">
                                     <Phone className="absolute right-3 top-2.5 text-slate-500" size={16} />
                                     <input
@@ -204,23 +198,23 @@ export default function RegisterPage() {
                                         placeholder="01012345678"
                                         value={formData.phone}
                                         onChange={e => setFormData({ ...formData, phone: e.target.value })}
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2 text-white font-mono focus:outline-none focus:border-violet-500 text-right"
+                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2.5 text-white font-mono focus:outline-none focus:border-violet-500 text-right"
                                     />
                                 </div>
                             </div>
 
                             <div>
-                                <label className="text-slate-400 block mb-1">البريد الإلكتروني:</label>
+                                <label className="text-slate-400 block mb-1">البريد الإلكتروني (لتسجيل الدخول):</label>
                                 <div className="relative">
                                     <Mail className="absolute right-3 top-2.5 text-slate-500" size={16} />
                                     <input
                                         type="email"
                                         required
                                         dir="ltr"
-                                        placeholder="owner@lounge.com"
+                                        placeholder="owner@gmail.com"
                                         value={formData.email}
                                         onChange={e => setFormData({ ...formData, email: e.target.value })}
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2 text-white font-mono focus:outline-none focus:border-violet-500 text-left"
+                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2.5 text-white font-mono focus:outline-none focus:border-violet-500 text-left"
                                     />
                                 </div>
                             </div>
@@ -230,21 +224,66 @@ export default function RegisterPage() {
                                 <div className="relative">
                                     <Lock className="absolute right-3 top-2.5 text-slate-500" size={16} />
                                     <input
-                                        type="password"
+                                        type={showPassword ? 'text' : 'password'}
                                         required
                                         minLength={6}
                                         placeholder="••••••••"
                                         value={formData.password}
                                         onChange={e => setFormData({ ...formData, password: e.target.value })}
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2 text-white focus:outline-none focus:border-violet-500"
+                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-10 py-2.5 text-white focus:outline-none focus:border-violet-500"
                                     />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword(v => !v)}
+                                        className="absolute left-3 top-2.5 text-slate-500 hover:text-slate-300 transition"
+                                        title={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                                    >
+                                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                                    </button>
                                 </div>
                             </div>
+                        </div>
+
+                        <div className="pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setShowCustomSubdomain(v => !v)}
+                                className="text-[11px] text-slate-400 hover:text-violet-300 font-bold inline-flex items-center gap-1 transition"
+                            >
+                                <Globe size={13} />
+                                {showCustomSubdomain ? 'إخفاء معرّف الصالة المخصص' : 'تخصيص معرّف الصالة الإنجليزي (اختياري — يُنشأ تلقائياً)'}
+                            </button>
+
+                            {showCustomSubdomain && (
+                                <div className="mt-2 text-xs">
+                                    <div className="relative">
+                                        <Globe className="absolute right-3 top-2.5 text-slate-500" size={16} />
+                                        <input
+                                            type="text"
+                                            minLength={3}
+                                            dir="ltr"
+                                            placeholder="arena-lounge (اختياري)"
+                                            value={formData.subdomain}
+                                            onBlur={handleSubdomainBlur}
+                                            onChange={e => {
+                                                setSubdomainStatus({ checking: false });
+                                                setFormData({ ...formData, subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') });
+                                            }}
+                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl pr-9 pl-3 py-2 text-white font-mono text-left focus:outline-none focus:border-violet-500"
+                                        />
+                                    </div>
+                                    {subdomainStatus.message && (
+                                        <span className={`text-[10px] mt-1 block ${subdomainStatus.available ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                            {subdomainStatus.message}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
 
                     <p className="text-[11px] text-slate-400 bg-slate-950/80 border border-slate-800 rounded-xl p-3">
-                        الرقم السري الافتراضي للوحة المدير (PIN) عند بدء التجربة هو <b className="text-white font-mono">1234</b> — يُنصح بتغييره فور الدخول من لوحة المدير.
+                        الرقم السري الافتراضي للوحة المدير (PIN) عند بدء التجربة هو <b className="text-white font-mono">1234</b> — ويمكنك تغييره فور الدخول من لوحة المدير.
                     </p>
 
                     <Button
@@ -255,12 +294,23 @@ export default function RegisterPage() {
                         {isSubmitting ? 'جارٍ تهيئة صالتك وبدء التجربة...' : 'إنشاء الصالة وبدء التجربة المجانية 🚀'}
                     </Button>
 
-                    <p className="text-center text-xs text-slate-400">
-                        لديك حساب بالفعل؟{' '}
-                        <Link href="/login" className="text-violet-400 hover:underline font-bold">
-                            تسجيل الدخول
-                        </Link>
-                    </p>
+                    <div className="pt-2 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+                        <a
+                            href={SUPPORT_WHATSAPP_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-emerald-400 hover:text-emerald-300 font-bold transition"
+                        >
+                            <MessageCircle size={15} /> عايز نجهّزلك الصالة والغرف مجاناً في 5 دقايق؟ راسلنا واتساب
+                        </a>
+
+                        <p className="text-slate-400">
+                            لديك حساب؟{' '}
+                            <Link href="/login" className="text-violet-400 hover:underline font-bold">
+                                تسجيل الدخول
+                            </Link>
+                        </p>
+                    </div>
                 </form>
             </div>
         </div>

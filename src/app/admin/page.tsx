@@ -289,7 +289,11 @@ export default function SuperAdminDashboard() {
         const rawExpiry = loungeSub?.expiresAt || loungeSub?.trialEndsAt || tenant.subscription?.expiresAt || tenant.subscription?.trialEndsAt;
         const expiryDate = rawExpiry ? new Date(rawExpiry).toLocaleDateString('ar-EG') : 'اليوم';
 
-        const text = `مرحباً إدارة صالة (${tenant.name}) 👋\nمعكم إدارة منصة صَرْح Lounge السحابية.\nنود إحاطتكم علماً بأن فترة ${isTrial ? 'التجربة المجانية' : 'الاشتراك'} تنتهي بتاريخ (${expiryDate}).\nلضمان استمرار تشغيل الغرف والورديات دون توقف، يمكنك تجديد الاشتراك بسهولة.\nرابط صالتكم: https://${tenant.subdomain}.sarh.cloud`;
+        const appBaseUrl = (
+            process.env.NEXT_PUBLIC_APP_URL ||
+            (typeof window !== 'undefined' ? window.location.origin : 'https://sarh-eg.vercel.app')
+        ).replace(/\/$/, '');
+        const text = `مرحباً إدارة صالة (${tenant.name}) 👋\nمعكم إدارة منصة صَرْح Lounge السحابية.\nنود إحاطتكم علماً بأن فترة ${isTrial ? 'التجربة المجانية' : 'الاشتراك'} تنتهي بتاريخ (${expiryDate}).\nلضمان استمرار تشغيل الغرف والورديات دون توقف، يمكنك تجديد الاشتراك بسهولة.\nرابط الدخول لصالتكم: ${appBaseUrl}/login`;
 
         window.open(`https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}`, '_blank');
     };
@@ -302,9 +306,10 @@ export default function SuperAdminDashboard() {
                 t.subdomain?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                 t.phone?.includes(searchTerm);
 
-            const isFrozen = !t.isActive || t.subscription?.status === 'suspended' || t.subscription?.status === 'expired';
-            const isActive = t.isActive && t.subscription?.status === 'active';
-            const isTrial = t.isActive && t.subscription?.status === 'trial';
+            const loungeStatus = t.subscriptions?.lounge?.status || t.subscription?.status;
+            const isFrozen = !t.isActive || t.subscription?.status === 'suspended' || loungeStatus === 'suspended' || loungeStatus === 'expired' || loungeStatus === 'inactive';
+            const isActive = t.isActive && t.subscription?.status !== 'suspended' && (loungeStatus === 'active' || loungeStatus === 'pending_approval');
+            const isTrial = t.isActive && t.subscription?.status !== 'suspended' && loungeStatus === 'trial';
 
             const matchesStatus =
                 statusFilter === 'all' ||
@@ -592,11 +597,13 @@ export default function SuperAdminDashboard() {
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                     {expiringTenants.map(t => {
-                                        const expiry = t.subscription?.expiresAt
-                                            ? new Date(t.subscription.expiresAt)
-                                            : t.subscription?.trialEndsAt
-                                                ? new Date(t.subscription.trialEndsAt)
-                                                : null;
+                                        const loungeSub = t.subscriptions?.lounge;
+                                        const rawExpiry =
+                                            loungeSub?.expiresAt ||
+                                            loungeSub?.trialEndsAt ||
+                                            t.subscription?.expiresAt ||
+                                            t.subscription?.trialEndsAt;
+                                        const expiry = rawExpiry ? new Date(rawExpiry) : null;
 
                                         const daysLeft = expiry ? Math.ceil((expiry.getTime() - Date.now()) / (1000 * 3600 * 24)) : 0;
 
@@ -605,7 +612,7 @@ export default function SuperAdminDashboard() {
                                                 <div className="flex justify-between items-start">
                                                     <div>
                                                         <h3 className="font-bold text-white text-sm">{t.name}</h3>
-                                                        <p className="text-[11px] text-slate-400 font-mono">{t.subdomain}.sarh.cloud</p>
+                                                        <p className="text-[11px] text-slate-400 font-mono">@{t.subdomain}</p>
                                                     </div>
                                                     <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold font-mono ${daysLeft <= 0 ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'}`}>
                                                         {daysLeft <= 0 ? 'منتهي الآن' : `متبقي ${daysLeft} يوم`}
