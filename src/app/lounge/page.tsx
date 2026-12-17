@@ -11,8 +11,9 @@ import {
     RefreshCw, Trash2, ShieldCheck, KeyRound,
     RotateCcw, DollarSign, History, Layers, Edit3,
     HelpCircle, Lock, Unlock, Calculator, LogOut,
-    Wifi, WifiOff, CloudUpload, Download
+    Wifi, WifiOff, CloudUpload, Download, MessageCircle, Copy
 } from 'lucide-react';
+import { buildZReportWhatsAppUrl, formatZReportWhatsAppText } from '@/lib/zReportWhatsapp';
 import { Button } from '@/components/ui/Button';
 import { SarhIcon } from '@/components/ui/Logo';
 import SubscriptionModal from '@/components/SubscriptionModal';
@@ -3332,19 +3333,43 @@ export default function LoungePosPage() {
                             </div>
                         </div>
 
-                        <div className="no-print flex gap-2 pt-2">
-                            <Button
-                                onClick={() => window.print()}
-                                className="flex-1 py-2.5 bg-slate-950 text-white font-bold text-xs rounded-xl"
-                            >
-                                <Printer size={14} className="ml-1" /> طباعة الجرد 80mm
-                            </Button>
-                            <button
-                                onClick={() => setShiftReport(null)}
-                                className="px-4 py-2.5 bg-slate-200 text-slate-800 rounded-xl font-bold"
-                            >
-                                إغلاق
-                            </button>
+                        <div className="no-print space-y-2 pt-2">
+                            <div className="flex gap-2">
+                                <a
+                                    href={buildZReportWhatsAppUrl(shiftReport, tenantName)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl transition shadow-md"
+                                >
+                                    <MessageCircle size={15} /> إرسال لواتساب المدير
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const txt = formatZReportWhatsAppText(shiftReport, tenantName);
+                                        navigator.clipboard?.writeText(txt);
+                                        showToast('تم نسخ ملخص الـ Z-Report جاهز للصق في واتساب', 'success');
+                                    }}
+                                    className="inline-flex items-center justify-center gap-1 px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-bold text-xs transition"
+                                    title="نسخ التقرير"
+                                >
+                                    <Copy size={14} /> نسخ
+                                </button>
+                            </div>
+                            <div className="flex gap-2">
+                                <Button
+                                    onClick={() => window.print()}
+                                    className="flex-1 py-2.5 bg-slate-950 text-white font-bold text-xs rounded-xl"
+                                >
+                                    <Printer size={14} className="ml-1" /> طباعة الجرد 80mm
+                                </Button>
+                                <button
+                                    onClick={() => setShiftReport(null)}
+                                    className="px-4 py-2.5 bg-slate-200 text-slate-800 rounded-xl font-bold"
+                                >
+                                    إغلاق
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
