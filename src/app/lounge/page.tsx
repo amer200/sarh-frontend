@@ -3331,6 +3331,13 @@ export default function LoungePosPage() {
                                     <span dir="ltr" className="font-mono inline-block">{Number(shiftReport.financialSummary?.difference ?? shiftReport.difference ?? 0).toFixed(2)}</span> ج.م
                                 </b>
                             </div>
+                            {(shiftReport.carriedOverRoomsCount || shiftReport.shiftDetails?.carriedOverRoomsCount || 0) > 0 && (
+                                <div className="pt-1.5 mt-1 border-t border-slate-200 text-center">
+                                    <span className="inline-block text-[11px] font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1">
+                                        🔄 تم ترحيل ({shiftReport.carriedOverRoomsCount || shiftReport.shiftDetails?.carriedOverRoomsCount}) غرفة شغالة تلقائياً للوردية التالية
+                                    </span>
+                                </div>
+                            )}
                             {(shiftReport.notes || shiftReport.shiftDetails?.notes) && (
                                 <div className="pt-2 mt-1 border-t border-slate-200 text-right">
                                     <span className="text-[11px] font-bold text-amber-700 block mb-0.5">ملاحظات الكاشير:</span>
