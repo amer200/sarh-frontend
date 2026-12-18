@@ -11,9 +11,10 @@ import {
     RefreshCw, Trash2, ShieldCheck, KeyRound,
     RotateCcw, DollarSign, History, Layers, Edit3,
     HelpCircle, Lock, Unlock, Calculator, LogOut,
-    Wifi, WifiOff, CloudUpload, Download, MessageCircle, Copy, FileText
+    Wifi, WifiOff, CloudUpload, Download, MessageCircle, Copy, FileText, Users
 } from 'lucide-react';
 import { buildZReportWhatsAppUrl, formatZReportWhatsAppText, exportZReportPdf } from '@/lib/zReportWhatsapp';
+import LoungeStaffPanel from '@/components/LoungeStaffPanel';
 import { Button } from '@/components/ui/Button';
 import { SarhIcon } from '@/components/ui/Logo';
 import SubscriptionModal from '@/components/SubscriptionModal';
@@ -94,7 +95,28 @@ export default function LoungePosPage() {
     const [activeShift, setActiveShift] = useState<any>(null);
     const [cashierNameInput, setCashierNameInput] = useState('');
     const [openingCashInput, setOpeningCashInput] = useState('0');
+    const [loggedInUser, setLoggedInUser] = useState<{ name: string; role: string } | null>(null);
+    const isCashierAccount = loggedInUser?.role === 'TENANT_STAFF';
     const [currentTime, setCurrentTime] = useState(Date.now());
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        try {
+            const rawUser = localStorage.getItem('sarh_user');
+            const storedRole = localStorage.getItem('sarh_role') || '';
+            const parsed = rawUser ? JSON.parse(rawUser) : null;
+            const role = parsed?.role || storedRole;
+            const name = parsed?.name || '';
+            if (role || name) {
+                setLoggedInUser({ name, role });
+                if (role === 'TENANT_STAFF' && name) {
+                    setCashierNameInput(name);
+                }
+            }
+        } catch {
+            // ignore storage parse errors
+        }
+    }, []);
 
     // حالة الاشتراك
     const [isBlocked, setIsBlocked] = useState(false);
@@ -689,9 +711,11 @@ export default function LoungePosPage() {
     // فتح الوردية (أونلاين + أوفلاين)
     const handleStartShift = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!cashierNameInput.trim()) return;
+        const cashierName = isCashierAccount
+            ? (loggedInUser?.name?.trim() || 'كاشير الصالة')
+            : cashierNameInput.trim();
+        if (!cashierName) return;
         const openingCash = Math.max(0, Number(openingCashInput) || 0);
-        const cashierName = cashierNameInput.trim();
 
         const executeOffline = async () => {
             const { nextState } = await runOfflineOpenShift(tenantKeyRef.current, latestStateRef.current, {
@@ -1622,20 +1646,31 @@ export default function LoungePosPage() {
                         </div>
                         <div>
                             <h2 className="text-lg font-black text-white">صَرْح Lounge • بدء الوردية</h2>
-                            <p className="text-xs text-slate-400 mt-1">سجل اسم الكاشير لبدء تشغيل طاولات وأجهزة اللعب</p>
+                            <p className="text-xs text-slate-400 mt-1">
+                                {isCashierAccount
+                                    ? `أهلاً يا ${loggedInUser?.name || 'كاشير'} — أدخل رصيد الدرج لبدء ورديتك`
+                                    : 'سجل اسم الكاشير لبدء تشغيل طاولات وأجهزة اللعب'}
+                            </p>
                         </div>
                         <form onSubmit={handleStartShift} className="space-y-3 text-right">
-                            <div>
-                                <label className="text-[11px] text-slate-400 block mb-1">اسم الكاشير المسؤول:</label>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="اسم الكاشير المسؤول..."
-                                    value={cashierNameInput}
-                                    onChange={e => setCashierNameInput(e.target.value)}
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-center text-sm text-white focus:outline-none focus:border-violet-500"
-                                />
-                            </div>
+                            {isCashierAccount ? (
+                                <div className="bg-emerald-500/10 border border-emerald-500/25 rounded-xl p-3 text-center">
+                                    <span className="text-[11px] text-emerald-300/80 block">الكاشير المسجّل بالوردية</span>
+                                    <span className="text-sm font-black text-emerald-300">{loggedInUser?.name || 'كاشير الصالة'}</span>
+                                </div>
+                            ) : (
+                                <div>
+                                    <label className="text-[11px] text-slate-400 block mb-1">اسم الكاشير المسؤول:</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="اسم الكاشير المسؤول..."
+                                        value={cashierNameInput}
+                                        onChange={e => setCashierNameInput(e.target.value)}
+                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-center text-sm text-white focus:outline-none focus:border-violet-500"
+                                    />
+                                </div>
+                            )}
                             <div>
                                 <label className="text-[11px] text-slate-400 block mb-1">الرصيد الافتتاحي بالدرج (ج.م):</label>
                                 <input
@@ -2488,6 +2523,7 @@ export default function LoungePosPage() {
                                 { id: 'products', label: 'المنيو والمخزن', icon: Coffee },
                                 { id: 'refunds', label: `المرتجعات (${pendingRefunds.length})`, icon: RotateCcw },
                                 { id: 'shifts', label: 'سجل الورديات', icon: History },
+                                { id: 'staff', label: 'الكاشيرية', icon: Users },
                                 { id: 'pin', label: 'الرقم السري', icon: KeyRound }
                             ].map(tab => (
                                 <button
@@ -2505,6 +2541,11 @@ export default function LoungePosPage() {
                                 </button>
                             ))}
                         </div>
+
+                        {/* إدارة حسابات الكاشيرية */}
+                        {(adminActiveTab as string) === 'staff' && (
+                            <LoungeStaffPanel onNotify={showToast} />
+                        )}
 
                         {/* الغرف: إضافة وتعديل وجدول حقيقي */}
                         {adminActiveTab === 'rooms' && (
