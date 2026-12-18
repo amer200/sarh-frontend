@@ -119,6 +119,11 @@ export default function SuperAdminDashboard() {
         newPassword: '',
         newPin: ''
     });
+    const [deleteModal, setDeleteModal] = useState<{ open: boolean; tenant: Tenant | null; confirmText: string }>({
+        open: false,
+        tenant: null,
+        confirmText: ''
+    });
 
     // Filters
     const [searchTerm, setSearchTerm] = useState<string>('');
@@ -269,12 +274,18 @@ export default function SuperAdminDashboard() {
         }
     };
 
-    const handleDeleteTenant = async (t: Tenant) => {
-        if (!confirm(`⚠️ تحذير: هل أنت متأكد من حذف صالة «${t.name}» وكل غرفها ووردياتها وحساباتها نهائياً؟`)) return;
+    const handleDeleteTenant = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const t = deleteModal.tenant;
+        if (!t) return;
+        if (deleteModal.confirmText.trim().toLowerCase() !== t.subdomain.trim().toLowerCase()) {
+            return;
+        }
         setActionLoading(t._id);
         try {
             const res = await api.delete(`/admin/tenants/${t._id}`);
             alert(res.data?.message || 'تم حذف الصالة نهائياً');
+            setDeleteModal({ open: false, tenant: null, confirmText: '' });
             await fetchData();
         } catch (err: any) {
             alert(err.response?.data?.error || 'فشل حذف الصالة');
@@ -720,10 +731,10 @@ export default function SuperAdminDashboard() {
                                                                 </button>
 
                                                                 <button
-                                                                    onClick={() => handleDeleteTenant(t)}
+                                                                    onClick={() => setDeleteModal({ open: true, tenant: t, confirmText: '' })}
                                                                     disabled={actionLoading === t._id}
                                                                     className="px-2 py-1 bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 rounded-lg text-[10px] font-bold border border-rose-500/20 flex items-center gap-1"
-                                                                    title="حذف الصالة بالكامل"
+                                                                    title="حذف الصالة بالكامل (يتطلب تأكيد الـ subdomain)"
                                                                 >
                                                                     <Trash2 size={11} /> حذف
                                                                 </button>
@@ -1267,6 +1278,66 @@ export default function SuperAdminDashboard() {
                                     className="bg-violet-600 hover:bg-violet-500 font-bold px-4 py-2 rounded-xl text-white"
                                 >
                                     {actionLoading === credModal.tenant._id ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
+                                </Button>
+                            </div>
+                        </form>
+                    </div>
+                )}
+
+                {/* مودال تأكيد الحذف النهائي الصارم (يتطلب كتابة الـ subdomain) */}
+                {deleteModal.open && deleteModal.tenant && (
+                    <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                        <form onSubmit={handleDeleteTenant} className="bg-slate-900 border border-rose-500/40 rounded-3xl p-6 max-w-md w-full space-y-4 text-xs shadow-2xl">
+                            <div className="flex items-center justify-between">
+                                <h3 className="font-black text-rose-400 text-sm flex items-center gap-2">
+                                    <AlertTriangle size={16} />
+                                    حذف نهائي لصالة «{deleteModal.tenant.name}»
+                                </h3>
+                                <button
+                                    type="button"
+                                    onClick={() => setDeleteModal({ open: false, tenant: null, confirmText: '' })}
+                                    className="text-slate-400 hover:text-white"
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
+                            <p className="text-slate-300 leading-relaxed">
+                                هذا الإجراء <b className="text-rose-400">نهائي ولا يمكن التراجع عنه</b> وسيحذف الصالة وكل الغرف والورديات والحسابات المرتبطة بها. (لو عايز توقفها مؤقتاً استخدم <b>تجميد عام</b> بدلاً من الحذف).
+                            </p>
+                            <div>
+                                <label className="text-slate-400 block mb-1.5">
+                                    للتأكيد، اكتب الـ subdomain بالظبط:{' '}
+                                    <code className="px-1.5 py-0.5 rounded bg-slate-950 text-rose-300 font-mono font-bold" dir="ltr">
+                                        {deleteModal.tenant.subdomain}
+                                    </code>
+                                </label>
+                                <input
+                                    type="text"
+                                    dir="ltr"
+                                    autoFocus
+                                    placeholder={deleteModal.tenant.subdomain}
+                                    value={deleteModal.confirmText}
+                                    onChange={(e) => setDeleteModal((prev) => ({ ...prev, confirmText: e.target.value }))}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-rose-500"
+                                />
+                            </div>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setDeleteModal({ open: false, tenant: null, confirmText: '' })}
+                                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold"
+                                >
+                                    إلغاء
+                                </button>
+                                <Button
+                                    type="submit"
+                                    disabled={
+                                        actionLoading === deleteModal.tenant._id ||
+                                        deleteModal.confirmText.trim().toLowerCase() !== deleteModal.tenant.subdomain.trim().toLowerCase()
+                                    }
+                                    className="bg-rose-600 hover:bg-rose-500 disabled:opacity-40 font-bold px-4 py-2 rounded-xl text-white"
+                                >
+                                    {actionLoading === deleteModal.tenant._id ? 'جارٍ الحذف...' : 'تأكيد الحذف النهائي'}
                                 </Button>
                             </div>
                         </form>
