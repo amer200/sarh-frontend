@@ -3,14 +3,16 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
-import { Mail, Lock, AlertCircle, MessageCircle, Eye, EyeOff } from 'lucide-react';
+import { Mail, Phone, Lock, AlertCircle, MessageCircle, Eye, EyeOff, ShieldCheck, UserCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { SarhIcon } from '@/components/ui/Logo';
 
 const FORGOT_PASSWORD_WHATSAPP_URL = `https://wa.me/201152306375?text=${encodeURIComponent('مرحباً، نسيت كلمة المرور لحساب صالتي على صَرْح Lounge وأحتاج المساعدة في استعادتها.')}`;
 
 export default function LoginPage() {
+    const [loginMode, setLoginMode] = useState<'owner' | 'cashier'>('owner');
     const [email, setEmail] = useState('');
+    const [phone, setPhone] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -22,9 +24,10 @@ export default function LoginPage() {
         setErrorMsg('');
 
         try {
+            const rawIdentifier = loginMode === 'cashier' ? phone.trim() : email.trim();
             const res = await api.post('/auth/login', {
-                identifier: email.trim(),
-                email: email.trim().toLowerCase(),
+                identifier: rawIdentifier,
+                email: loginMode === 'owner' ? email.trim().toLowerCase() : undefined,
                 password
             });
 
@@ -94,6 +97,38 @@ export default function LoginPage() {
                 {/* Login Card */}
                 <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 text-xs">
 
+                    {/* تبديل نوع الحساب: مالك / كاشير */}
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 border border-slate-800 rounded-2xl">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setLoginMode('owner');
+                                setErrorMsg('');
+                            }}
+                            className={`py-2.5 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 transition ${
+                                loginMode === 'owner'
+                                    ? 'bg-violet-600 text-white shadow-lg shadow-violet-600/20'
+                                    : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                        >
+                            <ShieldCheck size={14} /> دخول المدير
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setLoginMode('cashier');
+                                setErrorMsg('');
+                            }}
+                            className={`py-2.5 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 transition ${
+                                loginMode === 'cashier'
+                                    ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20'
+                                    : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                        >
+                            <UserCheck size={14} /> دخول الكاشير
+                        </button>
+                    </div>
+
                     {errorMsg && (
                         <div id="login-error-alert" className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-2xl flex items-center gap-2">
                             <AlertCircle size={16} className="shrink-0" />
@@ -102,21 +137,42 @@ export default function LoginPage() {
                     )}
 
                     <form onSubmit={handleSubmit} className="space-y-4">
-                        <div>
-                            <label className="text-slate-400 block mb-1 font-semibold flex items-center gap-1.5">
-                                <Mail size={14} className="text-violet-400" /> البريد الإلكتروني أو رقم الموبايل:
-                            </label>
-                            <input
-                                id="email-input"
-                                type="text"
-                                required
-                                dir="ltr"
-                                placeholder="01012345678 أو owner@lounge.com"
-                                value={email}
-                                onChange={e => setEmail(e.target.value)}
-                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white text-left focus:outline-none focus:border-violet-500 transition"
-                            />
-                        </div>
+                        {loginMode === 'owner' ? (
+                            <div>
+                                <label className="text-slate-400 block mb-1 font-semibold flex items-center gap-1.5">
+                                    <Mail size={14} className="text-violet-400" /> البريد الإلكتروني:
+                                </label>
+                                <input
+                                    id="email-input"
+                                    type="email"
+                                    required
+                                    dir="ltr"
+                                    placeholder="owner@lounge.com"
+                                    value={email}
+                                    onChange={e => setEmail(e.target.value)}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white text-left focus:outline-none focus:border-violet-500 transition"
+                                />
+                            </div>
+                        ) : (
+                            <div>
+                                <label className="text-slate-400 block mb-1 font-semibold flex items-center gap-1.5">
+                                    <Phone size={14} className="text-emerald-400" /> رقم موبايل الكاشير:
+                                </label>
+                                <input
+                                    id="phone-input"
+                                    type="tel"
+                                    required
+                                    dir="ltr"
+                                    placeholder="01012345678"
+                                    value={phone}
+                                    onChange={e => setPhone(e.target.value)}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white font-mono text-left focus:outline-none focus:border-emerald-500 transition"
+                                />
+                                <p className="text-[11px] text-slate-500 mt-1">
+                                    ادخل برقم الموبايل وكلمة المرور اللي سجّلهم لك مدير الصالة.
+                                </p>
+                            </div>
+                        )}
 
                         <div>
                             <label className="text-slate-400 block mb-1 font-semibold flex items-center gap-1.5">
@@ -148,30 +204,38 @@ export default function LoginPage() {
                             id="login-submit-btn"
                             type="submit"
                             disabled={loading}
-                            className="w-full py-3.5 bg-violet-600 hover:bg-violet-500 text-white font-black text-xs rounded-xl shadow-xl transition active:scale-95"
+                            className={`w-full py-3.5 text-white font-black text-xs rounded-xl shadow-xl transition active:scale-95 ${
+                                loginMode === 'cashier'
+                                    ? 'bg-emerald-600 hover:bg-emerald-500'
+                                    : 'bg-violet-600 hover:bg-violet-500'
+                            }`}
                         >
-                            {loading ? 'جارٍ التحقق...' : 'دخول الصالة'}
+                            {loading ? 'جارٍ التحقق...' : loginMode === 'cashier' ? 'دخول الكاشير' : 'دخول الصالة'}
                         </Button>
                     </form>
 
-                    <div className="text-center">
-                        <a
-                            href={FORGOT_PASSWORD_WHATSAPP_URL}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 hover:text-emerald-300 font-bold transition"
-                        >
-                            <MessageCircle size={13} />
-                            <span>نسيت كلمة المرور؟ تواصل مع الدعم عبر واتساب</span>
-                        </a>
-                    </div>
+                    {loginMode === 'owner' && (
+                        <>
+                            <div className="text-center">
+                                <a
+                                    href={FORGOT_PASSWORD_WHATSAPP_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 hover:text-emerald-300 font-bold transition"
+                                >
+                                    <MessageCircle size={13} />
+                                    <span>نسيت كلمة المرور؟ تواصل مع الدعم عبر واتساب</span>
+                                </a>
+                            </div>
 
-                    <div className="text-center pt-3 border-t border-slate-800 text-slate-400">
-                        ليس لديك حساب بعد؟{' '}
-                        <Link href="/register" className="text-violet-400 font-bold hover:underline">
-                            ابدأ تجربة مجانية 7 أيام
-                        </Link>
-                    </div>
+                            <div className="text-center pt-3 border-t border-slate-800 text-slate-400">
+                                ليس لديك حساب بعد؟{' '}
+                                <Link href="/register" className="text-violet-400 font-bold hover:underline">
+                                    ابدأ تجربة مجانية 7 أيام
+                                </Link>
+                            </div>
+                        </>
+                    )}
                 </div>
 
             </div>
