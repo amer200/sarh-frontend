@@ -140,14 +140,14 @@ export default function LoginPage() {
                         {loginMode === 'owner' ? (
                             <div>
                                 <label className="text-slate-400 block mb-1 font-semibold flex items-center gap-1.5">
-                                    <Mail size={14} className="text-violet-400" /> البريد الإلكتروني:
+                                    <Mail size={14} className="text-violet-400" /> البريد الإلكتروني أو رقم الموبايل:
                                 </label>
                                 <input
                                     id="email-input"
-                                    type="email"
+                                    type="text"
                                     required
                                     dir="ltr"
-                                    placeholder="owner@lounge.com"
+                                    placeholder="owner@lounge.com أو 01012345678"
                                     value={email}
                                     onChange={e => setEmail(e.target.value)}
                                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white text-left focus:outline-none focus:border-violet-500 transition"
@@ -217,15 +217,13 @@ export default function LoginPage() {
                     {loginMode === 'owner' && (
                         <>
                             <div className="text-center">
-                                <a
-                                    href={FORGOT_PASSWORD_WHATSAPP_URL}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
+                                <Link
+                                    href="/forgot-password"
                                     className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 hover:text-emerald-300 font-bold transition"
                                 >
                                     <MessageCircle size={13} />
-                                    <span>نسيت كلمة المرور؟ تواصل مع الدعم عبر واتساب</span>
-                                </a>
+                                    <span>نسيت كلمة المرور؟ استعدها الآن عبر واتساب</span>
+                                </Link>
                             </div>
 
                             <div className="text-center pt-3 border-t border-slate-800 text-slate-400">

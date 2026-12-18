@@ -1689,19 +1689,21 @@ export default function LoungePosPage() {
                         </form>
 
                         <div className="pt-2 border-t border-slate-800 space-y-2.5 text-xs">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-                                        showToast('لوحة المدير تتطلب اتصالاً بالإنترنت — يمكنك فتح الوردية والعمل أوفلاين.', 'info');
-                                        return;
-                                    }
-                                    setShowAdminPinModal(true);
-                                }}
-                                className="w-full py-2 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-rose-400 font-bold transition"
-                            >
-                                🛠️ إعداد الغرف والأسعار (لوحة المدير • PIN الافتراضي: 1234)
-                            </button>
+                            {!isCashierAccount && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+                                            showToast('لوحة المدير تتطلب اتصالاً بالإنترنت — يمكنك فتح الوردية والعمل أوفلاين.', 'info');
+                                            return;
+                                        }
+                                        setShowAdminPinModal(true);
+                                    }}
+                                    className="w-full py-2 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-rose-400 font-bold transition"
+                                >
+                                    🛠️ إعداد الغرف والأسعار (لوحة المدير)
+                                </button>
+                            )}
                             <div className="flex items-center justify-between gap-2">
                                 <button
                                     type="button"
@@ -1971,6 +1973,39 @@ export default function LoungePosPage() {
                             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" /> مشغول</span>
                         </div>
                     </div>
+
+                    {rooms.length === 0 && !loading && (
+                        <div className="bg-slate-900 border border-violet-500/30 rounded-3xl p-8 text-center max-w-xl mx-auto my-8 space-y-4 shadow-2xl">
+                            <div className="w-14 h-14 rounded-2xl bg-violet-600/15 border border-violet-500/30 flex items-center justify-center mx-auto">
+                                <Layers size={28} className="text-violet-400" />
+                            </div>
+                            <div className="space-y-1.5">
+                                <h3 className="text-base font-black text-white">أهلاً بك في صَرْح Lounge! 🎮</h3>
+                                <p className="text-xs text-slate-400 leading-relaxed">
+                                    لسه ما أضفتش غرف أو أجهزة اللعب — أضف غرفك ومنيو الكافيتريا الآن من لوحة المدير، أو ابعتلنا ورقة الأسعار على واتساب ونجهّزلك الصالة بالكامل مجاناً في 5 دقايق.
+                                </p>
+                            </div>
+                            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+                                {!isCashierAccount && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowAdminPinModal(true)}
+                                        className="w-full sm:w-auto px-5 py-2.5 bg-violet-600 hover:bg-violet-500 text-white font-black text-xs rounded-xl transition"
+                                    >
+                                        🛠️ إضافة الغرف والمنيو الآن
+                                    </button>
+                                )}
+                                <a
+                                    href={`https://wa.me/201152306375?text=${encodeURIComponent('أهلاً، سجّلت صالتي على صَرْح Lounge ومحتاج تجهيز الغرف والمنيو مجاناً')}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs rounded-xl inline-flex items-center justify-center gap-1.5 transition"
+                                >
+                                    <MessageCircle size={15} /> تجهيز مجاني عبر واتساب (01152306375)
+                                </a>
+                            </div>
+                        </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         {rooms.map((room, idx) => {

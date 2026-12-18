@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { SarhIcon } from '@/components/ui/Logo';
 
 const SUPPORT_WHATSAPP_URL = `https://wa.me/201152306375?text=${encodeURIComponent('أهلاً، عايز مساعدة في تجهيز حساب صالتي على صَرْح Lounge مجاناً')}`;
+const PENDING_REG_STORAGE_KEY = 'sarh_pending_registration';
 
 const generateAutoSubdomain = (tenantName: string, phone: string): string => {
     const asciiBase = tenantName
@@ -52,7 +53,36 @@ export default function RegisterPage() {
     } | null>(null);
     const [copiedCode, setCopiedCode] = useState(false);
 
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        try {
+            const saved = sessionStorage.getItem(PENDING_REG_STORAGE_KEY);
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (parsed?.pendingId && parsed?.verificationCode) {
+                    setPendingVerification(parsed);
+                }
+            }
+        } catch {
+            // ignore storage errors
+        }
+    }, []);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        try {
+            if (pendingVerification) {
+                sessionStorage.setItem(PENDING_REG_STORAGE_KEY, JSON.stringify(pendingVerification));
+            } else {
+                sessionStorage.removeItem(PENDING_REG_STORAGE_KEY);
+            }
+        } catch {
+            // ignore storage errors
+        }
+    }, [pendingVerification]);
+
     const completeLoginAndRedirect = (token: string, regData: any) => {
+        sessionStorage.removeItem(PENDING_REG_STORAGE_KEY);
         sessionStorage.removeItem('sarh_impersonate_token');
         sessionStorage.removeItem('sarh_impersonate_subdomain');
         sessionStorage.removeItem('sarh_lounge_manager_token');
