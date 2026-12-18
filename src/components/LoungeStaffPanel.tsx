@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import api from '@/lib/api';
 import { Users, UserPlus, Trash2, Power, KeyRound, Loader2, Check, X } from 'lucide-react';
 
@@ -29,17 +29,22 @@ export default function LoungeStaffPanel({ onNotify }: LoungeStaffPanelProps) {
     const [resettingId, setResettingId] = useState<string | null>(null);
     const [newPassword, setNewPassword] = useState('');
 
+    const onNotifyRef = useRef(onNotify);
+    useEffect(() => {
+        onNotifyRef.current = onNotify;
+    }, [onNotify]);
+
     const fetchStaff = useCallback(async () => {
         setLoading(true);
         try {
             const res = await api.get('/lounge/staff');
             setStaff(Array.isArray(res.data?.data) ? res.data.data : []);
         } catch (err: any) {
-            onNotify(err?.response?.data?.error || 'فشل تحميل قائمة الكاشيرية', 'error');
+            onNotifyRef.current(err?.response?.data?.error || 'فشل تحميل قائمة الكاشيرية', 'error');
         } finally {
             setLoading(false);
         }
-    }, [onNotify]);
+    }, []);
 
     useEffect(() => {
         fetchStaff();
