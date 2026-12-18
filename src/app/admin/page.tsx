@@ -10,7 +10,7 @@ import {
     Award, ArrowUpRight, XCircle,
     Filter, TrendingUp, MessageCircle, Sliders,
     Layers, AlertTriangle, Unlock, Lock,
-    Check, Play, Pause, X
+    Check, Play, Pause, X, Trash2, KeyRound, Clock, Activity, UserCheck
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
@@ -37,6 +37,24 @@ interface Tenant {
 
     };
     createdAt: string;
+    metrics?: {
+        roomsCount: number;
+        shiftsCount: number;
+        staffCount: number;
+        lastShiftAt?: string | null;
+    };
+}
+
+interface PendingReg {
+    _id: string;
+    tenantName: string;
+    subdomain: string;
+    name: string;
+    email: string;
+    phone: string;
+    verificationCode: string;
+    createdAt: string;
+    expiresAt: string;
 }
 
 interface PaymentProof {
@@ -49,6 +67,24 @@ interface PaymentProof {
     screenshotUrl: string;
     status: 'pending' | 'approved' | 'rejected';
     createdAt: string;
+    metrics?: {
+        roomsCount: number;
+        shiftsCount: number;
+        staffCount: number;
+        lastShiftAt?: string | null;
+    };
+}
+
+interface PendingReg {
+    _id: string;
+    tenantName: string;
+    subdomain: string;
+    name: string;
+    email: string;
+    phone: string;
+    verificationCode: string;
+    createdAt: string;
+    expiresAt: string;
 }
 
 const MODULE_DEFINITIONS = [
@@ -67,15 +103,22 @@ const isSafeImageSrc = (url?: string | null) => {
 
 export default function SuperAdminDashboard() {
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<'overview' | 'tenants' | 'radar' | 'proofs'>('overview');
+    const [activeTab, setActiveTab] = useState<'overview' | 'tenants' | 'radar' | 'proofs' | 'pending'>('overview');
 
     // Data States
     const [stats, setStats] = useState<any>(null);
     const [tenants, setTenants] = useState<Tenant[]>([]);
     const [expiringTenants, setExpiringTenants] = useState<Tenant[]>([]);
     const [proofs, setProofs] = useState<PaymentProof[]>([]);
+    const [pendingRegs, setPendingRegs] = useState<PendingReg[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
+    const [credModal, setCredModal] = useState<{ open: boolean; tenant: Tenant | null; newPassword: string; newPin: string }>({
+        open: false,
+        tenant: null,
+        newPassword: '',
+        newPin: ''
+    });
 
     // Filters
     const [searchTerm, setSearchTerm] = useState<string>('');
@@ -130,17 +173,19 @@ export default function SuperAdminDashboard() {
         ensureAdminSession();
         setLoading(true);
         try {
-            const [statsRes, tenantsRes, expiringRes, proofsRes] = await Promise.all([
+            const [statsRes, tenantsRes, expiringRes, proofsRes, pendingRes] = await Promise.all([
                 api.get('/admin/stats'),
                 api.get('/admin/tenants'),
                 api.get('/admin/tenants/expiring'),
-                api.get('/subscriptions/admin/pending')
+                api.get('/subscriptions/admin/pending'),
+                api.get('/admin/pending-registrations').catch(() => ({ data: { data: [] } }))
             ]);
 
             setStats(statsRes.data.data);
             setTenants(tenantsRes.data.data);
             setExpiringTenants(expiringRes.data.data);
             setProofs(proofsRes.data.data);
+            setPendingRegs(pendingRes.data.data || []);
 
             // تحديث المنشأة المفتوحة في المودال إن وجدت
             if (moduleSubModal.tenant) {
@@ -210,6 +255,52 @@ export default function SuperAdminDashboard() {
     };
 
     // 3. الدخول كعميل (Impersonation) بتبويب معزول تماماً عبر URL Hash + sessionStorage
+    const handleActivatePending = async (pendingId: string, tenantName: string) => {
+        if (!confirm(`تأكيد التفعيل اليدوي لصالة «${tenantName}»؟`)) return;
+        setActionLoading(pendingId);
+        try {
+            const res = await api.post(`/admin/pending-registrations/${pendingId}/activate`);
+            alert(res.data?.message || 'تم التفعيل بنجاح');
+            await fetchData();
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'فشل التفعيل اليدوي');
+        } finally {
+            setActionLoading(null);
+        }
+    };
+
+    const handleDeleteTenant = async (t: Tenant) => {
+        if (!confirm(`⚠️ تحذير: هل أنت متأكد من حذف صالة «${t.name}» وكل غرفها ووردياتها وحساباتها نهائياً؟`)) return;
+        setActionLoading(t._id);
+        try {
+            const res = await api.delete(`/admin/tenants/${t._id}`);
+            alert(res.data?.message || 'تم حذف الصالة نهائياً');
+            await fetchData();
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'فشل حذف الصالة');
+        } finally {
+            setActionLoading(null);
+        }
+    };
+
+    const handleResetCredentials = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!credModal.tenant) return;
+        setActionLoading(credModal.tenant._id);
+        try {
+            const res = await api.post(`/admin/tenants/${credModal.tenant._id}/reset-credentials`, {
+                newPassword: credModal.newPassword.trim() || undefined,
+                newPin: credModal.newPin.trim() || undefined
+            });
+            alert(res.data?.message || 'تم التحديث بنجاح');
+            setCredModal({ open: false, tenant: null, newPassword: '', newPin: '' });
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'فشل تحديث بيانات الدخول');
+        } finally {
+            setActionLoading(null);
+        }
+    };
+
     const handleImpersonate = async (tenantId: string) => {
         try {
             ensureAdminSession();
@@ -364,10 +455,11 @@ export default function SuperAdminDashboard() {
                 </div>
 
                 {/* Navigation Tabs */}
-                <div className="flex flex-wrap bg-slate-900 p-1.5 rounded-2xl border border-slate-800 max-w-2xl gap-1">
+                <div className="flex flex-wrap bg-slate-900 p-1.5 rounded-2xl border border-slate-800 max-w-4xl gap-1">
                     {[
                         { id: 'overview', label: 'المؤشرات الكلية', icon: Award },
                         { id: 'tenants', label: `الصالات (${tenants.length})`, icon: Store },
+                        { id: 'pending', label: `تسجيلات معلّقة (${pendingRegs.length})`, icon: Clock, highlight: pendingRegs.length > 0 },
                         { id: 'radar', label: `رادار التجديد (${expiringTenants.length})`, icon: AlertTriangle, highlight: expiringTenants.length > 0 },
                         { id: 'proofs', label: `إشعارات التحويل (${proofs.length})`, icon: DollarSign },
                     ].map(tab => (
@@ -434,6 +526,26 @@ export default function SuperAdminDashboard() {
                                         <p className="text-[11px] text-slate-500">تتطلب تواصل عاجل عبر واتساب</p>
                                     </div>
                                 </div>
+
+                                {/* شريط صحة النظام والـ MRR المتوقع */}
+                                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+                                    <div className="flex items-center gap-2.5">
+                                        <Activity size={16} className={stats.systemHealth?.dbConnected ? 'text-emerald-400' : 'text-rose-400'} />
+                                        <span className="font-bold text-white">صحة النظام:</span>
+                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${stats.systemHealth?.dbConnected ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}`}>
+                                            {stats.systemHealth?.dbConnected ? 'متصل بقاعدة البيانات ✅' : 'انقطاع الداتابيز ❌'}
+                                        </span>
+                                        {typeof stats.systemHealth?.uptimeSec === 'number' && (
+                                            <span className="text-slate-400 font-mono">
+                                                Uptime: {Math.floor(stats.systemHealth.uptimeSec / 60)}m
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-4 text-slate-300">
+                                        <span>MRR متوقع: <b className="text-emerald-400 font-mono">{(stats.projectedMrr || 0).toLocaleString()} ج.م</b></span>
+                                        <span>تسجيلات معلّقة: <b className="text-amber-400 font-mono">{stats.pendingRegistrations || 0}</b></span>
+                                    </div>
+                                </div>
                             </div>
                         )}
 
@@ -488,7 +600,20 @@ export default function SuperAdminDashboard() {
                                                     <tr key={t._id} className="hover:bg-slate-800/30 transition">
                                                         <td className="p-4">
                                                             <span className="font-bold text-white block">{t.name}</span>
-                                                            <span className="font-mono text-slate-400 text-[11px]">{t.subdomain}.sarh.cloud</span>
+                                                            <span className="font-mono text-slate-400 text-[11px] block">{t.subdomain}.sarh.cloud</span>
+                                                            {t.metrics && (
+                                                                <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[10px]">
+                                                                    <span className={`px-1.5 py-0.5 rounded font-bold ${t.metrics.roomsCount === 0 ? 'bg-amber-500/15 text-amber-300' : 'bg-slate-800 text-slate-300'}`}>
+                                                                        {t.metrics.roomsCount} غرفة
+                                                                    </span>
+                                                                    <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">
+                                                                        {t.metrics.shiftsCount} وردية
+                                                                    </span>
+                                                                    <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">
+                                                                        {t.metrics.staffCount} كاشير
+                                                                    </span>
+                                                                </div>
+                                                            )}
                                                         </td>
                                                         <td className="p-4">
                                                             <div className="flex flex-col gap-1 items-start">
@@ -573,6 +698,35 @@ export default function SuperAdminDashboard() {
                                                                         <Unlock size={11} /> فك التجميد
                                                                     </button>
                                                                 )}
+
+                                                                {t.phone && (
+                                                                    <a
+                                                                        href={`https://wa.me/${t.phone.replace(/\D/g, '').replace(/^0/, '20')}`}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        className="px-2 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded-lg text-[10px] font-bold border border-emerald-500/20 flex items-center gap-1"
+                                                                        title="مراسلة المالك على واتساب"
+                                                                    >
+                                                                        <MessageCircle size={11} /> واتساب
+                                                                    </a>
+                                                                )}
+
+                                                                <button
+                                                                    onClick={() => setCredModal({ open: true, tenant: t, newPassword: '', newPin: '' })}
+                                                                    className="px-2 py-1 bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 rounded-lg text-[10px] font-bold border border-violet-500/20 flex items-center gap-1"
+                                                                    title="تصفير باسورد المالك أو PIN المدير"
+                                                                >
+                                                                    <KeyRound size={11} /> باسورد/PIN
+                                                                </button>
+
+                                                                <button
+                                                                    onClick={() => handleDeleteTenant(t)}
+                                                                    disabled={actionLoading === t._id}
+                                                                    className="px-2 py-1 bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 rounded-lg text-[10px] font-bold border border-rose-500/20 flex items-center gap-1"
+                                                                    title="حذف الصالة بالكامل"
+                                                                >
+                                                                    <Trash2 size={11} /> حذف
+                                                                </button>
                                                             </div>
                                                         </td>
                                                     </tr>
@@ -581,6 +735,52 @@ export default function SuperAdminDashboard() {
                                         </tbody>
                                     </table>
                                 </div>
+                            </div>
+                        )}
+
+                        {/* TAB: PENDING REGISTRATIONS */}
+                        {activeTab === 'pending' && (
+                            <div className="space-y-4">
+                                {pendingRegs.length === 0 ? (
+                                    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-10 text-center text-slate-400 text-xs">
+                                        لا توجد تسجيلات معلّقة حالياً — كل من سجّل فعّل حسابه بنجاح! ✅
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {pendingRegs.map((p) => (
+                                            <div key={p._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 text-xs">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div>
+                                                        <h4 className="font-black text-white text-sm">{p.tenantName}</h4>
+                                                        <p className="text-slate-400">{p.name} • <span className="font-mono">{p.phone}</span></p>
+                                                        <p className="text-[11px] text-slate-500 font-mono">{p.email}</p>
+                                                    </div>
+                                                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 font-mono font-bold text-[11px]">
+                                                        {p.verificationCode}
+                                                    </span>
+                                                </div>
+                                                <div className="flex items-center gap-2 pt-2 border-t border-slate-800">
+                                                    <button
+                                                        type="button"
+                                                        disabled={actionLoading === p._id}
+                                                        onClick={() => handleActivatePending(p._id, p.tenantName)}
+                                                        className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl inline-flex items-center justify-center gap-1.5"
+                                                    >
+                                                        <UserCheck size={14} /> تفعيل يدوي الآن
+                                                    </button>
+                                                    <a
+                                                        href={`https://wa.me/${p.phone.replace(/\D/g, '').replace(/^0/, '20')}?text=${encodeURIComponent(`أهلاً يا ${p.name} 👋 شفنا إنك بدأت تسجّل صالة «${p.tenantName}» على صَرْح Lounge — تحب نفعّلك الحساب ونجهّزلك الغرف مجاناً دلوقتي؟`)}`}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="py-2 px-3 bg-slate-800 hover:bg-slate-700 text-emerald-400 font-bold rounded-xl inline-flex items-center gap-1.5"
+                                                    >
+                                                        <MessageCircle size={14} /> واتساب
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         )}
 
@@ -1010,6 +1210,66 @@ export default function SuperAdminDashboard() {
                                 </Button>
                             </div>
                         </div>
+                    </div>
+                )}
+
+                {/* مودال تصفير باسورد المالك أو PIN المدير */}
+                {credModal.open && credModal.tenant && (
+                    <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                        <form onSubmit={handleResetCredentials} className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-md w-full space-y-4 text-xs shadow-2xl">
+                            <div className="flex items-center justify-between">
+                                <h3 className="font-black text-white text-sm flex items-center gap-2">
+                                    <KeyRound size={16} className="text-violet-400" />
+                                    تصفير بيانات الدخول — {credModal.tenant.name}
+                                </h3>
+                                <button
+                                    type="button"
+                                    onClick={() => setCredModal({ open: false, tenant: null, newPassword: '', newPin: '' })}
+                                    className="text-slate-400 hover:text-white"
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
+                            <p className="text-slate-400">اترك أي حقل فارغاً إذا كنت لا تريد تغييره.</p>
+                            <div>
+                                <label className="text-slate-300 block mb-1 font-bold">كلمة مرور جديدة للمالك (6+ أحرف):</label>
+                                <input
+                                    type="text"
+                                    dir="ltr"
+                                    placeholder="مثلاً: Sarh2026"
+                                    value={credModal.newPassword}
+                                    onChange={(e) => setCredModal((prev) => ({ ...prev, newPassword: e.target.value }))}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white font-mono"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-slate-300 block mb-1 font-bold">PIN جديد للوحة المدير (4-8 أرقام):</label>
+                                <input
+                                    type="text"
+                                    dir="ltr"
+                                    placeholder="مثلاً: 1234"
+                                    value={credModal.newPin}
+                                    onChange={(e) => setCredModal((prev) => ({ ...prev, newPin: e.target.value }))}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white font-mono"
+                                />
+                            </div>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setCredModal({ open: false, tenant: null, newPassword: '', newPin: '' })}
+                                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold"
+                                >
+                                    إلغاء
+                                </button>
+                                <Button
+                                    type="submit"
+                                    disabled={actionLoading === credModal.tenant._id}
+                                    className="bg-violet-600 hover:bg-violet-500 font-bold px-4 py-2 rounded-xl text-white"
+                                >
+                                    {actionLoading === credModal.tenant._id ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
+                                </Button>
+                            </div>
+                        </form>
                     </div>
                 )}
 
