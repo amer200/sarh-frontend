@@ -11,9 +11,10 @@ import {
     RefreshCw, Trash2, ShieldCheck, KeyRound,
     RotateCcw, DollarSign, History, Layers, Edit3,
     HelpCircle, Lock, Unlock, Calculator, LogOut,
-    Wifi, WifiOff, CloudUpload, Download, MessageCircle, Copy, FileText
+    Wifi, WifiOff, CloudUpload, Download, MessageCircle, Copy, FileText, Users
 } from 'lucide-react';
 import { buildZReportWhatsAppUrl, formatZReportWhatsAppText, exportZReportPdf } from '@/lib/zReportWhatsapp';
+import LoungeStaffPanel from '@/components/LoungeStaffPanel';
 import { Button } from '@/components/ui/Button';
 import { SarhIcon } from '@/components/ui/Logo';
 import SubscriptionModal from '@/components/SubscriptionModal';
@@ -2488,6 +2489,7 @@ export default function LoungePosPage() {
                                 { id: 'products', label: 'المنيو والمخزن', icon: Coffee },
                                 { id: 'refunds', label: `المرتجعات (${pendingRefunds.length})`, icon: RotateCcw },
                                 { id: 'shifts', label: 'سجل الورديات', icon: History },
+                                { id: 'staff', label: 'الكاشيرية', icon: Users },
                                 { id: 'pin', label: 'الرقم السري', icon: KeyRound }
                             ].map(tab => (
                                 <button
@@ -2505,6 +2507,11 @@ export default function LoungePosPage() {
                                 </button>
                             ))}
                         </div>
+
+                        {/* إدارة حسابات الكاشيرية */}
+                        {(adminActiveTab as string) === 'staff' && (
+                            <LoungeStaffPanel onNotify={showToast} />
+                        )}
 
                         {/* الغرف: إضافة وتعديل وجدول حقيقي */}
                         {adminActiveTab === 'rooms' && (

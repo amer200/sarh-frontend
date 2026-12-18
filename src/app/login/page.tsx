@@ -23,6 +23,7 @@ export default function LoginPage() {
 
         try {
             const res = await api.post('/auth/login', {
+                identifier: email.trim(),
                 email: email.trim().toLowerCase(),
                 password
             });
@@ -103,14 +104,14 @@ export default function LoginPage() {
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <div>
                             <label className="text-slate-400 block mb-1 font-semibold flex items-center gap-1.5">
-                                <Mail size={14} className="text-violet-400" /> البريد الإلكتروني:
+                                <Mail size={14} className="text-violet-400" /> البريد الإلكتروني أو رقم الموبايل:
                             </label>
                             <input
                                 id="email-input"
-                                type="email"
+                                type="text"
                                 required
                                 dir="ltr"
-                                placeholder="owner@lounge.com"
+                                placeholder="01012345678 أو owner@lounge.com"
                                 value={email}
                                 onChange={e => setEmail(e.target.value)}
                                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white text-left focus:outline-none focus:border-violet-500 transition"
