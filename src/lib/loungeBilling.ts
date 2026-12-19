@@ -24,6 +24,9 @@ export interface SessionCharge {
 
 export interface BillingRoomInput {
     name: string;
+    category?: string;
+    billingMode?: 'ps' | 'hourly' | 'orders_only';
+    minBillableMinutes?: number;
     deviceType: 'PS' | 'SIM';
     rates?: {
         ps4Single?: number;
@@ -95,10 +98,25 @@ export function calculateSessionBillingLocal(
 
     let totalBilledMins = 0;
     const intervalsDetails: Array<{ mode: string; billedMins: number; cost: number }> = [];
+    const customMinMins = Math.max(0, Math.min(180, Math.round(Number(room?.minBillableMinutes) || 0)));
+    const resolveRate = (val: unknown, fallback: number) =>
+        val !== undefined && val !== null && Number.isFinite(Number(val)) ? Number(val) : fallback;
 
-    if (room && room.deviceType === 'SIM') {
+    if (room && room.billingMode === 'orders_only') {
+        totalBilledMins = 0;
+        intervalsDetails.push({
+            mode: 'طلبات فقط',
+            billedMins: 0,
+            cost: 0
+        });
+    } else if (room && (room.billingMode === 'hourly' || room.deviceType === 'SIM')) {
         if (targetMins > 0 && totalActualMins <= targetMins + 5) {
             totalBilledMins = targetMins;
+        } else if (customMinMins > 0) {
+            totalBilledMins =
+                totalActualMins <= customMinMins
+                    ? customMinMins
+                    : Math.max(customMinMins, Math.ceil((totalActualMins - 5) / 15) * 15);
         } else {
             totalBilledMins =
                 totalActualMins <= 5
@@ -106,17 +124,22 @@ export function calculateSessionBillingLocal(
                     : Math.max(30, Math.ceil((totalActualMins - 5) / 30) * 30);
         }
 
-        const simRate = room.rates?.simPrice ? Number(room.rates.simPrice) : 60;
+        const simRate = resolveRate(room.rates?.simPrice, 60);
         const simCost = Math.round((totalBilledMins / 60) * simRate);
 
         intervalsDetails.push({
-            mode: 'محاكي قيادة',
+            mode: room.billingMode === 'hourly' ? (room.category || 'ساعة موحدة') : 'محاكي قيادة',
             billedMins: totalBilledMins,
             cost: simCost
         });
     } else {
         if (targetMins > 0 && totalActualMins <= targetMins + 5) {
             totalBilledMins = targetMins;
+        } else if (customMinMins > 0) {
+            totalBilledMins =
+                totalActualMins <= customMinMins
+                    ? customMinMins
+                    : Math.max(customMinMins, Math.ceil((totalActualMins - 5) / 15) * 15);
         } else {
             totalBilledMins = 60;
             if (totalActualMins >= 75) {
@@ -137,21 +160,13 @@ export function calculateSessionBillingLocal(
             if (session.consoleType === 'PS4') {
                 rate =
                     inv.playMode === 'multi'
-                        ? room?.rates?.ps4Multi
-                            ? Number(room.rates.ps4Multi)
-                            : 30
-                        : room?.rates?.ps4Single
-                            ? Number(room.rates.ps4Single)
-                            : 20;
+                        ? resolveRate(room?.rates?.ps4Multi, 30)
+                        : resolveRate(room?.rates?.ps4Single, 20);
             } else {
                 rate =
                     inv.playMode === 'multi'
-                        ? room?.rates?.ps5Multi
-                            ? Number(room.rates.ps5Multi)
-                            : 50
-                        : room?.rates?.ps5Single
-                            ? Number(room.rates.ps5Single)
-                            : 40;
+                        ? resolveRate(room?.rates?.ps5Multi, 50)
+                        : resolveRate(room?.rates?.ps5Single, 40);
             }
 
             const cost = Math.round((billedForInv / 60) * (rate || 0));
