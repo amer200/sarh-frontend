@@ -2131,7 +2131,9 @@ export default function LoungePosPage() {
                                                         {isBusy
                                                             ? (room.billingMode === 'orders_only'
                                                                 ? 'ترابيزة مفتوحة • طلبات'
-                                                                : `${session?.consoleType || (room.deviceType === 'SIM' ? 'SIM' : 'PS')}${session?.targetMinutes ? ` • ${session.targetMinutes} دقيقة` : ' • مفتوح'}`)
+                                                                : room.billingMode === 'hourly'
+                                                                    ? `${room.category || 'بالساعة'}${session?.targetMinutes ? ` • ${session.targetMinutes} دقيقة` : ' • مفتوح'}`
+                                                                    : `${session?.consoleType || (room.deviceType === 'SIM' ? 'SIM' : 'PS')}${session?.targetMinutes ? ` • ${session.targetMinutes} دقيقة` : ' • مفتوح'}`)
                                                             : (room.category || (room.deviceType === 'SIM' ? 'محاكي قيادة' : 'PlayStation'))}
                                                     </span>
                                                 </div>
@@ -2139,7 +2141,11 @@ export default function LoungePosPage() {
 
                                             <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border ${isBusy ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'}`}>
                                                 {isBusy
-                                                    ? (room.deviceType === 'SIM' ? 'محاكي 🏎️' : (session?.playMode === 'multi' ? 'Multi 👥' : 'فردي 👤'))
+                                                    ? (room.billingMode === 'orders_only'
+                                                        ? 'طلبات ☕'
+                                                        : room.billingMode === 'hourly'
+                                                            ? 'بالساعة ⏱️'
+                                                            : room.deviceType === 'SIM' ? 'محاكي 🏎️' : (session?.playMode === 'multi' ? 'Multi 👥' : 'فردي 👤'))
                                                     : 'متاح'}
                                             </span>
                                         </div>
@@ -2174,7 +2180,11 @@ export default function LoungePosPage() {
                                     </div>
 
                                     <div className="pt-3 border-t border-slate-800/80 text-[11px] text-slate-400 flex justify-between items-center gap-2">
-                                        {room.deviceType === 'SIM' ? (
+                                        {room.billingMode === 'orders_only' ? (
+                                            <span className="text-emerald-400 font-bold">طلبات فقط ☕</span>
+                                        ) : room.billingMode === 'hourly' ? (
+                                            <span>سعر الساعة: <b className="text-white font-mono">{room.rates?.ps4Single || room.rates?.simPrice || 0}</b> ج</span>
+                                        ) : room.deviceType === 'SIM' ? (
                                             <span>سعر الساعة: <b className="text-white font-mono">{room.rates?.simPrice || 60}</b> ج</span>
                                         ) : (
                                             <div className="flex flex-wrap gap-2">
