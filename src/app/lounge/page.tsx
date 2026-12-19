@@ -47,6 +47,9 @@ import {
 interface Room {
     _id: string;
     name: string;
+    category?: string;
+    icon?: string;
+    billingMode?: 'ps' | 'hourly' | 'orders_only';
     deviceType: 'PS' | 'SIM';
     supportsPS4?: boolean;
     supportsPS5?: boolean;
@@ -178,9 +181,13 @@ export default function LoungePosPage() {
     const [tenantName, setTenantName] = useState('صَرْح LOUNGE');
 
     // نموذج إضافة وتعديل الغرف
+    const [selectedCategory, setSelectedCategory] = useState<string>('all');
     const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
     const [roomForm, setRoomForm] = useState({
         name: '',
+        category: 'بلايستيشن',
+        icon: '🎮',
+        billingMode: 'ps' as 'ps' | 'hourly' | 'orders_only',
         deviceType: 'PS' as 'PS' | 'SIM',
         supportsPS4: true,
         supportsPS5: true,
@@ -840,12 +847,13 @@ export default function LoungePosPage() {
     };
 
     // تشغيل جهاز (نقطة صريحة ومستقلة للبدء فقط — أونلاين + أوفلاين)
-    const executeStartRoom = async (consoleType: 'PS4' | 'PS5' | 'SIM', playMode: 'single' | 'multi', targetMinutes = 0) => {
-        if (!startModalRoom || isStartingRoom || isGlobalLoading) return;
-        const targetRoomId = startModalRoom._id;
+    const executeStartRoom = async (consoleType: 'PS4' | 'PS5' | 'SIM', playMode: 'single' | 'multi', targetMinutes = 0, directRoom?: Room) => {
+        const activeTargetRoom = directRoom || startModalRoom;
+        if (!activeTargetRoom || isStartingRoom || isGlobalLoading) return;
+        const targetRoomId = activeTargetRoom._id;
         setIsStartingRoom(true);
         setIsGlobalLoading(true);
-        setLoadingMessage(`جارٍ بدء تشغيل ${startModalRoom.name}... يرجى الانتظار`);
+        setLoadingMessage(`جارٍ بدء تشغيل ${activeTargetRoom.name}... يرجى الانتظار`);
 
         const executeOffline = async () => {
             const { nextState } = await runOfflineStartSession(tenantKeyRef.current, latestStateRef.current, {
@@ -1377,6 +1385,9 @@ export default function LoungePosPage() {
             await api.post('/lounge/rooms', {
                 id: editingRoomId,
                 name: roomForm.name.trim(),
+                category: roomForm.category.trim() || 'بلايستيشن',
+                icon: roomForm.icon || '🎮',
+                billingMode: roomForm.billingMode,
                 deviceType: roomForm.deviceType,
                 supportsPS4: roomForm.supportsPS4,
                 supportsPS5: roomForm.supportsPS5,
@@ -1392,6 +1403,9 @@ export default function LoungePosPage() {
             setEditingRoomId(null);
             setRoomForm({
                 name: '',
+                category: 'بلايستيشن',
+                icon: '🎮',
+                billingMode: 'ps',
                 deviceType: 'PS',
                 supportsPS4: true,
                 supportsPS5: true,
@@ -2007,8 +2021,54 @@ export default function LoungePosPage() {
                         </div>
                     )}
 
+                    {/* شريط فلتر الأقسام الديناميكي */}
+                    {rooms.length > 0 && (() => {
+                        const catCounts = new Map<string, number>();
+                        rooms.forEach((r) => {
+                            const cat = (r.category || (r.deviceType === 'SIM' ? 'محاكيات' : 'بلايستيشن')).trim();
+                            catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+                        });
+                        const categories = Array.from(catCounts.entries());
+                        if (categories.length <= 1) return null;
+                        return (
+                            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedCategory('all')}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition border ${
+                                        selectedCategory === 'all'
+                                            ? 'bg-violet-600 text-white border-violet-500'
+                                            : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                                    }`}
+                                >
+                                    الكل ({rooms.length})
+                                </button>
+                                {categories.map(([cat, count]) => (
+                                    <button
+                                        key={cat}
+                                        type="button"
+                                        onClick={() => setSelectedCategory(cat)}
+                                        className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition border ${
+                                            selectedCategory === cat
+                                                ? 'bg-violet-600 text-white border-violet-500'
+                                                : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                                        }`}
+                                    >
+                                        {cat} ({count})
+                                    </button>
+                                ))}
+                            </div>
+                        );
+                    })()}
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        {rooms.map((room, idx) => {
+                        {rooms
+                            .filter((r) => {
+                                if (selectedCategory === 'all') return true;
+                                const cat = (r.category || (r.deviceType === 'SIM' ? 'محاكيات' : 'بلايستيشن')).trim();
+                                return cat === selectedCategory;
+                            })
+                            .map((room, idx) => {
                             const isBusy = Boolean(room.session);
                             const session = room.session;
 
@@ -2045,6 +2105,8 @@ export default function LoungePosPage() {
                                         initAudio();
                                         if (isBusy) {
                                             openManageModal(room);
+                                        } else if (room.billingMode === 'orders_only' || room.billingMode === 'hourly') {
+                                            executeStartRoom('PS4', 'single', 0, room);
                                         } else {
                                             setPsTargetMins(0);
                                             setStartModalRoom(room);
@@ -2060,15 +2122,17 @@ export default function LoungePosPage() {
                                     <div>
                                         <div className="flex justify-between items-start">
                                             <div className="flex items-center gap-2">
-                                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${room.deviceType === 'SIM' ? 'bg-amber-500/10 text-amber-400' : 'bg-violet-500/10 text-violet-400'}`}>
-                                                    {room.deviceType === 'SIM' ? <Car size={18} /> : <Gamepad2 size={18} />}
+                                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-base ${room.billingMode === 'orders_only' ? 'bg-emerald-500/10 text-emerald-400' : room.deviceType === 'SIM' ? 'bg-amber-500/10 text-amber-400' : 'bg-violet-500/10 text-violet-400'}`}>
+                                                    {room.icon ? room.icon : (room.deviceType === 'SIM' ? <Car size={18} /> : <Gamepad2 size={18} />)}
                                                 </div>
                                                 <div>
                                                     <h3 className="font-black text-white text-sm">{room.name}</h3>
                                                     <span className="text-[10px] text-slate-400 block">
                                                         {isBusy
-                                                            ? `${session?.consoleType || (room.deviceType === 'SIM' ? 'SIM' : 'PS')}${session?.targetMinutes ? ` • ${session.targetMinutes} دقيقة` : ' • مفتوح'}`
-                                                            : (room.deviceType === 'SIM' ? 'محاكي قيادة' : 'PlayStation')}
+                                                            ? (room.billingMode === 'orders_only'
+                                                                ? 'ترابيزة مفتوحة • طلبات'
+                                                                : `${session?.consoleType || (room.deviceType === 'SIM' ? 'SIM' : 'PS')}${session?.targetMinutes ? ` • ${session.targetMinutes} دقيقة` : ' • مفتوح'}`)
+                                                            : (room.category || (room.deviceType === 'SIM' ? 'محاكي قيادة' : 'PlayStation'))}
                                                     </span>
                                                 </div>
                                             </div>
@@ -2597,6 +2661,9 @@ export default function LoungePosPage() {
                                                     setEditingRoomId(null);
                                                     setRoomForm({
                                                         name: '',
+                                                        category: 'بلايستيشن',
+                                                        icon: '🎮',
+                                                        billingMode: 'ps',
                                                         deviceType: 'PS',
                                                         supportsPS4: true,
                                                         supportsPS5: true,
@@ -2614,25 +2681,91 @@ export default function LoungePosPage() {
                                         )}
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                         <div>
-                                            <label className="text-slate-400 block mb-1">نوع الجهاز:</label>
+                                            <label className="text-slate-400 block mb-1">نظام الحساب:</label>
                                             <select
-                                                value={roomForm.deviceType}
-                                                onChange={e => setRoomForm({ ...roomForm, deviceType: e.target.value as any })}
+                                                value={roomForm.billingMode}
+                                                onChange={e => {
+                                                    const mode = e.target.value as 'ps' | 'hourly' | 'orders_only';
+                                                    setRoomForm({
+                                                        ...roomForm,
+                                                        billingMode: mode,
+                                                        deviceType: mode === 'ps' ? roomForm.deviceType : 'PS',
+                                                        category: mode === 'orders_only' ? 'كافيه' : mode === 'hourly' ? 'ألعاب' : roomForm.category,
+                                                        icon: mode === 'orders_only' ? '☕' : mode === 'hourly' ? '🎱' : roomForm.icon
+                                                    });
+                                                }}
                                                 className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-white"
                                             >
-                                                <option value="PS">بلايستيشن (PlayStation)</option>
-                                                <option value="SIM">محاكي سيارات (Simulator)</option>
+                                                <option value="ps">بلايستيشن / محاكي (Single/Multi)</option>
+                                                <option value="hourly">سعر ساعة موحّد (بلياردو/بنج/سينما)</option>
+                                                <option value="orders_only">ترابيزة كافيه (طلبات فقط بدون وقت)</option>
                                             </select>
                                         </div>
 
                                         <div>
-                                            <label className="text-slate-400 block mb-1">اسم الجهاز / الغرفة:</label>
+                                            <label className="text-slate-400 block mb-1">اسم القسم (قابل للتخصيص):</label>
+                                            <input
+                                                type="text"
+                                                list="sarh-unit-categories"
+                                                placeholder="مثلاً: بلايستيشن، كافيه، بلياردو..."
+                                                value={roomForm.category}
+                                                onChange={e => setRoomForm({ ...roomForm, category: e.target.value })}
+                                                className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-white"
+                                            />
+                                            <datalist id="sarh-unit-categories">
+                                                <option value="بلايستيشن" />
+                                                <option value="كافيه" />
+                                                <option value="ألعاب" />
+                                                <option value="بلياردو" />
+                                                <option value="سنوكر" />
+                                                <option value="بنج بونج" />
+                                                <option value="سينما" />
+                                                <option value="VIP" />
+                                            </datalist>
+                                        </div>
+
+                                        <div>
+                                            <label className="text-slate-400 block mb-1">الأيقونة:</label>
+                                            <div className="flex items-center gap-1 flex-wrap bg-slate-900 border border-slate-800 rounded-xl p-1.5">
+                                                {['🎮', '☕', '🎱', '🏓', '🎬', '👑', '🏎️', '💻'].map((ic) => (
+                                                    <button
+                                                        key={ic}
+                                                        type="button"
+                                                        onClick={() => setRoomForm({ ...roomForm, icon: ic })}
+                                                        className={`w-7 h-7 rounded-lg text-sm flex items-center justify-center transition ${
+                                                            roomForm.icon === ic ? 'bg-violet-600 ring-1 ring-violet-400' : 'hover:bg-slate-800'
+                                                        }`}
+                                                    >
+                                                        {ic}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {roomForm.billingMode === 'ps' && (
+                                            <div>
+                                                <label className="text-slate-400 block mb-1">نوع الجهاز:</label>
+                                                <select
+                                                    value={roomForm.deviceType}
+                                                    onChange={e => setRoomForm({ ...roomForm, deviceType: e.target.value as any })}
+                                                    className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-white"
+                                                >
+                                                    <option value="PS">بلايستيشن (PlayStation)</option>
+                                                    <option value="SIM">محاكي سيارات (Simulator)</option>
+                                                </select>
+                                            </div>
+                                        )}
+
+                                        <div className={roomForm.billingMode === 'ps' ? '' : 'col-span-2'}>
+                                            <label className="text-slate-400 block mb-1">اسم الوحدة / الغرفة / الترابيزة:</label>
                                             <input
                                                 type="text"
                                                 required
-                                                placeholder="مثال: غرفة 1 VIP أو ريسينج 2"
+                                                placeholder="مثال: غرفة 1 VIP أو ترابيزة كافيه 5 أو بلياردو 1"
                                                 value={roomForm.name}
                                                 onChange={e => setRoomForm({ ...roomForm, name: e.target.value })}
                                                 className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-white"
@@ -2640,7 +2773,22 @@ export default function LoungePosPage() {
                                         </div>
                                     </div>
 
-                                    {roomForm.deviceType === 'PS' ? (
+                                    {roomForm.billingMode === 'orders_only' ? (
+                                        <div className="p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-xl text-emerald-300 text-[11px]">
+                                            ☕ هذه الوحدة <b>طلبات فقط بدون عداد وقت</b> — تفتح بضغطة واحدة لتنزيل المشروبات والأكل مباشرة.
+                                        </div>
+                                    ) : roomForm.billingMode === 'hourly' ? (
+                                        <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800/80">
+                                            <label className="text-slate-400 block mb-1">سعر الساعة الموحّد (ج.م):</label>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                value={roomForm.ps4Single}
+                                                onChange={e => setRoomForm({ ...roomForm, ps4Single: Number(e.target.value) })}
+                                                className="w-full sm:w-48 bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white font-mono"
+                                            />
+                                        </div>
+                                    ) : roomForm.deviceType === 'PS' ? (
                                         <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800/80 space-y-3">
                                             <div className="flex gap-6">
                                                 <label className="flex items-center gap-2 cursor-pointer text-white font-bold">
@@ -2763,13 +2911,16 @@ export default function LoungePosPage() {
                                                                     setEditingRoomId(r._id);
                                                                     setRoomForm({
                                                                         name: r.name,
+                                                                        category: r.category || (r.deviceType === 'SIM' ? 'محاكيات' : 'بلايستيشن'),
+                                                                        icon: r.icon || (r.billingMode === 'orders_only' ? '☕' : '🎮'),
+                                                                        billingMode: r.billingMode || 'ps',
                                                                         deviceType: r.deviceType,
                                                                         supportsPS4: r.supportsPS4 !== undefined ? r.supportsPS4 : true,
                                                                         supportsPS5: r.supportsPS5 !== undefined ? r.supportsPS5 : true,
-                                                                        ps4Single: r.rates?.ps4Single || 25,
-                                                                        ps4Multi: r.rates?.ps4Multi || 35,
-                                                                        ps5Single: r.rates?.ps5Single || 45,
-                                                                        ps5Multi: r.rates?.ps5Multi || 60,
+                                                                        ps4Single: r.rates?.ps4Single ?? 25,
+                                                                        ps4Multi: r.rates?.ps4Multi ?? 35,
+                                                                        ps5Single: r.rates?.ps5Single ?? 45,
+                                                                        ps5Multi: r.rates?.ps5Multi ?? 60,
                                                                         simPrice: r.rates?.simPrice || 60
                                                                     });
                                                                 }}
