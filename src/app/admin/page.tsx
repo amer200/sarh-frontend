@@ -87,6 +87,16 @@ interface PendingReg {
     expiresAt: string;
 }
 
+interface DemoLead {
+    _id: string;
+    phone: string;
+    rawPhone?: string;
+    visits: number;
+    lastVisitAt: string;
+    ip?: string;
+    createdAt: string;
+}
+
 const MODULE_DEFINITIONS = [
     { key: 'lounge', name: 'صَرْح Lounge للألعاب والبلايستيشن', icon: Gamepad2, color: 'text-violet-400', bg: 'bg-violet-500/10' }
 ];
@@ -103,7 +113,7 @@ const isSafeImageSrc = (url?: string | null) => {
 
 export default function SuperAdminDashboard() {
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<'overview' | 'tenants' | 'radar' | 'proofs' | 'pending'>('overview');
+    const [activeTab, setActiveTab] = useState<'overview' | 'tenants' | 'radar' | 'proofs' | 'pending' | 'demoLeads'>('overview');
 
     // Data States
     const [stats, setStats] = useState<any>(null);
@@ -111,6 +121,7 @@ export default function SuperAdminDashboard() {
     const [expiringTenants, setExpiringTenants] = useState<Tenant[]>([]);
     const [proofs, setProofs] = useState<PaymentProof[]>([]);
     const [pendingRegs, setPendingRegs] = useState<PendingReg[]>([]);
+    const [demoLeads, setDemoLeads] = useState<DemoLead[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
     const [credModal, setCredModal] = useState<{ open: boolean; tenant: Tenant | null; newPassword: string; newPin: string }>({
@@ -178,12 +189,13 @@ export default function SuperAdminDashboard() {
         ensureAdminSession();
         setLoading(true);
         try {
-            const [statsRes, tenantsRes, expiringRes, proofsRes, pendingRes] = await Promise.all([
+            const [statsRes, tenantsRes, expiringRes, proofsRes, pendingRes, demoLeadsRes] = await Promise.all([
                 api.get('/admin/stats'),
                 api.get('/admin/tenants'),
                 api.get('/admin/tenants/expiring'),
                 api.get('/subscriptions/admin/pending'),
-                api.get('/admin/pending-registrations').catch(() => ({ data: { data: [] } }))
+                api.get('/admin/pending-registrations').catch(() => ({ data: { data: [] } })),
+                api.get('/admin/demo-leads').catch(() => ({ data: { data: [] } }))
             ]);
 
             setStats(statsRes.data.data);
@@ -191,6 +203,7 @@ export default function SuperAdminDashboard() {
             setExpiringTenants(expiringRes.data.data);
             setProofs(proofsRes.data.data);
             setPendingRegs(pendingRes.data.data || []);
+            setDemoLeads(demoLeadsRes.data.data || []);
 
             // تحديث المنشأة المفتوحة في المودال إن وجدت
             if (moduleSubModal.tenant) {
@@ -471,6 +484,7 @@ export default function SuperAdminDashboard() {
                         { id: 'overview', label: 'المؤشرات الكلية', icon: Award },
                         { id: 'tenants', label: `الصالات (${tenants.length})`, icon: Store },
                         { id: 'pending', label: `تسجيلات معلّقة (${pendingRegs.length})`, icon: Clock, highlight: pendingRegs.length > 0 },
+                        { id: 'demoLeads', label: `زوار الديمو (${demoLeads.length})`, icon: Play, highlight: demoLeads.length > 0 },
                         { id: 'radar', label: `رادار التجديد (${expiringTenants.length})`, icon: AlertTriangle, highlight: expiringTenants.length > 0 },
                         { id: 'proofs', label: `إشعارات التحويل (${proofs.length})`, icon: DollarSign },
                     ].map(tab => (
@@ -746,6 +760,60 @@ export default function SuperAdminDashboard() {
                                         </tbody>
                                     </table>
                                 </div>
+                            </div>
+                        )}
+
+                        {/* TAB: DEMO LEADS */}
+                        {activeTab === 'demoLeads' && (
+                            <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
+                                <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+                                    <h3 className="text-sm font-black text-white flex items-center gap-2">
+                                        <Play size={16} className="text-emerald-400" /> أرقام زوار الديمو الحي ({demoLeads.length})
+                                    </h3>
+                                </div>
+                                {demoLeads.length === 0 ? (
+                                    <div className="p-10 text-center text-slate-400 text-xs">
+                                        لا يوجد زوار ديمو مسجّلون حتى الآن.
+                                    </div>
+                                ) : (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-right text-xs">
+                                            <thead className="bg-slate-950/60 text-slate-400 border-b border-slate-800">
+                                                <tr>
+                                                    <th className="py-3 px-4 font-bold">رقم الموبايل</th>
+                                                    <th className="py-3 px-4 font-bold">عدد الزيارات</th>
+                                                    <th className="py-3 px-4 font-bold">آخر زيارة</th>
+                                                    <th className="py-3 px-4 font-bold">تواصل مباشر</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-800/70">
+                                                {demoLeads.map((lead) => (
+                                                    <tr key={lead._id} className="hover:bg-slate-800/30">
+                                                        <td className="py-3 px-4 font-mono font-bold text-white">{lead.phone}</td>
+                                                        <td className="py-3 px-4">
+                                                            <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 font-bold">
+                                                                {lead.visits}
+                                                            </span>
+                                                        </td>
+                                                        <td className="py-3 px-4 text-slate-400">
+                                                            {new Date(lead.lastVisitAt).toLocaleString('ar-EG')}
+                                                        </td>
+                                                        <td className="py-3 px-4">
+                                                            <a
+                                                                href={`https://wa.me/2${lead.phone}?text=${encodeURIComponent('أهلاً بحضرتك! شفت إنك جربت الديمو الحي لنظام صَرْح Lounge — لو عندك أي استفسار أو حابب نجهزلك صالتك مجاناً لمدة 7 أيام، أنا معاك.')}`}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition"
+                                                            >
+                                                                <MessageCircle size={13} /> واتساب
+                                                            </a>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
                             </div>
                         )}
 
