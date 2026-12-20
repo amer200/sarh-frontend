@@ -28,13 +28,21 @@ export function DemoLoginButton({ className = '' }: { className?: string }) {
             if (!token || !data) {
                 throw new Error('استجابة غير متوقعة من السيرفر');
             }
-            localStorage.setItem('token', token);
-            localStorage.setItem('user', JSON.stringify(data));
+            localStorage.removeItem('sarh_admin_token');
+            localStorage.setItem('sarh_token', token);
+            localStorage.setItem('sarh_user', JSON.stringify(data));
+            localStorage.setItem('sarh_role', data.role || 'TENANT_OWNER');
+            const subdomain = typeof data.tenantId === 'object' ? data.tenantId?.subdomain : '';
+            if (subdomain) {
+                localStorage.setItem('sarh_tenant_subdomain', subdomain);
+            }
             localStorage.setItem('isDemoMode', 'true');
             setOpen(false);
             router.push('/lounge');
         } catch (err: any) {
-            setError(err?.response?.data?.error || 'تعذر فتح الديمو الآن، حاول مرة أخرى');
+            const msg = err?.response?.data?.error || 'تعذر فتح الديمو الآن، حاول مرة أخرى';
+            const detail = err?.response?.data?.detail;
+            setError(detail ? `${msg} (${detail})` : msg);
         } finally {
             setLoading(false);
         }
