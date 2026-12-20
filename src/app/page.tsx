@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Logo';
+import { DemoLoginButton } from '@/components/DemoLoginModal';
 
 const SUPPORT_PHONE = '01152306375';
 const SUPPORT_WHATSAPP_URL = `https://wa.me/201152306375?text=${encodeURIComponent('مرحباً، أرغب في الاستفسار عن نظام صَرْح Lounge')}`;
@@ -111,6 +112,7 @@ export default function HomePage() {
                 </p>
 
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
+                    <DemoLoginButton />
                     <Link href="/register">
                         <Button className="py-3.5 px-8 text-sm font-black bg-violet-600 hover:bg-violet-500 text-white rounded-2xl shadow-xl shadow-violet-600/30">
                             ابدأ تشغيل صالتك مجاناً (7 أيام) 🚀
