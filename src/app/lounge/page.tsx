@@ -50,6 +50,7 @@ interface Room {
     category?: string;
     icon?: string;
     billingMode?: 'ps' | 'hourly' | 'orders_only';
+    minBillableMinutes?: number;
     deviceType: 'PS' | 'SIM';
     supportsPS4?: boolean;
     supportsPS5?: boolean;
@@ -188,6 +189,7 @@ export default function LoungePosPage() {
         category: 'بلايستيشن',
         icon: '🎮',
         billingMode: 'ps' as 'ps' | 'hourly' | 'orders_only',
+        minBillableMinutes: 0,
         deviceType: 'PS' as 'PS' | 'SIM',
         supportsPS4: true,
         supportsPS5: true,
@@ -1388,6 +1390,7 @@ export default function LoungePosPage() {
                 category: roomForm.category.trim() || 'بلايستيشن',
                 icon: roomForm.icon || '🎮',
                 billingMode: roomForm.billingMode,
+                minBillableMinutes: roomForm.billingMode === 'orders_only' ? 0 : Number(roomForm.minBillableMinutes || 0),
                 deviceType: roomForm.deviceType,
                 supportsPS4: roomForm.supportsPS4,
                 supportsPS5: roomForm.supportsPS5,
@@ -1406,6 +1409,7 @@ export default function LoungePosPage() {
                 category: 'بلايستيشن',
                 icon: '🎮',
                 billingMode: 'ps',
+                minBillableMinutes: 0,
                 deviceType: 'PS',
                 supportsPS4: true,
                 supportsPS5: true,
@@ -2674,6 +2678,7 @@ export default function LoungePosPage() {
                                                         category: 'بلايستيشن',
                                                         icon: '🎮',
                                                         billingMode: 'ps',
+                                                        minBillableMinutes: 0,
                                                         deviceType: 'PS',
                                                         supportsPS4: true,
                                                         supportsPS5: true,
@@ -2782,6 +2787,26 @@ export default function LoungePosPage() {
                                             />
                                         </div>
                                     </div>
+
+                                    {roomForm.billingMode !== 'orders_only' && (
+                                        <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                            <div>
+                                                <label className="text-slate-300 font-bold block text-[11px]">الحد الأدنى لوقت اللعب (Minimum Billable):</label>
+                                                <span className="text-slate-500 text-[10px]">أقل مدة تُحسب على العميل في الجلسة المفتوحة (مع 5 دقايق سماحية)</span>
+                                            </div>
+                                            <select
+                                                value={roomForm.minBillableMinutes}
+                                                onChange={e => setRoomForm({ ...roomForm, minBillableMinutes: Number(e.target.value) })}
+                                                className="bg-slate-950 border border-slate-800 rounded-xl p-2 text-white text-xs sm:w-56"
+                                            >
+                                                <option value={0}>الافتراضي (60د PS / 30د ألعاب)</option>
+                                                <option value={15}>15 دقيقة كحد أدنى</option>
+                                                <option value={30}>30 دقيقة (نصف ساعة) كحد أدنى</option>
+                                                <option value={45}>45 دقيقة كحد أدنى</option>
+                                                <option value={60}>60 دقيقة (ساعة كاملة) كحد أدنى</option>
+                                            </select>
+                                        </div>
+                                    )}
 
                                     {roomForm.billingMode === 'orders_only' ? (
                                         <div className="p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-xl text-emerald-300 text-[11px]">
@@ -2924,6 +2949,7 @@ export default function LoungePosPage() {
                                                                         category: r.category || (r.deviceType === 'SIM' ? 'محاكيات' : 'بلايستيشن'),
                                                                         icon: r.icon || (r.billingMode === 'orders_only' ? '☕' : '🎮'),
                                                                         billingMode: r.billingMode || 'ps',
+                                                                        minBillableMinutes: r.minBillableMinutes || 0,
                                                                         deviceType: r.deviceType,
                                                                         supportsPS4: r.supportsPS4 !== undefined ? r.supportsPS4 : true,
                                                                         supportsPS5: r.supportsPS5 !== undefined ? r.supportsPS5 : true,
