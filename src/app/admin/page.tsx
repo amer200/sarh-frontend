@@ -113,7 +113,7 @@ const isSafeImageSrc = (url?: string | null) => {
 
 export default function SuperAdminDashboard() {
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<'overview' | 'tenants' | 'radar' | 'proofs' | 'pending' | 'demoLeads'>('overview');
+    const [activeTab, setActiveTab] = useState<'overview' | 'tenants' | 'radar' | 'proofs' | 'pending' | 'demoLeads' | 'telesales'>('overview');
 
     // Data States
     const [stats, setStats] = useState<any>(null);
@@ -122,6 +122,10 @@ export default function SuperAdminDashboard() {
     const [proofs, setProofs] = useState<PaymentProof[]>([]);
     const [pendingRegs, setPendingRegs] = useState<PendingReg[]>([]);
     const [demoLeads, setDemoLeads] = useState<DemoLead[]>([]);
+    const [telesalesSummary, setTelesalesSummary] = useState<any>(null);
+    const [telesalesMsg, setTelesalesMsg] = useState<string>('');
+    const [importOpen, setImportOpen] = useState<boolean>(false);
+    const [importText, setImportText] = useState<string>('');
     const [loading, setLoading] = useState<boolean>(true);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
     const [credModal, setCredModal] = useState<{ open: boolean; tenant: Tenant | null; newPassword: string; newPin: string }>({
@@ -189,13 +193,14 @@ export default function SuperAdminDashboard() {
         ensureAdminSession();
         setLoading(true);
         try {
-            const [statsRes, tenantsRes, expiringRes, proofsRes, pendingRes, demoLeadsRes] = await Promise.all([
+            const [statsRes, tenantsRes, expiringRes, proofsRes, pendingRes, demoLeadsRes, telesalesRes] = await Promise.all([
                 api.get('/admin/stats'),
                 api.get('/admin/tenants'),
                 api.get('/admin/tenants/expiring'),
                 api.get('/subscriptions/admin/pending'),
                 api.get('/admin/pending-registrations').catch(() => ({ data: { data: [] } })),
-                api.get('/admin/demo-leads').catch(() => ({ data: { data: [] } }))
+                api.get('/admin/demo-leads').catch(() => ({ data: { data: [] } })),
+                api.get('/admin/sales-leads/summary').catch(() => ({ data: { data: null } }))
             ]);
 
             setStats(statsRes.data.data);
@@ -204,6 +209,7 @@ export default function SuperAdminDashboard() {
             setProofs(proofsRes.data.data);
             setPendingRegs(pendingRes.data.data || []);
             setDemoLeads(demoLeadsRes.data.data || []);
+            setTelesalesSummary(telesalesRes.data.data || null);
 
             // تحديث المنشأة المفتوحة في المودال إن وجدت
             if (moduleSubModal.tenant) {
@@ -485,6 +491,7 @@ export default function SuperAdminDashboard() {
                         { id: 'tenants', label: `الصالات (${tenants.length})`, icon: Store },
                         { id: 'pending', label: `تسجيلات معلّقة (${pendingRegs.length})`, icon: Clock, highlight: pendingRegs.length > 0 },
                         { id: 'demoLeads', label: `زوار الديمو (${demoLeads.length})`, icon: Play, highlight: demoLeads.length > 0 },
+                        { id: 'telesales', label: `التيليسيلز (${telesalesSummary?.totals?.total || 0})`, icon: UserCheck },
                         { id: 'radar', label: `رادار التجديد (${expiringTenants.length})`, icon: AlertTriangle, highlight: expiringTenants.length > 0 },
                         { id: 'proofs', label: `إشعارات التحويل (${proofs.length})`, icon: DollarSign },
                     ].map(tab => (
@@ -759,6 +766,190 @@ export default function SuperAdminDashboard() {
                                             })}
                                         </tbody>
                                     </table>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* TAB: TELESALES */}
+                        {activeTab === 'telesales' && (
+                            <div className="space-y-4">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                        <div className="text-[11px] text-slate-400">إجمالي أرقام CRM</div>
+                                        <div className="text-xl font-black text-white font-mono">{telesalesSummary?.totals?.total || 0}</div>
+                                    </div>
+                                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                        <div className="text-[11px] text-slate-400">متاح للتوزيع</div>
+                                        <div className="text-xl font-black text-amber-400 font-mono">{telesalesSummary?.totals?.unassigned || 0}</div>
+                                    </div>
+                                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                        <div className="text-[11px] text-slate-400">مهتم / بدأ ديمو</div>
+                                        <div className="text-xl font-black text-blue-400 font-mono">
+                                            {(telesalesSummary?.totals?.interested || 0) + (telesalesSummary?.totals?.demo_started || 0)}
+                                        </div>
+                                    </div>
+                                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                        <div className="text-[11px] text-slate-400">اشتراكات مدفوعة</div>
+                                        <div className="text-xl font-black text-emerald-400 font-mono">{telesalesSummary?.totals?.converted || 0}</div>
+                                    </div>
+                                </div>
+
+                                <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
+                                    <div className="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                                        <h3 className="text-sm font-black text-white flex items-center gap-2">
+                                            <UserCheck size={16} className="text-blue-400" /> فريق التيليسيلز وتوزيع الدفعات (30 رقم/دفعة)
+                                        </h3>
+                                        <div className="flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                disabled={actionLoading === 'import-sample'}
+                                                onClick={async () => {
+                                                    setActionLoading('import-sample');
+                                                    setTelesalesMsg('');
+                                                    try {
+                                                        const sampleLeads = [
+                                                            { name: 'صالة أرينا التجريبية', phone: '01011112201', city: 'القاهرة', category: 'PS5' },
+                                                            { name: 'لاونج جيمرز التجريبي', phone: '01011112202', city: 'الجيزة', category: 'PS5 & بلياردو' },
+                                                            { name: 'كافيه بلاي زون التجريبي', phone: '01011112203', city: 'الإسكندرية', category: 'بلايستيشن وكافيه' },
+                                                            { name: 'سترايك بلياردو التجريبي', phone: '01011112204', city: 'المنصورة', category: 'بلياردو' },
+                                                            { name: 'في آي بي جيمينج التجريبي', phone: '01011112205', city: 'طنطا', category: 'PS5' }
+                                                        ];
+                                                        const res = await api.post('/admin/sales-leads/import', { leads: sampleLeads });
+                                                        const d = res.data?.data || {};
+                                                        setTelesalesMsg(`✅ تم استيراد ${d.inserted || 0} رقم تجريبي جديد (الإجمالي الآن: ${d.total || 0})`);
+                                                        await fetchData();
+                                                    } catch (e: any) {
+                                                        setTelesalesMsg(`❌ ${e?.response?.data?.error || 'فشل استيراد العينة'}`);
+                                                    } finally {
+                                                        setActionLoading(null);
+                                                    }
+                                                }}
+                                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold"
+                                            >
+                                                {actionLoading === 'import-sample' ? 'جاري الاستيراد...' : '+ 5 أرقام تجريبية'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setImportOpen((v) => !v)}
+                                                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700"
+                                            >
+                                                {importOpen ? 'إغلاق الاستيراد' : '+ استيراد أرقام (CSV)'}
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {telesalesMsg && (
+                                        <div className="mx-4 mt-3 px-4 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-200 text-xs font-bold">
+                                            {telesalesMsg}
+                                        </div>
+                                    )}
+
+                                    {importOpen && (
+                                        <div className="p-4 border-b border-slate-800 bg-slate-950/60 space-y-3">
+                                            <p className="text-xs text-slate-400">
+                                                الصق الأرقام (سطر لكل مكان بصيغة: <span className="font-mono text-slate-200">اسم المكان, 01XXXXXXXXX, المدينة</span>):
+                                            </p>
+                                            <textarea
+                                                rows={4}
+                                                value={importText}
+                                                onChange={(e) => setImportText(e.target.value)}
+                                                placeholder={'صالة النجوم, 01012345678, القاهرة\nكافيه الأبطال, 01123456789, الجيزة'}
+                                                className="w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-xs text-white font-mono"
+                                            />
+                                            <button
+                                                type="button"
+                                                disabled={actionLoading === 'import-csv'}
+                                                onClick={async () => {
+                                                    const parsed = importText
+                                                        .split('\n')
+                                                        .map((line) => line.split(',').map((s) => s.trim()))
+                                                        .filter((parts) => parts.length >= 2 && parts[0] && parts[1])
+                                                        .map(([name, phone, city, category]) => ({ name, phone, city: city || '', category: category || '' }));
+                                                    if (parsed.length === 0) {
+                                                        setTelesalesMsg('⚠️ اكتب سطر واحد على الأقل بصيغة: الاسم, الرقم');
+                                                        return;
+                                                    }
+                                                    setActionLoading('import-csv');
+                                                    setTelesalesMsg('');
+                                                    try {
+                                                        const res = await api.post('/admin/sales-leads/import', { leads: parsed });
+                                                        const d = res.data?.data || {};
+                                                        setTelesalesMsg(`✅ تم استيراد ${d.inserted || 0} رقم جديد وتجاهل ${d.skipped || 0} (الإجمالي: ${d.total || 0})`);
+                                                        setImportText('');
+                                                        setImportOpen(false);
+                                                        await fetchData();
+                                                    } catch (e: any) {
+                                                        setTelesalesMsg(`❌ ${e?.response?.data?.error || 'فشل الاستيراد'}`);
+                                                    } finally {
+                                                        setActionLoading(null);
+                                                    }
+                                                }}
+                                                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold"
+                                            >
+                                                {actionLoading === 'import-csv' ? 'جاري الاستيراد...' : 'استيراد الآن'}
+                                            </button>
+                                        </div>
+                                    )}
+                                    {!telesalesSummary?.affiliates?.length ? (
+                                        <div className="p-8 text-center text-slate-400 text-xs">
+                                            لا توجد حسابات تيليسيلز/مسوقين مسجّلة حتى الآن — سجل من /affiliate/register لتظهر هنا.
+                                        </div>
+                                    ) : (
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-right text-xs">
+                                                <thead className="bg-slate-950/60 text-slate-400 border-b border-slate-800">
+                                                    <tr>
+                                                        <th className="py-3 px-4">الاسم</th>
+                                                        <th className="py-3 px-4">الكود</th>
+                                                        <th className="py-3 px-4">الموزّع</th>
+                                                        <th className="py-3 px-4">تم التواصل</th>
+                                                        <th className="py-3 px-4">مهتم/ديمو</th>
+                                                        <th className="py-3 px-4">إغلاق</th>
+                                                        <th className="py-3 px-4">توزيع دفعة</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-800/70">
+                                                    {telesalesSummary.affiliates.map((aff: any) => (
+                                                        <tr key={aff._id} className="hover:bg-slate-800/30">
+                                                            <td className="py-3 px-4 font-bold text-white">{aff.fullName}</td>
+                                                            <td className="py-3 px-4 font-mono text-blue-400">{aff.referralCode}</td>
+                                                            <td className="py-3 px-4 font-mono">{aff.assignedCount}</td>
+                                                            <td className="py-3 px-4 font-mono">{aff.contactedCount}</td>
+                                                            <td className="py-3 px-4 font-mono text-amber-400">{aff.interestedCount + aff.demoStartedCount}</td>
+                                                            <td className="py-3 px-4 font-mono text-emerald-400 font-bold">{aff.convertedCount}</td>
+                                                            <td className="py-3 px-4">
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={actionLoading === `assign-${aff._id}`}
+                                                                    onClick={async () => {
+                                                                        setActionLoading(`assign-${aff._id}`);
+                                                                        setTelesalesMsg('');
+                                                                        try {
+                                                                            const res = await api.post('/admin/sales-leads/assign', { affiliateId: aff._id, count: 30 });
+                                                                            const d = res.data?.data || {};
+                                                                            if (d.assignedCount > 0) {
+                                                                                setTelesalesMsg(`✅ تم توزيع ${d.assignedCount} رقم بنجاح على ${aff.fullName}`);
+                                                                            } else {
+                                                                                setTelesalesMsg(`⚠️ ${d.message || 'لا توجد أرقام غير موزعة حالياً — اضغط «+ 5 أرقام تجريبية» أو استورد أرقام أولاً'}`);
+                                                                            }
+                                                                            await fetchData();
+                                                                        } catch (e: any) {
+                                                                            setTelesalesMsg(`❌ ${e?.response?.data?.error || 'فشل توزيع الأرقام'}`);
+                                                                        } finally {
+                                                                            setActionLoading(null);
+                                                                        }
+                                                                    }}
+                                                                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold"
+                                                                >
+                                                                    {actionLoading === `assign-${aff._id}` ? 'جاري التوزيع...' : '+ وزّع 30 رقم'}
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         )}

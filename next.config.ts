@@ -7,8 +7,6 @@ const nextConfig: NextConfig = {
       { source: '/pos/:path*', destination: '/lounge', permanent: false },
       { source: '/retail', destination: '/lounge', permanent: false },
       { source: '/retail/:path*', destination: '/lounge', permanent: false },
-      { source: '/affiliate', destination: '/', permanent: false },
-      { source: '/affiliate/:path*', destination: '/', permanent: false },
     ];
   },
   async headers() {
