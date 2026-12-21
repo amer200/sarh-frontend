@@ -63,6 +63,11 @@ export default function LoginPage() {
                     return;
                 }
 
+                if (userRole === 'AFFILIATE') {
+                    window.location.href = '/affiliate/dashboard';
+                    return;
+                }
+
                 window.location.href = '/lounge';
             } else {
                 setErrorMsg('استجابة الخادم غير مكتملة (لم يتم استلام رمز الدخول)');
