@@ -113,7 +113,7 @@ const isSafeImageSrc = (url?: string | null) => {
 
 export default function SuperAdminDashboard() {
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<'overview' | 'tenants' | 'radar' | 'proofs' | 'pending' | 'demoLeads'>('overview');
+    const [activeTab, setActiveTab] = useState<'overview' | 'tenants' | 'radar' | 'proofs' | 'pending' | 'demoLeads' | 'telesales'>('overview');
 
     // Data States
     const [stats, setStats] = useState<any>(null);
@@ -122,6 +122,7 @@ export default function SuperAdminDashboard() {
     const [proofs, setProofs] = useState<PaymentProof[]>([]);
     const [pendingRegs, setPendingRegs] = useState<PendingReg[]>([]);
     const [demoLeads, setDemoLeads] = useState<DemoLead[]>([]);
+    const [telesalesSummary, setTelesalesSummary] = useState<any>(null);
     const [loading, setLoading] = useState<boolean>(true);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
     const [credModal, setCredModal] = useState<{ open: boolean; tenant: Tenant | null; newPassword: string; newPin: string }>({
@@ -189,13 +190,14 @@ export default function SuperAdminDashboard() {
         ensureAdminSession();
         setLoading(true);
         try {
-            const [statsRes, tenantsRes, expiringRes, proofsRes, pendingRes, demoLeadsRes] = await Promise.all([
+            const [statsRes, tenantsRes, expiringRes, proofsRes, pendingRes, demoLeadsRes, telesalesRes] = await Promise.all([
                 api.get('/admin/stats'),
                 api.get('/admin/tenants'),
                 api.get('/admin/tenants/expiring'),
                 api.get('/subscriptions/admin/pending'),
                 api.get('/admin/pending-registrations').catch(() => ({ data: { data: [] } })),
-                api.get('/admin/demo-leads').catch(() => ({ data: { data: [] } }))
+                api.get('/admin/demo-leads').catch(() => ({ data: { data: [] } })),
+                api.get('/admin/sales-leads/summary').catch(() => ({ data: { data: null } }))
             ]);
 
             setStats(statsRes.data.data);
@@ -204,6 +206,7 @@ export default function SuperAdminDashboard() {
             setProofs(proofsRes.data.data);
             setPendingRegs(pendingRes.data.data || []);
             setDemoLeads(demoLeadsRes.data.data || []);
+            setTelesalesSummary(telesalesRes.data.data || null);
 
             // تحديث المنشأة المفتوحة في المودال إن وجدت
             if (moduleSubModal.tenant) {
@@ -485,6 +488,7 @@ export default function SuperAdminDashboard() {
                         { id: 'tenants', label: `الصالات (${tenants.length})`, icon: Store },
                         { id: 'pending', label: `تسجيلات معلّقة (${pendingRegs.length})`, icon: Clock, highlight: pendingRegs.length > 0 },
                         { id: 'demoLeads', label: `زوار الديمو (${demoLeads.length})`, icon: Play, highlight: demoLeads.length > 0 },
+                        { id: 'telesales', label: `التيليسيلز (${telesalesSummary?.totals?.total || 0})`, icon: UserCheck },
                         { id: 'radar', label: `رادار التجديد (${expiringTenants.length})`, icon: AlertTriangle, highlight: expiringTenants.length > 0 },
                         { id: 'proofs', label: `إشعارات التحويل (${proofs.length})`, icon: DollarSign },
                     ].map(tab => (
@@ -759,6 +763,91 @@ export default function SuperAdminDashboard() {
                                             })}
                                         </tbody>
                                     </table>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* TAB: TELESALES */}
+                        {activeTab === 'telesales' && (
+                            <div className="space-y-4">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                        <div className="text-[11px] text-slate-400">إجمالي أرقام CRM</div>
+                                        <div className="text-xl font-black text-white font-mono">{telesalesSummary?.totals?.total || 0}</div>
+                                    </div>
+                                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                        <div className="text-[11px] text-slate-400">متاح للتوزيع</div>
+                                        <div className="text-xl font-black text-amber-400 font-mono">{telesalesSummary?.totals?.unassigned || 0}</div>
+                                    </div>
+                                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                        <div className="text-[11px] text-slate-400">مهتم / بدأ ديمو</div>
+                                        <div className="text-xl font-black text-blue-400 font-mono">
+                                            {(telesalesSummary?.totals?.interested || 0) + (telesalesSummary?.totals?.demo_started || 0)}
+                                        </div>
+                                    </div>
+                                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                        <div className="text-[11px] text-slate-400">اشتراكات مدفوعة</div>
+                                        <div className="text-xl font-black text-emerald-400 font-mono">{telesalesSummary?.totals?.converted || 0}</div>
+                                    </div>
+                                </div>
+
+                                <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
+                                    <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+                                        <h3 className="text-sm font-black text-white flex items-center gap-2">
+                                            <UserCheck size={16} className="text-blue-400" /> فريق التيليسيلز وتوزيع الدفعات (30 رقم/دفعة)
+                                        </h3>
+                                    </div>
+                                    {!telesalesSummary?.affiliates?.length ? (
+                                        <div className="p-8 text-center text-slate-400 text-xs">
+                                            لا توجد حسابات تيليسيلز/مسوقين مسجّلة حتى الآن — سجل من /affiliate/register لتظهر هنا.
+                                        </div>
+                                    ) : (
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-right text-xs">
+                                                <thead className="bg-slate-950/60 text-slate-400 border-b border-slate-800">
+                                                    <tr>
+                                                        <th className="py-3 px-4">الاسم</th>
+                                                        <th className="py-3 px-4">الكود</th>
+                                                        <th className="py-3 px-4">الموزّع</th>
+                                                        <th className="py-3 px-4">تم التواصل</th>
+                                                        <th className="py-3 px-4">مهتم/ديمو</th>
+                                                        <th className="py-3 px-4">إغلاق</th>
+                                                        <th className="py-3 px-4">توزيع دفعة</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-800/70">
+                                                    {telesalesSummary.affiliates.map((aff: any) => (
+                                                        <tr key={aff._id} className="hover:bg-slate-800/30">
+                                                            <td className="py-3 px-4 font-bold text-white">{aff.fullName}</td>
+                                                            <td className="py-3 px-4 font-mono text-blue-400">{aff.referralCode}</td>
+                                                            <td className="py-3 px-4 font-mono">{aff.assignedCount}</td>
+                                                            <td className="py-3 px-4 font-mono">{aff.contactedCount}</td>
+                                                            <td className="py-3 px-4 font-mono text-amber-400">{aff.interestedCount + aff.demoStartedCount}</td>
+                                                            <td className="py-3 px-4 font-mono text-emerald-400 font-bold">{aff.convertedCount}</td>
+                                                            <td className="py-3 px-4">
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={actionLoading === `assign-${aff._id}`}
+                                                                    onClick={async () => {
+                                                                        setActionLoading(`assign-${aff._id}`);
+                                                                        try {
+                                                                            await api.post('/admin/sales-leads/assign', { affiliateId: aff._id, count: 30 });
+                                                                            await fetchData();
+                                                                        } finally {
+                                                                            setActionLoading(null);
+                                                                        }
+                                                                    }}
+                                                                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold"
+                                                                >
+                                                                    {actionLoading === `assign-${aff._id}` ? 'جاري التوزيع...' : '+ وزّع 30 رقم'}
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         )}
