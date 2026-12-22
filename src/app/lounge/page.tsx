@@ -64,6 +64,7 @@ interface Room {
     };
     session?: {
         sessionId: string;
+        sessionPin?: string | null;
         startTime: string;
         consoleType: 'PS4' | 'PS5' | 'SIM';
         targetMinutes: number;
@@ -2141,6 +2142,11 @@ export default function LoungePosPage() {
                                                                     : `${session?.consoleType || (room.deviceType === 'SIM' ? 'SIM' : 'PS')}${session?.targetMinutes ? ` • ${session.targetMinutes} دقيقة` : ' • مفتوح'}`)
                                                             : (room.category || (room.deviceType === 'SIM' ? 'محاكي قيادة' : 'PlayStation'))}
                                                     </span>
+                                                    {isBusy && session?.sessionPin && (
+                                                        <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-mono font-black">
+                                                            كود QR: {session.sessionPin}
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
 

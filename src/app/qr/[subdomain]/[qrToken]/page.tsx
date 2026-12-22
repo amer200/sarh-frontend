@@ -25,6 +25,9 @@ export default function PublicRoomQrPage({
     const [tenant, setTenant] = useState<any>(null);
     const [room, setRoom] = useState<any>(null);
     const [hasActiveSession, setHasActiveSession] = useState(false);
+    const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+    const [requiresSessionPin, setRequiresSessionPin] = useState(false);
+    const [sessionPin, setSessionPin] = useState('');
     const [products, setProducts] = useState<Product[]>([]);
     const [cart, setCart] = useState<Record<string, number>>({});
     const [message, setMessage] = useState('');
@@ -41,6 +44,12 @@ export default function PublicRoomQrPage({
                 setTenant(d.tenant);
                 setRoom(d.room);
                 setHasActiveSession(Boolean(d.hasActiveSession));
+                setActiveSessionId(d.activeSessionId || null);
+                setRequiresSessionPin(Boolean(d.requiresSessionPin));
+                if (d.activeSessionId && typeof window !== 'undefined') {
+                    const savedPin = localStorage.getItem(`sarh_qr_pin_${qrToken}_${d.activeSessionId}`) || '';
+                    if (savedPin) setSessionPin(savedPin);
+                }
                 setProducts(d.products || []);
             } catch (err: any) {
                 setError(err?.response?.data?.error || 'تعذر فتح صفحة الغرفة');
@@ -68,13 +77,21 @@ export default function PublicRoomQrPage({
     }, [activeRequestId, requestStatus]);
 
     const sendRequest = async (type: 'order' | 'waiter' | 'bill' | 'controller' | 'message', extra: any = {}) => {
+        if (requiresSessionPin && sessionPin.trim().length < 3) {
+            setFeedback('⚠️ اكتب كود الجلسة (3 أرقام) من الكاشير أولاً');
+            return;
+        }
         setSending(true);
         setFeedback('');
         try {
             const res = await axios.post(`${API_BASE_URL}/lounge/public/request/${subdomain}/${qrToken}`, {
                 type,
+                sessionPin: sessionPin.trim(),
                 ...extra
             });
+            if (activeSessionId && sessionPin.trim() && typeof window !== 'undefined') {
+                localStorage.setItem(`sarh_qr_pin_${qrToken}_${activeSessionId}`, sessionPin.trim());
+            }
             const reqId = res.data?.data?.id;
             setActiveRequestId(reqId || null);
             setRequestStatus('pending');
@@ -82,6 +99,12 @@ export default function PublicRoomQrPage({
             if (type === 'message') setMessage('');
             setFeedback('✅ تم إرسال طلبك للكاشير فوراً!');
         } catch (err: any) {
+            if (err?.response?.data?.code === 'INVALID_SESSION_PIN') {
+                setSessionPin('');
+                if (activeSessionId && typeof window !== 'undefined') {
+                    localStorage.removeItem(`sarh_qr_pin_${qrToken}_${activeSessionId}`);
+                }
+            }
             setFeedback(`⚠️ ${err?.response?.data?.error || 'تعذر إرسال الطلب الآن'}`);
         } finally {
             setSending(false);
@@ -142,6 +165,24 @@ export default function PublicRoomQrPage({
                 {!canInteract && (
                     <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-xs text-amber-200 leading-relaxed">
                         الغرفة غير مفتوحة حالياً على السيستم — اطلب من الكاشير فتح الجلسة أولاً لتفعيل الطلبات ونداء الخدمة.
+                    </div>
+                )}
+
+                {requiresSessionPin && canInteract && (
+                    <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                        <div className="text-xs">
+                            <div className="font-bold text-amber-300">🔐 كود الجلسة (مرة واحدة)</div>
+                            <div className="text-[11px] text-slate-400">اسأل الكاشير عن كود الـ 3 أرقام للغرفة</div>
+                        </div>
+                        <input
+                            type="tel"
+                            inputMode="numeric"
+                            maxLength={4}
+                            value={sessionPin}
+                            onChange={(e) => setSessionPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                            placeholder="مثلاً 482"
+                            className="w-28 text-center font-mono text-base font-black tracking-widest bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl py-2 px-2 text-white outline-none"
+                        />
                     </div>
                 )}
 
