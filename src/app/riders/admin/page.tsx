@@ -75,7 +75,7 @@ export default function SarhRidersAdminPage() {
     const [creating, setCreating] = useState(false);
 
     const adminFetch = useCallback(async (path: string, options: RequestInit = {}) => {
-        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        const token = typeof window !== 'undefined' ? localStorage.getItem('sarh_token') : null;
         const res = await fetch(`${API_BASE}/riders/admin${path}`, {
             ...options,
             headers: {
