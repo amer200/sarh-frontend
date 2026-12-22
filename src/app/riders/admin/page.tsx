@@ -61,6 +61,9 @@ export default function SarhRidersAdminPage() {
     const [orders, setOrders] = useState<OrderItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [pricePerKm, setPricePerKm] = useState('10');
+    const [minDeliveryFee, setMinDeliveryFee] = useState('35');
+    const [savingConfig, setSavingConfig] = useState(false);
 
     // New Order Form
     const [merchantName, setMerchantName] = useState('');
@@ -96,6 +99,10 @@ export default function SarhRidersAdminPage() {
             setStats(data.stats);
             setRiders(data.riders || []);
             setOrders(data.orders || []);
+            if (data.config) {
+                setPricePerKm(String(data.config.pricePerKm ?? 10));
+                setMinDeliveryFee(String(data.config.minDeliveryFee ?? 35));
+            }
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر تحميل لوحة التوزيع');
         } finally {
@@ -167,6 +174,37 @@ export default function SarhRidersAdminPage() {
         }
     };
 
+    const handleBlockPhone = async (phone: string) => {
+        try {
+            await adminFetch('/block-phone', {
+                method: 'PATCH',
+                body: JSON.stringify({ city: 'aswan', phone, block: true })
+            });
+            await loadOverview();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر حظر الرقم');
+        }
+    };
+
+    const handleSavePricing = async () => {
+        setSavingConfig(true);
+        try {
+            await adminFetch('/config', {
+                method: 'PATCH',
+                body: JSON.stringify({
+                    city: 'aswan',
+                    pricePerKm: Number(pricePerKm) || 10,
+                    minDeliveryFee: Number(minDeliveryFee) || 35
+                })
+            });
+            await loadOverview();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ التسعيرة');
+        } finally {
+            setSavingConfig(false);
+        }
+    };
+
     return (
         <div dir="rtl" className="min-h-screen bg-slate-950 text-white p-4 md:p-6">
             <div className="max-w-5xl mx-auto space-y-6">
@@ -187,6 +225,12 @@ export default function SarhRidersAdminPage() {
                         >
                             <RefreshCw className="w-4 h-4" /> تحديث
                         </button>
+                        <Link
+                            href="/riders/order"
+                            className="px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 text-sm font-bold"
+                        >
+                            صفحة العميل
+                        </Link>
                         <Link
                             href="/riders"
                             className="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-sm font-bold"
@@ -225,6 +269,37 @@ export default function SarhRidersAdminPage() {
                         </div>
                     </div>
                 )}
+
+                {/* Quick Pricing Config */}
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-end gap-3">
+                    <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">سعر الكيلو (ج.م)</label>
+                        <input
+                            type="number"
+                            min="1"
+                            value={pricePerKm}
+                            onChange={(e) => setPricePerKm(e.target.value)}
+                            className="w-28 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm font-bold"
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">الحد الأدنى للمشوار (ج.م)</label>
+                        <input
+                            type="number"
+                            min="5"
+                            value={minDeliveryFee}
+                            onChange={(e) => setMinDeliveryFee(e.target.value)}
+                            className="w-32 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm font-bold"
+                        />
+                    </div>
+                    <button
+                        onClick={handleSavePricing}
+                        disabled={savingConfig}
+                        className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs"
+                    >
+                        {savingConfig ? 'جاري الحفظ...' : 'حفظ التسعيرة'}
+                    </button>
+                </div>
 
                 <div className="flex gap-2">
                     <button
@@ -351,14 +426,22 @@ export default function SarhRidersAdminPage() {
                                             <div className="text-emerald-400"><strong>الطيّار:</strong> {order.riderId.name} ({order.riderId.phone})</div>
                                         )}
                                     </div>
-                                    {['pending', 'accepted'].includes(order.status) && (
+                                    <div className="flex items-center gap-4 pt-1">
+                                        {['pending', 'accepted'].includes(order.status) && (
+                                            <button
+                                                onClick={() => handleCancelOrder(order._id)}
+                                                className="text-xs text-red-400 hover:text-red-300 flex items-center gap-1"
+                                            >
+                                                <XCircle className="w-3.5 h-3.5" /> إلغاء الأوردر
+                                            </button>
+                                        )}
                                         <button
-                                            onClick={() => handleCancelOrder(order._id)}
-                                            className="text-xs text-red-400 hover:text-red-300 flex items-center gap-1 pt-1"
+                                            onClick={() => handleBlockPhone(order.customerPhone)}
+                                            className="text-xs text-amber-400 hover:text-amber-300"
                                         >
-                                            <XCircle className="w-3.5 h-3.5" /> إلغاء الأوردر
+                                            🚫 حظر رقم العميل ({order.customerPhone})
                                         </button>
-                                    )}
+                                    </div>
                                 </div>
                             ))}
                         </div>

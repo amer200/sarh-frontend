@@ -50,6 +50,8 @@ interface DeliveryOrder {
     orderAmount: number;
     deliveryFee: number;
     platformFee: number;
+    distanceKm?: number;
+    boostCount?: number;
     paymentMethod: 'cash_on_delivery' | 'prepaid';
     status: 'pending' | 'accepted' | 'picked_up' | 'delivered' | 'cancelled';
     createdAt: string;
@@ -468,11 +470,30 @@ export default function SarhRidersAppPage() {
                             </div>
                         ) : (
                             availableOrders.map((order) => (
-                                <div key={order._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                                <div
+                                    key={order._id}
+                                    className={`bg-slate-900 rounded-2xl p-4 space-y-3 ${
+                                        (order.boostCount || 0) > 0
+                                            ? 'border-2 border-amber-500 shadow-lg shadow-amber-500/10'
+                                            : 'border border-slate-800'
+                                    }`}
+                                >
+                                    {(order.boostCount || 0) > 0 && (
+                                        <div className="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold animate-pulse">
+                                            🔥 العميل زوّد السعر إلى {order.deliveryFee} ج.م!
+                                        </div>
+                                    )}
                                     <div className="flex items-center justify-between">
-                                        <span className="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-800 text-amber-400 font-bold">
-                                            {order.orderCode}
-                                        </span>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-800 text-amber-400 font-bold">
+                                                {order.orderCode}
+                                            </span>
+                                            {(order.distanceKm || 0) > 0 && (
+                                                <span className="text-xs px-2 py-0.5 rounded-lg bg-blue-500/15 text-blue-300 font-bold">
+                                                    {order.distanceKm} كم
+                                                </span>
+                                            )}
+                                        </div>
                                         <span className="text-sm font-bold text-emerald-400 flex items-center gap-1">
                                             <Banknote className="w-4 h-4" />
                                             توصيل: {order.deliveryFee} ج.م
