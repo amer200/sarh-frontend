@@ -71,7 +71,6 @@ export default function SarhRidersAppPage() {
     const [name, setName] = useState('');
     const [phone, setPhone] = useState('');
     const [pin, setPin] = useState('');
-    const [zone, setZone] = useState('');
     const [vehicleType, setVehicleType] = useState('motorcycle');
 
     // Data & UI states
@@ -164,7 +163,7 @@ export default function SarhRidersAppPage() {
             } else {
                 const data = await riderFetch('/register', {
                     method: 'POST',
-                    body: JSON.stringify({ name, phone, pin, city: 'aswan', zone, vehicleType })
+                    body: JSON.stringify({ name, phone, pin, city: 'aswan', zone: 'مركز أسوان (من صحاري لحد دراو)', vehicleType })
                 }, null);
                 if (data.token) {
                     localStorage.setItem(RIDER_TOKEN_KEY, data.token);
@@ -345,30 +344,21 @@ export default function SarhRidersAppPage() {
                         </div>
 
                         {authMode === 'register' && (
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs text-slate-400 mb-1">المنطقة في أسوان</label>
-                                    <input
-                                        type="text"
-                                        value={zone}
-                                        onChange={(e) => setZone(e.target.value)}
-                                        placeholder="العقاد / السيل / الكورنيش"
-                                        className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-amber-500"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-400 mb-1">وسيلة التوصيل</label>
-                                    <select
-                                        value={vehicleType}
-                                        onChange={(e) => setVehicleType(e.target.value)}
-                                        className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-amber-500"
-                                    >
-                                        <option value="motorcycle">موتوسيكل</option>
-                                        <option value="scooter">سكوتر</option>
-                                        <option value="bicycle">عجلة</option>
-                                        <option value="car">عربية</option>
-                                    </select>
-                                </div>
+                            <div>
+                                <label className="block text-xs text-slate-400 mb-1">وسيلة التوصيل</label>
+                                <select
+                                    value={vehicleType}
+                                    onChange={(e) => setVehicleType(e.target.value)}
+                                    className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-amber-500"
+                                >
+                                    <option value="motorcycle">موتوسيكل</option>
+                                    <option value="scooter">سكوتر</option>
+                                    <option value="bicycle">عجلة</option>
+                                    <option value="car">عربية</option>
+                                </select>
+                                <p className="text-[11px] text-amber-400/90 mt-1.5">
+                                    نطاق التوصيل: مركز أسوان بالكامل (من صحاري لحد دراو — منطقة مفتوحة)
+                                </p>
                             </div>
                         )}
 
@@ -398,7 +388,7 @@ export default function SarhRidersAppPage() {
                     </div>
                     <div>
                         <div className="font-bold text-sm leading-tight">{rider.name}</div>
-                        <div className="text-[11px] text-slate-400">أسوان {rider.zone ? `• ${rider.zone}` : ''}</div>
+                        <div className="text-[11px] text-slate-400">مركز أسوان بالكامل (صحاري – دراو)</div>
                     </div>
                 </div>
 

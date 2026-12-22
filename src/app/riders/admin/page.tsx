@@ -64,7 +64,6 @@ export default function SarhRidersAdminPage() {
 
     // New Order Form
     const [merchantName, setMerchantName] = useState('');
-    const [zone, setZone] = useState('');
     const [pickupAddress, setPickupAddress] = useState('');
     const [dropoffAddress, setDropoffAddress] = useState('');
     const [customerName, setCustomerName] = useState('');
@@ -118,7 +117,7 @@ export default function SarhRidersAdminPage() {
                 body: JSON.stringify({
                     city: 'aswan',
                     merchantName,
-                    zone,
+                    zone: 'مركز أسوان (من صحاري لحد دراو)',
                     pickupAddress,
                     dropoffAddress,
                     customerName,
@@ -178,7 +177,7 @@ export default function SarhRidersAdminPage() {
                         </div>
                         <div>
                             <h1 className="text-xl font-bold">لوحة توزيع صَرْح Riders — أسوان</h1>
-                            <p className="text-xs text-slate-400">إدارة الطيّارين وطرح الأوردرات الحية</p>
+                            <p className="text-xs text-slate-400">نطاق مفتوح: مركز أسوان بالكامل (من صحاري لحد دراو)</p>
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -314,12 +313,6 @@ export default function SarhRidersAdminPage() {
                                 <option value="cash_on_delivery">تحصيل كاش عند التسليم</option>
                                 <option value="prepaid">مدفوع مسبقاً</option>
                             </select>
-                            <input
-                                value={zone}
-                                onChange={(e) => setZone(e.target.value)}
-                                placeholder="المنطقة (مثال: العقاد)"
-                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                            />
                             <textarea
                                 value={notes}
                                 onChange={(e) => setNotes(e.target.value)}
@@ -383,7 +376,7 @@ export default function SarhRidersAdminPage() {
                                         <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">{r.status}</span>
                                     </div>
                                     <div className="text-xs text-slate-400 mt-1">
-                                        {r.phone} • {r.zone || 'أسوان'} • {r.vehicleType} • مكتمل: {r.completedOrdersCount}
+                                        {r.phone} • مركز أسوان (صحاري – دراو) • {r.vehicleType} • مكتمل: {r.completedOrdersCount}
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-2">
