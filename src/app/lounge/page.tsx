@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { buildZReportWhatsAppUrl, formatZReportWhatsAppText, exportZReportPdf } from '@/lib/zReportWhatsapp';
 import LoungeStaffPanel from '@/components/LoungeStaffPanel';
+import { LoungeQrAlerts, RoomQrGalleryButton } from '@/components/LoungeQrAlerts';
 import { Button } from '@/components/ui/Button';
 import { SarhIcon } from '@/components/ui/Logo';
 import SubscriptionModal from '@/components/SubscriptionModal';
@@ -3730,6 +3731,10 @@ export default function LoungePosPage() {
                     </div>
                 </div>
             )}
+            <LoungeQrAlerts onAccepted={() => fetchLoungeData({ forceServer: true })} />
+            <div className="fixed bottom-4 right-4 z-40">
+                <RoomQrGalleryButton rooms={rooms} />
+            </div>
         </div>
     );
 }
