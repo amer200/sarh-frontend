@@ -1,0 +1,414 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+    Bike,
+    CheckCircle2,
+    PlusCircle,
+    RefreshCw,
+    ShieldAlert,
+    Users,
+    Package,
+    XCircle
+} from 'lucide-react';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+
+interface RiderItem {
+    _id: string;
+    name: string;
+    phone: string;
+    city: string;
+    zone: string;
+    vehicleType: string;
+    status: 'pending_approval' | 'active' | 'suspended';
+    isOnline: boolean;
+    completedOrdersCount: number;
+}
+
+interface OrderItem {
+    _id: string;
+    orderCode: string;
+    merchantName: string;
+    pickupAddress: string;
+    dropoffAddress: string;
+    customerName: string;
+    customerPhone: string;
+    orderAmount: number;
+    deliveryFee: number;
+    platformFee: number;
+    paymentMethod: 'cash_on_delivery' | 'prepaid';
+    status: string;
+    riderId?: { _id: string; name: string; phone: string } | null;
+    createdAt: string;
+}
+
+interface OverviewStats {
+    totalRiders: number;
+    pendingRiders: number;
+    activeRiders: number;
+    onlineRiders: number;
+    pendingOrders: number;
+    activeOrders: number;
+    deliveredOrders: number;
+}
+
+export default function SarhRidersAdminPage() {
+    const [tab, setTab] = useState<'orders' | 'riders'>('orders');
+    const [stats, setStats] = useState<OverviewStats | null>(null);
+    const [riders, setRiders] = useState<RiderItem[]>([]);
+    const [orders, setOrders] = useState<OrderItem[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+    // New Order Form
+    const [merchantName, setMerchantName] = useState('');
+    const [zone, setZone] = useState('');
+    const [pickupAddress, setPickupAddress] = useState('');
+    const [dropoffAddress, setDropoffAddress] = useState('');
+    const [customerName, setCustomerName] = useState('');
+    const [customerPhone, setCustomerPhone] = useState('');
+    const [orderAmount, setOrderAmount] = useState('0');
+    const [deliveryFee, setDeliveryFee] = useState('25');
+    const [paymentMethod, setPaymentMethod] = useState<'cash_on_delivery' | 'prepaid'>('cash_on_delivery');
+    const [notes, setNotes] = useState('');
+    const [creating, setCreating] = useState(false);
+
+    const adminFetch = useCallback(async (path: string, options: RequestInit = {}) => {
+        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        const res = await fetch(`${API_BASE}/riders/admin${path}`, {
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                ...(options.headers || {})
+            }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'تعذر تنفيذ الطلب');
+        return data;
+    }, []);
+
+    const loadOverview = useCallback(async () => {
+        try {
+            setErrorMsg(null);
+            const data = await adminFetch('/overview?city=aswan');
+            setStats(data.stats);
+            setRiders(data.riders || []);
+            setOrders(data.orders || []);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تحميل لوحة التوزيع');
+        } finally {
+            setLoading(false);
+        }
+    }, [adminFetch]);
+
+    useEffect(() => {
+        loadOverview();
+    }, [loadOverview]);
+
+    const handleCreateOrder = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setCreating(true);
+        setErrorMsg(null);
+        try {
+            await adminFetch('/orders', {
+                method: 'POST',
+                body: JSON.stringify({
+                    city: 'aswan',
+                    merchantName,
+                    zone,
+                    pickupAddress,
+                    dropoffAddress,
+                    customerName,
+                    customerPhone,
+                    orderAmount: Number(orderAmount) || 0,
+                    deliveryFee: Number(deliveryFee) || 25,
+                    paymentMethod,
+                    notes
+                })
+            });
+            setMerchantName('');
+            setPickupAddress('');
+            setDropoffAddress('');
+            setCustomerName('');
+            setCustomerPhone('');
+            setOrderAmount('0');
+            setNotes('');
+            await loadOverview();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إنشاء الأوردر');
+        } finally {
+            setCreating(false);
+        }
+    };
+
+    const handleRiderStatus = async (riderId: string, status: 'active' | 'suspended') => {
+        try {
+            await adminFetch(`/riders/${riderId}/status`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status })
+            });
+            await loadOverview();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث حالة الطيّار');
+        }
+    };
+
+    const handleCancelOrder = async (orderId: string) => {
+        try {
+            await adminFetch(`/orders/${orderId}/cancel`, {
+                method: 'PATCH',
+                body: JSON.stringify({ cancelReason: 'إلغاء من لوحة التوزيع' })
+            });
+            await loadOverview();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إلغاء الأوردر');
+        }
+    };
+
+    return (
+        <div dir="rtl" className="min-h-screen bg-slate-950 text-white p-4 md:p-6">
+            <div className="max-w-5xl mx-auto space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                        <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
+                            <Bike className="w-6 h-6 text-amber-400" />
+                        </div>
+                        <div>
+                            <h1 className="text-xl font-bold">لوحة توزيع صَرْح Riders — أسوان</h1>
+                            <p className="text-xs text-slate-400">إدارة الطيّارين وطرح الأوردرات الحية</p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={loadOverview}
+                            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold flex items-center gap-1.5"
+                        >
+                            <RefreshCw className="w-4 h-4" /> تحديث
+                        </button>
+                        <Link
+                            href="/riders"
+                            className="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-sm font-bold"
+                        >
+                            شاشة الطيّار
+                        </Link>
+                    </div>
+                </div>
+
+                {errorMsg && (
+                    <div className="p-4 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-sm flex items-center justify-between">
+                        <span className="flex items-center gap-2">
+                            <ShieldAlert className="w-5 h-5" /> {errorMsg}
+                        </span>
+                        <Link href="/login" className="underline font-bold">تسجيل دخول Super Admin</Link>
+                    </div>
+                )}
+
+                {stats && (
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                            <div className="text-xs text-slate-400">طيّارون أونلاين</div>
+                            <div className="text-2xl font-bold text-emerald-400 mt-1">{stats.onlineRiders} / {stats.activeRiders}</div>
+                        </div>
+                        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                            <div className="text-xs text-slate-400">بانتظار الاعتماد</div>
+                            <div className="text-2xl font-bold text-amber-400 mt-1">{stats.pendingRiders}</div>
+                        </div>
+                        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                            <div className="text-xs text-slate-400">أوردرات متاحة / جارية</div>
+                            <div className="text-2xl font-bold text-blue-400 mt-1">{stats.pendingOrders} / {stats.activeOrders}</div>
+                        </div>
+                        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                            <div className="text-xs text-slate-400">أوردرات مكتملة</div>
+                            <div className="text-2xl font-bold text-white mt-1">{stats.deliveredOrders}</div>
+                        </div>
+                    </div>
+                )}
+
+                <div className="flex gap-2">
+                    <button
+                        onClick={() => setTab('orders')}
+                        className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'orders' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
+                    >
+                        <Package className="w-4 h-4" /> الأوردرات والتوزيع ({orders.length})
+                    </button>
+                    <button
+                        onClick={() => setTab('riders')}
+                        className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'riders' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
+                    >
+                        <Users className="w-4 h-4" /> الطيّارون ({riders.length})
+                    </button>
+                </div>
+
+                {!loading && tab === 'orders' && (
+                    <div className="grid md:grid-cols-3 gap-6">
+                        <form onSubmit={handleCreateOrder} className="md:col-span-1 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit">
+                            <h2 className="font-bold text-base flex items-center gap-2 text-amber-400">
+                                <PlusCircle className="w-5 h-5" /> طرح أوردر جديد
+                            </h2>
+                            <input
+                                value={merchantName}
+                                onChange={(e) => setMerchantName(e.target.value)}
+                                placeholder="اسم المطعم / الصيدلية / المحل"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                            <input
+                                required
+                                value={pickupAddress}
+                                onChange={(e) => setPickupAddress(e.target.value)}
+                                placeholder="عنوان الاستلام *"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                            <input
+                                required
+                                value={dropoffAddress}
+                                onChange={(e) => setDropoffAddress(e.target.value)}
+                                placeholder="عنوان التوصيل للعميل *"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                            <div className="grid grid-cols-2 gap-2">
+                                <input
+                                    value={customerName}
+                                    onChange={(e) => setCustomerName(e.target.value)}
+                                    placeholder="اسم العميل"
+                                    className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                                />
+                                <input
+                                    required
+                                    value={customerPhone}
+                                    onChange={(e) => setCustomerPhone(e.target.value)}
+                                    placeholder="موبايل العميل *"
+                                    className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                                />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label className="text-[11px] text-slate-400">قيمة الطلب (ج.م)</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={orderAmount}
+                                        onChange={(e) => setOrderAmount(e.target.value)}
+                                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-[11px] text-slate-400">أجر التوصيل (ج.م)</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        required
+                                        value={deliveryFee}
+                                        onChange={(e) => setDeliveryFee(e.target.value)}
+                                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                                    />
+                                </div>
+                            </div>
+                            <select
+                                value={paymentMethod}
+                                onChange={(e) => setPaymentMethod(e.target.value as 'cash_on_delivery' | 'prepaid')}
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            >
+                                <option value="cash_on_delivery">تحصيل كاش عند التسليم</option>
+                                <option value="prepaid">مدفوع مسبقاً</option>
+                            </select>
+                            <input
+                                value={zone}
+                                onChange={(e) => setZone(e.target.value)}
+                                placeholder="المنطقة (مثال: العقاد)"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                            <textarea
+                                value={notes}
+                                onChange={(e) => setNotes(e.target.value)}
+                                placeholder="ملاحظات للطيّار..."
+                                rows={2}
+                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                            <button
+                                type="submit"
+                                disabled={creating}
+                                className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-sm"
+                            >
+                                {creating ? 'جاري الطرح...' : 'طرح الأوردر للطيّارين الآن'}
+                            </button>
+                        </form>
+
+                        <div className="md:col-span-2 space-y-3">
+                            {orders.map((order) => (
+                                <div key={order._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-mono text-xs px-2 py-1 rounded bg-slate-800 text-amber-400 font-bold">{order.orderCode}</span>
+                                            <span className="font-bold text-sm">{order.merchantName || 'أوردر توصيل'}</span>
+                                        </div>
+                                        <span className="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-200 font-bold">
+                                            {order.status}
+                                        </span>
+                                    </div>
+                                    <div className="text-xs text-slate-300 space-y-1">
+                                        <div><strong>من:</strong> {order.pickupAddress}</div>
+                                        <div><strong>إلى:</strong> {order.dropoffAddress} ({order.customerPhone})</div>
+                                        <div>
+                                            <strong>الماليات:</strong> طلب {order.orderAmount} ج.م | توصيل {order.deliveryFee} ج.م | منصة {order.platformFee} ج.م
+                                        </div>
+                                        {order.riderId && (
+                                            <div className="text-emerald-400"><strong>الطيّار:</strong> {order.riderId.name} ({order.riderId.phone})</div>
+                                        )}
+                                    </div>
+                                    {['pending', 'accepted'].includes(order.status) && (
+                                        <button
+                                            onClick={() => handleCancelOrder(order._id)}
+                                            className="text-xs text-red-400 hover:text-red-300 flex items-center gap-1 pt-1"
+                                        >
+                                            <XCircle className="w-3.5 h-3.5" /> إلغاء الأوردر
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {!loading && tab === 'riders' && (
+                    <div className="space-y-3">
+                        {riders.map((r) => (
+                            <div key={r._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <span className="font-bold">{r.name}</span>
+                                        <span className={`w-2.5 h-2.5 rounded-full ${r.isOnline ? 'bg-emerald-400' : 'bg-slate-600'}`} />
+                                        <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">{r.status}</span>
+                                    </div>
+                                    <div className="text-xs text-slate-400 mt-1">
+                                        {r.phone} • {r.zone || 'أسوان'} • {r.vehicleType} • مكتمل: {r.completedOrdersCount}
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    {r.status !== 'active' && (
+                                        <button
+                                            onClick={() => handleRiderStatus(r._id, 'active')}
+                                            className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold flex items-center gap-1"
+                                        >
+                                            <CheckCircle2 className="w-4 h-4" /> تفعيل
+                                        </button>
+                                    )}
+                                    {r.status !== 'suspended' && (
+                                        <button
+                                            onClick={() => handleRiderStatus(r._id, 'suspended')}
+                                            className="px-3 py-1.5 rounded-xl bg-red-500/20 text-red-300 text-xs font-bold"
+                                        >
+                                            إيقاف
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
