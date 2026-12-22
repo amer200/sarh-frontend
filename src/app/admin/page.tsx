@@ -10,7 +10,7 @@ import {
     Award, ArrowUpRight, XCircle,
     Filter, TrendingUp, MessageCircle, Sliders,
     Layers, AlertTriangle, Unlock, Lock,
-    Check, Play, Pause, X, Trash2, KeyRound, Clock, Activity, UserCheck
+    Check, Play, Pause, X, Trash2, KeyRound, Clock, Activity, UserCheck, Bike
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
@@ -469,6 +469,12 @@ export default function SuperAdminDashboard() {
                             <RefreshCw size={16} className={loading ? 'animate-spin text-blue-400' : ''} />
                         </button>
                         <Button
+                            onClick={() => window.open('/aswan-riders/results', '_blank')}
+                            className="bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs py-2.5 px-4 rounded-xl font-bold flex items-center gap-1.5"
+                        >
+                            <Bike size={14} /> نتائج استبيان أسوان ({stats?.aswanRiderSurveys ?? 0}) <ArrowUpRight size={14} />
+                        </Button>
+                        <Button
                             onClick={() => window.open('/lounge', '_blank')}
                             className="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs py-2.5 px-4 rounded-xl font-bold flex items-center gap-1.5"
                         >
@@ -520,7 +526,7 @@ export default function SuperAdminDashboard() {
                         {/* TAB 1: OVERVIEW */}
                         {activeTab === 'overview' && stats && (
                             <div className="space-y-6">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                                     <div className="bg-slate-900 border border-slate-800 p-5 rounded-3xl space-y-2">
                                         <span className="text-xs text-slate-400 font-semibold flex items-center gap-1.5">
                                             <DollarSign size={16} className="text-emerald-400" /> الدخل المتكرر (MRR)
@@ -556,6 +562,23 @@ export default function SuperAdminDashboard() {
                                         </span>
                                         <p className="text-2xl font-black text-amber-400 font-mono">{expiringTenants.length}</p>
                                         <p className="text-[11px] text-slate-500">تتطلب تواصل عاجل عبر واتساب</p>
+                                    </div>
+
+                                    <div
+                                        onClick={() => window.open('/aswan-riders/results', '_blank')}
+                                        className="bg-slate-900 border border-amber-500/30 hover:border-amber-400/60 p-5 rounded-3xl space-y-2 cursor-pointer transition group"
+                                    >
+                                        <span className="text-xs text-amber-300 font-semibold flex items-center justify-between gap-1.5">
+                                            <span className="flex items-center gap-1.5">
+                                                <Bike size={16} className="text-amber-400" /> استبيان طياري أسوان
+                                            </span>
+                                            <ArrowUpRight size={14} className="text-amber-400 group-hover:translate-x-[-2px] group-hover:translate-y-[-2px] transition" />
+                                        </span>
+                                        <p className="text-2xl font-black text-white font-mono">{stats.aswanRiderSurveys || 0}</p>
+                                        <div className="text-[11px] text-slate-400 flex items-center justify-between gap-2">
+                                            <span className="text-emerald-400">{stats.aswanRiderSurveysWithPhone || 0} واتساب</span>
+                                            <span className="text-amber-300 font-bold">عرض النتائج ↗</span>
+                                        </div>
                                     </div>
                                 </div>
 
