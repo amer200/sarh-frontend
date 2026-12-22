@@ -10,6 +10,8 @@ interface Product {
     _id: string;
     name: string;
     price: number;
+    isCountable?: boolean;
+    stock?: number;
 }
 
 export default function PublicRoomQrPage({
@@ -94,6 +96,9 @@ export default function PublicRoomQrPage({
         })
         .filter(Boolean) as Array<{ productId: string; name: string; price: number; qty: number }>;
 
+    const isOrdersOnlyTable = room?.billingMode === 'orders_only';
+    const canInteract = hasActiveSession || isOrdersOnlyTable;
+
     const cartTotal = cartItems.reduce((sum, i) => sum + i.price * i.qty, 0);
 
     if (loading) {
@@ -125,16 +130,16 @@ export default function PublicRoomQrPage({
                     </div>
                     <span
                         className={`text-xs font-bold px-3 py-1 rounded-full ${
-                            hasActiveSession
+                            canInteract
                                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                                 : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
                         }`}
                     >
-                        {hasActiveSession ? 'جلسة نشطة' : 'الغرفة مغلقة'}
+                        {hasActiveSession ? 'جلسة نشطة' : isOrdersOnlyTable ? 'جاهزة للطلب' : 'الغرفة مغلقة'}
                     </span>
                 </div>
 
-                {!hasActiveSession && (
+                {!canInteract && (
                     <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-xs text-amber-200 leading-relaxed">
                         الغرفة غير مفتوحة حالياً على السيستم — اطلب من الكاشير فتح الجلسة أولاً لتفعيل الطلبات ونداء الخدمة.
                     </div>
@@ -171,10 +176,10 @@ export default function PublicRoomQrPage({
                 )}
 
                 {/* Quick Actions */}
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className={`grid ${isOrdersOnlyTable ? 'grid-cols-2' : 'grid-cols-3'} gap-2.5`}>
                     <button
                         type="button"
-                        disabled={!hasActiveSession || sending}
+                        disabled={!canInteract || sending}
                         onClick={() => sendRequest('waiter')}
                         className="bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-slate-800 rounded-2xl p-3.5 flex flex-col items-center gap-2 text-xs font-bold text-white"
                     >
@@ -183,22 +188,24 @@ export default function PublicRoomQrPage({
                     </button>
                     <button
                         type="button"
-                        disabled={!hasActiveSession || sending}
+                        disabled={!canInteract || sending}
                         onClick={() => sendRequest('bill')}
                         className="bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-slate-800 rounded-2xl p-3.5 flex flex-col items-center gap-2 text-xs font-bold text-white"
                     >
                         <Receipt size={20} className="text-emerald-400" />
                         طلب الحساب
                     </button>
-                    <button
-                        type="button"
-                        disabled={!hasActiveSession || sending}
-                        onClick={() => sendRequest('controller')}
-                        className="bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-slate-800 rounded-2xl p-3.5 flex flex-col items-center gap-2 text-xs font-bold text-white"
-                    >
-                        <Gamepad2 size={20} className="text-violet-400" />
-                        دراع تاني
-                    </button>
+                    {!isOrdersOnlyTable && (
+                        <button
+                            type="button"
+                            disabled={!canInteract || sending}
+                            onClick={() => sendRequest('controller')}
+                            className="bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-slate-800 rounded-2xl p-3.5 flex flex-col items-center gap-2 text-xs font-bold text-white"
+                        >
+                            <Gamepad2 size={20} className="text-violet-400" />
+                            دراع تاني
+                        </button>
+                    )}
                 </div>
 
                 {/* Free-text message */}
@@ -215,7 +222,7 @@ export default function PublicRoomQrPage({
                         />
                         <button
                             type="button"
-                            disabled={!hasActiveSession || sending || !message.trim()}
+                            disabled={!canInteract || sending || !message.trim()}
                             onClick={() => sendRequest('message', { message })}
                             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1"
                         >
@@ -235,12 +242,16 @@ export default function PublicRoomQrPage({
                         <div className="divide-y divide-slate-800/70">
                             {products.map((p) => {
                                 const qty = cart[p._id] || 0;
+                                const maxQty = p.isCountable && typeof p.stock === 'number' ? Math.max(0, p.stock) : 20;
                                 return (
                                     <div key={p._id} className="p-3.5 flex items-center justify-between gap-3">
                                         <div>
                                             <div className="text-sm font-bold text-white">{p.name}</div>
-                                            <div className="text-xs text-emerald-400 font-mono">
-                                                {p.price} {tenant?.currency || 'ج.م'}
+                                            <div className="text-xs text-emerald-400 font-mono flex items-center gap-2">
+                                                <span>{p.price} {tenant?.currency || 'ج.م'}</span>
+                                                {p.isCountable && typeof p.stock === 'number' && (
+                                                    <span className="text-[11px] text-slate-400 font-sans">• المتاح: {p.stock}</span>
+                                                )}
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-2">
@@ -256,8 +267,8 @@ export default function PublicRoomQrPage({
                                             {qty > 0 && <span className="w-5 text-center font-mono text-xs font-bold">{qty}</span>}
                                             <button
                                                 type="button"
-                                                disabled={!hasActiveSession}
-                                                onClick={() => setCart((c) => ({ ...c, [p._id]: (c[p._id] || 0) + 1 }))}
+                                                disabled={!canInteract || qty >= maxQty}
+                                                onClick={() => setCart((c) => ({ ...c, [p._id]: Math.min(maxQty, (c[p._id] || 0) + 1) }))}
                                                 className="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white flex items-center justify-center"
                                             >
                                                 <Plus size={14} />
@@ -277,7 +288,7 @@ export default function PublicRoomQrPage({
                     <div className="max-w-lg mx-auto">
                         <button
                             type="button"
-                            disabled={!hasActiveSession || sending}
+                            disabled={!canInteract || sending}
                             onClick={() => sendRequest('order', { items: cartItems })}
                             className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-black text-sm flex items-center justify-between px-4"
                         >
