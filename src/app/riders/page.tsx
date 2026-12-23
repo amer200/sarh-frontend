@@ -101,11 +101,34 @@ export default function SarhRidersAppPage() {
     const seenOrderMapRef = useRef<Map<string, number>>(new Map());
     const initialLoadDoneRef = useRef(false);
 
+    // Auto-unlock Web Audio on first touch/click anywhere in Android WebView
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const unlockAudio = () => {
+            try {
+                const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
+                if (audioCtxRef.current.state === 'suspended') {
+                    audioCtxRef.current.resume().catch(() => {});
+                }
+            } catch {
+                // ignore
+            }
+        };
+        window.addEventListener('touchstart', unlockAudio, { passive: true });
+        window.addEventListener('click', unlockAudio, { passive: true });
+        return () => {
+            window.removeEventListener('touchstart', unlockAudio);
+            window.removeEventListener('click', unlockAudio);
+        };
+    }, []);
+
     const playOrderAlertSound = useCallback((isBoost = false) => {
         if (typeof window === 'undefined') return;
         try {
             if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                navigator.vibrate(isBoost ? [250, 100, 250, 100, 400] : [300, 120, 300]);
+                navigator.vibrate(isBoost ? [350, 120, 350, 120, 450] : [350, 120, 350]);
             }
             const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
             if (!AudioCtx) return;
@@ -116,20 +139,24 @@ export default function SarhRidersAppPage() {
             if (ctx.state === 'suspended') {
                 ctx.resume().catch(() => {});
             }
-            const notes = isBoost ? [880, 1175, 1568, 1568] : [784, 1046, 1318];
+            // Distinctive loud double-chime Captain ringtone
+            const notes = isBoost
+                ? [880, 1175, 1568, 0, 1046, 1318, 1760]
+                : [784, 1046, 1318, 0, 784, 1046, 1318];
             notes.forEach((freq, idx) => {
+                if (freq === 0) return;
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
-                osc.type = 'triangle';
+                osc.type = 'sawtooth';
                 osc.frequency.value = freq;
-                const start = ctx.currentTime + idx * 0.16;
+                const start = ctx.currentTime + idx * 0.14;
                 gain.gain.setValueAtTime(0.001, start);
-                gain.gain.exponentialRampToValueAtTime(0.45, start + 0.02);
-                gain.gain.exponentialRampToValueAtTime(0.001, start + 0.15);
+                gain.gain.exponentialRampToValueAtTime(0.65, start + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + 0.13);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
                 osc.start(start);
-                osc.stop(start + 0.16);
+                osc.stop(start + 0.14);
             });
         } catch {
             // ignore audio errors
