@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, Bike, Phone, MessageSquare, Users, AlertCircle } from 'lucide-react';
+import { RefreshCw, Bike, Phone, MessageSquare, Users, AlertCircle, Copy, Download } from 'lucide-react';
 import api from '@/lib/api';
+import { buildTelegramSurveySummary, downloadSurveyCsv } from '@/lib/riderSurveyExport';
 
 interface TallyItem {
     label: string;
@@ -50,6 +51,15 @@ export default function AswanRidersResultsPage() {
     const [data, setData] = useState<SurveyData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [copied, setCopied] = useState(false);
+
+    const handleCopyTelegram = async () => {
+        if (!data) return;
+        const text = buildTelegramSurveySummary(data);
+        await navigator.clipboard.writeText(text);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+    };
 
     const loadData = async () => {
         setLoading(true);
@@ -84,15 +94,37 @@ export default function AswanRidersResultsPage() {
                             <p className="text-xs text-slate-400">لوحة متابعة حية (Super Admin فقط)</p>
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={loadData}
-                        disabled={loading}
-                        className="inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm px-4 py-2.5 cursor-pointer"
-                    >
-                        <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                        تحديث
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {data && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={handleCopyTelegram}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm px-3.5 py-2.5 cursor-pointer"
+                                >
+                                    <Copy className="h-4 w-4" />
+                                    {copied ? 'تم النسخ ✅' : 'نسخ ملخص لتليجرام'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => downloadSurveyCsv(data)}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm px-3.5 py-2.5 cursor-pointer"
+                                >
+                                    <Download className="h-4 w-4" />
+                                    تصدير CSV
+                                </button>
+                            </>
+                        )}
+                        <button
+                            type="button"
+                            onClick={loadData}
+                            disabled={loading}
+                            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm px-4 py-2.5 cursor-pointer"
+                        >
+                            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                            تحديث
+                        </button>
+                    </div>
                 </div>
 
                 {error && (
