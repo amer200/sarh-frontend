@@ -111,7 +111,7 @@ export const downloadSurveyCsv = (data: SurveyExportData) => {
     const rows = (data.responses || []).map((r) => [
         new Date(r.createdAt).toLocaleString('ar-EG'),
         r.riderName || '',
-        r.whatsappPhone || '',
+        r.whatsappPhone ? `="${String(r.whatsappPhone).trim()}"` : '',
         [...(r.workTypes || []), r.workTypeOther].filter(Boolean).join(' | '),
         [r.dailyOrders, r.dailyOrdersOther].filter(Boolean).join(' | '),
         [...(r.painPoints || []), r.painPointsOther].filter(Boolean).join(' | '),
