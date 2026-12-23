@@ -171,6 +171,17 @@ export default function SarhRidersOrderPage() {
         const saved = localStorage.getItem(CUSTOMER_TOKEN_KEY);
         if (saved) {
             setToken(saved);
+            // Instant Cache boot (< 0.2s, skips skeleton for returning users)
+            try {
+                const cached = JSON.parse(localStorage.getItem('sarh_customer_cache') || 'null');
+                if (cached?.customer) {
+                    setCustomer(cached.customer);
+                    setInitializing(false);
+                }
+                if (Array.isArray(cached?.orders)) setOrders(cached.orders);
+            } catch {
+                // ignore
+            }
         } else {
             setInitializing(false);
         }
@@ -214,6 +225,14 @@ export default function SarhRidersOrderPage() {
             for (const o of nextOrders) nextMap.set(o._id, o.status);
             prevOrderStatusesRef.current = nextMap;
             setOrders(nextOrders);
+            try {
+                localStorage.setItem('sarh_customer_cache', JSON.stringify({
+                    customer: meRes.customer,
+                    orders: nextOrders
+                }));
+            } catch {
+                // ignore
+            }
             if (meRes.customer?.accountType === 'merchant' && !merchantName) {
                 setMerchantName(meRes.customer.name);
             }
@@ -236,10 +255,29 @@ export default function SarhRidersOrderPage() {
         return () => clearInterval(timer);
     }, [token, loadCustomerData]);
 
-    // Auto-estimate when both map pins are set
+    // Instant 0ms local fare estimate (Haversine x 1.25) + background OSRM server refinement
     useEffect(() => {
         if (!pickupCoords || !dropoffCoords) return;
         let cancelled = false;
+
+        // 0ms instant local estimate so customer never waits
+        const toRad = (v: number) => (v * Math.PI) / 180;
+        const dLat = toRad(dropoffCoords.lat - pickupCoords.lat);
+        const dLng = toRad(dropoffCoords.lng - pickupCoords.lng);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(pickupCoords.lat)) * Math.cos(toRad(dropoffCoords.lat)) * Math.sin(dLng / 2) ** 2;
+        const approxKm = Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.25 * 10) / 10;
+        const instantMin = Math.ceil(Math.max(35, approxKm * 10) / 5) * 5;
+        setEstimate({
+            distanceKm: approxKm,
+            distanceSource: 'instant',
+            pricePerKm: 10,
+            baseMinDeliveryFee: 35,
+            surchargeAmount: 0,
+            surchargeZoneName: '',
+            minDeliveryFee: instantMin
+        });
+        setDeliveryFee(String(instantMin));
+
         const runEstimate = async () => {
             setEstimating(true);
             try {
@@ -252,7 +290,7 @@ export default function SarhRidersOrderPage() {
                     setDeliveryFee(String(data.estimate.minDeliveryFee));
                 }
             } catch {
-                // ignore
+                // keep instant local estimate
             } finally {
                 if (!cancelled) setEstimating(false);
             }
@@ -432,16 +470,19 @@ export default function SarhRidersOrderPage() {
         setBusyOrderId(orderId);
         setErrorMsg(null);
         setSuccessMsg(null);
+        // Optimistic UI (0ms)
+        playGoSfx('boost');
+        setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, deliveryFee: newFee } : o)));
         try {
             const data = await customerFetch(`/public/orders/${trackingToken}/boost`, {
                 method: 'PATCH',
                 body: JSON.stringify({ newDeliveryFee: newFee })
             });
             setSuccessMsg(data.message);
-            playGoSfx('boost');
             if (token) await loadCustomerData(token);
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر رفع السعر');
+            if (token) await loadCustomerData(token);
         } finally {
             setBusyOrderId(null);
         }
