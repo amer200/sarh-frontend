@@ -25,6 +25,8 @@ interface RiderItem {
     status: 'pending_approval' | 'active' | 'suspended';
     isOnline: boolean;
     completedOrdersCount: number;
+    ratingAvg?: number;
+    ratingCount?: number;
 }
 
 interface OrderItem {
@@ -61,6 +63,8 @@ interface CustomerItem {
     phone: string;
     accountType: 'customer' | 'merchant';
     status: 'active' | 'blocked';
+    ratingAvg?: number;
+    ratingCount?: number;
     orderStats?: { total: number; delivered: number; cancelled: number };
 }
 
@@ -521,6 +525,10 @@ export default function SarhRidersAdminPage() {
                                         <span className="font-bold">{r.name}</span>
                                         <span className={`w-2.5 h-2.5 rounded-full ${r.isOnline ? 'bg-emerald-400' : 'bg-slate-600'}`} />
                                         <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">{r.status}</span>
+                                        <span className={`text-xs px-2 py-0.5 rounded font-bold ${(r.ratingCount || 0) > 0 && (r.ratingAvg ?? 5) < 3.5 ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/15 text-amber-300'}`}>
+                                            ⭐ {(r.ratingAvg ?? 5).toFixed(1)} ({r.ratingCount ?? 0})
+                                            {(r.ratingCount || 0) > 0 && (r.ratingAvg ?? 5) < 3.5 ? ' ⚠️' : ''}
+                                        </span>
                                     </div>
                                     <div className="text-xs text-slate-400 mt-1">
                                         {r.phone} • مركز أسوان (صحاري – دراو) • {r.vehicleType} • مكتمل: {r.completedOrdersCount}
@@ -565,6 +573,10 @@ export default function SarhRidersAdminPage() {
                                             </span>
                                             <span className={`text-xs px-2 py-0.5 rounded ${c.status === 'blocked' ? 'bg-red-500/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
                                                 {c.status === 'blocked' ? 'محظور' : 'نشط'}
+                                            </span>
+                                            <span className={`text-xs px-2 py-0.5 rounded font-bold ${(c.ratingCount || 0) > 0 && (c.ratingAvg ?? 5) < 3.5 ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/15 text-amber-300'}`}>
+                                                ⭐ {(c.ratingAvg ?? 5).toFixed(1)} ({c.ratingCount ?? 0})
+                                                {(c.ratingCount || 0) > 0 && (c.ratingAvg ?? 5) < 3.5 ? ' ⚠️' : ''}
                                             </span>
                                         </div>
                                         <div className="text-xs text-slate-400 mt-1">

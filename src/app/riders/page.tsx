@@ -52,6 +52,8 @@ interface DeliveryOrder {
     platformFee: number;
     distanceKm?: number;
     boostCount?: number;
+    customerId?: { ratingAvg?: number; ratingCount?: number } | string | null;
+    riderRatingToCustomer?: { stars?: number | null; comment?: string; ratedAt?: string | null };
     paymentMethod: 'cash_on_delivery' | 'prepaid';
     status: 'pending' | 'accepted' | 'picked_up' | 'delivered' | 'cancelled';
     createdAt: string;
@@ -88,6 +90,7 @@ export default function SarhRidersAppPage() {
     const [expNote, setExpNote] = useState('');
     const [disputeOrderId, setDisputeOrderId] = useState<string | null>(null);
     const [disputeReason, setDisputeReason] = useState('');
+    const [custRatingDrafts, setCustRatingDrafts] = useState<Record<string, { stars: number; comment: string }>>({});
     const [loading, setLoading] = useState(false);
     const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -282,6 +285,23 @@ export default function SarhRidersAppPage() {
             setDisputeReason('');
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر رفع البلاغ');
+        } finally {
+            setBusyOrderId(null);
+        }
+    };
+
+    const handleRateCustomer = async (orderId: string) => {
+        const draft = custRatingDrafts[orderId] || { stars: 5, comment: '' };
+        setBusyOrderId(orderId);
+        try {
+            const data = await riderFetch(`/orders/${orderId}/rate-customer`, {
+                method: 'POST',
+                body: JSON.stringify(draft)
+            });
+            setSuccessMsg(data.message || 'تم حفظ تقييم العميل');
+            if (token) await loadRiderData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ التقييم');
         } finally {
             setBusyOrderId(null);
         }
@@ -558,6 +578,11 @@ export default function SarhRidersAppPage() {
                                                     {order.distanceKm} كم
                                                 </span>
                                             )}
+                                            {order.customerId && typeof order.customerId === 'object' && (
+                                                <span className="text-xs px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 font-bold">
+                                                    ⭐ {(order.customerId.ratingAvg ?? 5).toFixed(1)}
+                                                </span>
+                                            )}
                                         </div>
                                         <span className="text-sm font-bold text-emerald-400 flex items-center gap-1">
                                             <Banknote className="w-4 h-4" />
@@ -728,18 +753,48 @@ export default function SarhRidersAppPage() {
                         {historyMyOrders.length > 0 && (
                             <div className="pt-2 space-y-2">
                                 <h3 className="text-xs font-bold text-slate-400">الأوردرات السابقة</h3>
-                                {historyMyOrders.map((order) => (
-                                    <div key={order._id} className="bg-slate-900/60 border border-slate-800 rounded-xl p-3 flex items-center justify-between text-xs">
-                                        <div>
-                                            <span className="font-mono text-slate-300">{order.orderCode}</span>
-                                            <span className="text-slate-500 mx-2">•</span>
-                                            <span className="text-slate-400">{order.dropoffAddress}</span>
+                                {historyMyOrders.map((order) => {
+                                    const draft = custRatingDrafts[order._id] || { stars: 5, comment: '' };
+                                    return (
+                                    <div key={order._id} className="bg-slate-900/60 border border-slate-800 rounded-xl p-3 space-y-2 text-xs">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <span className="font-mono text-slate-300">{order.orderCode}</span>
+                                                <span className="text-slate-500 mx-2">•</span>
+                                                <span className="text-slate-400">{order.dropoffAddress}</span>
+                                            </div>
+                                            <span className={`font-bold ${order.status === 'delivered' ? 'text-emerald-400' : 'text-red-400'}`}>
+                                                {order.status === 'delivered' ? `تم (${order.deliveryFee} ج.م)` : 'ملغي'}
+                                            </span>
                                         </div>
-                                        <span className={`font-bold ${order.status === 'delivered' ? 'text-emerald-400' : 'text-red-400'}`}>
-                                            {order.status === 'delivered' ? `تم (${order.deliveryFee} ج.م)` : 'ملغي'}
-                                        </span>
+                                        {order.status === 'delivered' && !order.riderRatingToCustomer?.ratedAt && (
+                                            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800">
+                                                <span className="text-amber-300 font-bold">قيّم العميل:</span>
+                                                <div className="flex gap-1">
+                                                    {[1, 2, 3, 4, 5].map((s) => (
+                                                        <button
+                                                            key={s}
+                                                            type="button"
+                                                            onClick={() => setCustRatingDrafts((prev) => ({ ...prev, [order._id]: { ...draft, stars: s } }))}
+                                                            className={s <= draft.stars ? 'opacity-100' : 'opacity-30'}
+                                                        >
+                                                            ⭐
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    disabled={busyOrderId === order._id}
+                                                    onClick={() => handleRateCustomer(order._id)}
+                                                    className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold"
+                                                >
+                                                    حفظ
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
