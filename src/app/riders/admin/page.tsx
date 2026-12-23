@@ -10,8 +10,11 @@ import {
     ShieldAlert,
     Users,
     Package,
-    XCircle
+    XCircle,
+    Copy,
+    Download
 } from 'lucide-react';
+import { buildTelegramSurveySummary, downloadSurveyCsv, type SurveyExportData } from '@/lib/riderSurveyExport';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 
@@ -94,6 +97,44 @@ export default function SarhRidersAdminPage() {
     const [pricePerKm, setPricePerKm] = useState('10');
     const [minDeliveryFee, setMinDeliveryFee] = useState('35');
     const [savingConfig, setSavingConfig] = useState(false);
+    const [surveyCopied, setSurveyCopied] = useState(false);
+    const [exportingSurvey, setExportingSurvey] = useState(false);
+
+    const fetchSurveyData = async (): Promise<SurveyExportData | null> => {
+        setExportingSurvey(true);
+        setErrorMsg(null);
+        try {
+            const token = typeof window !== 'undefined' ? localStorage.getItem('sarh_token') : null;
+            const res = await fetch(`${API_BASE}/admin/rider-surveys`, {
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { Authorization: `Bearer ${token}` } : {})
+                }
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json.data) throw new Error(json.error || 'تعذر جلب نتائج الاستبيان');
+            return json.data as SurveyExportData;
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر جلب نتائج الاستبيان');
+            return null;
+        } finally {
+            setExportingSurvey(false);
+        }
+    };
+
+    const handleCopySurveyTelegram = async () => {
+        const surveyData = await fetchSurveyData();
+        if (!surveyData) return;
+        await navigator.clipboard.writeText(buildTelegramSurveySummary(surveyData));
+        setSurveyCopied(true);
+        setTimeout(() => setSurveyCopied(false), 2500);
+    };
+
+    const handleDownloadSurveyCsv = async () => {
+        const surveyData = await fetchSurveyData();
+        if (!surveyData) return;
+        downloadSurveyCsv(surveyData);
+    };
 
     // New Order Form
     const [merchantName, setMerchantName] = useState('');
@@ -274,7 +315,21 @@ export default function SarhRidersAdminPage() {
                             <p className="text-xs text-slate-400">نطاق مفتوح: مركز أسوان بالكامل (من صحاري لحد دراو)</p>
                         </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            onClick={handleCopySurveyTelegram}
+                            disabled={exportingSurvey}
+                            className="px-3 py-2 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 text-xs font-bold flex items-center gap-1.5"
+                        >
+                            <Copy className="w-3.5 h-3.5" /> {surveyCopied ? 'تم النسخ ✅' : 'نسخ الاستبيان لتليجرام'}
+                        </button>
+                        <button
+                            onClick={handleDownloadSurveyCsv}
+                            disabled={exportingSurvey}
+                            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5"
+                        >
+                            <Download className="w-3.5 h-3.5" /> تصدير الاستبيان CSV
+                        </button>
                         <button
                             onClick={loadOverview}
                             className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold flex items-center gap-1.5"
