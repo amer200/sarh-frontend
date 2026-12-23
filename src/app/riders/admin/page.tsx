@@ -64,12 +64,27 @@ interface CustomerItem {
     orderStats?: { total: number; delivered: number; cancelled: number };
 }
 
+interface DisputeItem {
+    _id: string;
+    orderId: string;
+    orderCode: string;
+    reportedByRole: 'customer' | 'rider';
+    reporterName: string;
+    reporterPhone: string;
+    type: string;
+    reason: string;
+    status: 'open' | 'resolved';
+    adminNote?: string;
+    createdAt: string;
+}
+
 export default function SarhRidersAdminPage() {
-    const [tab, setTab] = useState<'orders' | 'riders' | 'customers'>('orders');
+    const [tab, setTab] = useState<'orders' | 'riders' | 'customers' | 'disputes'>('orders');
     const [stats, setStats] = useState<OverviewStats | null>(null);
     const [riders, setRiders] = useState<RiderItem[]>([]);
     const [orders, setOrders] = useState<OrderItem[]>([]);
     const [customers, setCustomers] = useState<CustomerItem[]>([]);
+    const [disputes, setDisputes] = useState<DisputeItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [pricePerKm, setPricePerKm] = useState('10');
@@ -111,6 +126,7 @@ export default function SarhRidersAdminPage() {
             setRiders(data.riders || []);
             setOrders(data.orders || []);
             setCustomers(data.customers || []);
+            setDisputes(data.disputes || []);
             if (data.config) {
                 setPricePerKm(String(data.config.pricePerKm ?? 10));
                 setMinDeliveryFee(String(data.config.minDeliveryFee ?? 35));
@@ -207,6 +223,18 @@ export default function SarhRidersAdminPage() {
             await loadOverview();
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث حالة العميل');
+        }
+    };
+
+    const handleResolveDispute = async (disputeId: string, cancelOrder: boolean) => {
+        try {
+            await adminFetch(`/disputes/${disputeId}/resolve`, {
+                method: 'PATCH',
+                body: JSON.stringify({ cancelOrder, adminNote: cancelOrder ? 'تم إلغاء الأوردر وحل البلاغ' : 'تم الحل والمتابعة' })
+            });
+            await loadOverview();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث البلاغ');
         }
     };
 
@@ -343,6 +371,12 @@ export default function SarhRidersAdminPage() {
                         className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'customers' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
                     >
                         <Users className="w-4 h-4" /> العملاء ({customers.length})
+                    </button>
+                    <button
+                        onClick={() => setTab('disputes')}
+                        className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'disputes' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
+                    >
+                        <ShieldAlert className="w-4 h-4" /> البلاغات ({disputes.filter((d) => d.status === 'open').length})
                     </button>
                 </div>
 
@@ -554,6 +588,48 @@ export default function SarhRidersAdminPage() {
                                             </button>
                                         )}
                                     </div>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                )}
+                {!loading && tab === 'disputes' && (
+                    <div className="space-y-3">
+                        {disputes.length === 0 ? (
+                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400">
+                                لا توجد بلاغات أو شكاوى حالياً ✅
+                            </div>
+                        ) : (
+                            disputes.map((d) => (
+                                <div key={d._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-mono text-xs px-2 py-1 rounded bg-slate-800 text-amber-400 font-bold">{d.orderCode}</span>
+                                            <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-200">
+                                                {d.reportedByRole === 'rider' ? 'من طيّار' : 'من عميل'}: {d.reporterName} ({d.reporterPhone})
+                                            </span>
+                                        </div>
+                                        <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${d.status === 'open' ? 'bg-red-500/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                                            {d.status === 'open' ? 'مفتوح' : 'تم الحل'}
+                                        </span>
+                                    </div>
+                                    <div className="text-sm text-white">{d.reason}</div>
+                                    {d.status === 'open' && (
+                                        <div className="flex gap-2 pt-1">
+                                            <button
+                                                onClick={() => handleResolveDispute(d._id, false)}
+                                                className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold"
+                                            >
+                                                ✅ تم الحل
+                                            </button>
+                                            <button
+                                                onClick={() => handleResolveDispute(d._id, true)}
+                                                className="px-3 py-1.5 rounded-xl bg-red-500/20 text-red-300 text-xs font-bold"
+                                            >
+                                                ❌ إلغاء الأوردر وحل البلاغ
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             ))
                         )}

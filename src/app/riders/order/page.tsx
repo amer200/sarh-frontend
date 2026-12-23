@@ -20,6 +20,7 @@ import {
     XCircle
 } from 'lucide-react';
 import AswanMapPicker, { type LatLng } from '@/components/AswanMapPicker';
+import { searchLocalAswanPlaces, searchNominatimAswan, type AswanPlace } from '@/lib/aswanPlaces';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 const CUSTOMER_TOKEN_KEY = 'sarh_rider_customer_token';
@@ -99,6 +100,43 @@ export default function SarhRidersOrderPage() {
     const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+    // Aswan place autocomplete suggestions
+    const [pickupSuggestions, setPickupSuggestions] = useState<AswanPlace[]>([]);
+    const [dropoffSuggestions, setDropoffSuggestions] = useState<AswanPlace[]>([]);
+    // Dispute inline form
+    const [disputeOrderId, setDisputeOrderId] = useState<string | null>(null);
+    const [disputeReason, setDisputeReason] = useState('');
+    const [nowMs, setNowMs] = useState(() => Date.now());
+
+    useEffect(() => {
+        const tick = setInterval(() => setNowMs(Date.now()), 30000);
+        return () => clearInterval(tick);
+    }, []);
+
+    // Debounced search for pickup
+    useEffect(() => {
+        const local = searchLocalAswanPlaces(pickupAddress);
+        setPickupSuggestions(local);
+        if (pickupAddress.trim().length < 3 || local.length >= 3) return;
+        const t = setTimeout(async () => {
+            const remote = await searchNominatimAswan(pickupAddress);
+            if (remote.length > 0) setPickupSuggestions([...local, ...remote].slice(0, 6));
+        }, 500);
+        return () => clearTimeout(t);
+    }, [pickupAddress]);
+
+    // Debounced search for dropoff
+    useEffect(() => {
+        const local = searchLocalAswanPlaces(dropoffAddress);
+        setDropoffSuggestions(local);
+        if (dropoffAddress.trim().length < 3 || local.length >= 3) return;
+        const t = setTimeout(async () => {
+            const remote = await searchNominatimAswan(dropoffAddress);
+            if (remote.length > 0) setDropoffSuggestions([...local, ...remote].slice(0, 6));
+        }, 500);
+        return () => clearTimeout(t);
+    }, [dropoffAddress]);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -290,6 +328,28 @@ export default function SarhRidersOrderPage() {
             if (token) await loadCustomerData(token);
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر إلغاء الطلب');
+        } finally {
+            setBusyOrderId(null);
+        }
+    };
+
+    const handleSubmitDispute = async (orderId: string) => {
+        if (!disputeReason.trim()) {
+            setErrorMsg('اكتب سبب طلب الإلغاء أو الشكوى أولاً');
+            return;
+        }
+        setBusyOrderId(orderId);
+        setErrorMsg(null);
+        try {
+            const data = await customerFetch('/customer/disputes', {
+                method: 'POST',
+                body: JSON.stringify({ orderId, type: 'cancel_request', reason: disputeReason })
+            });
+            setSuccessMsg(data.message || 'تم إرسال طلبك للإدارة بنجاح');
+            setDisputeOrderId(null);
+            setDisputeReason('');
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال البلاغ');
         } finally {
             setBusyOrderId(null);
         }
@@ -547,19 +607,17 @@ export default function SarhRidersOrderPage() {
                             onChangeDropoff={setDropoffCoords}
                         />
 
+                        {/* Price Summary (Hide km & formula from customer) */}
                         <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
                             <div>
-                                <div className="text-xs text-slate-400">
-                                    {estimating ? 'جاري حساب المسافة...' : estimate ? `المسافة: ${estimate.distanceKm} كم (${estimate.pricePerKm} ج.م/كم)` : 'حدد النقطتين على الخريطة لحساب المسافة'}
+                                <div className="text-xs text-slate-300 font-bold">
+                                    {estimating ? 'جاري حساب السعر...' : 'الحد الأدنى المقترح للمشوار'}
                                 </div>
-                                {estimate && estimate.surchargeAmount > 0 && (
-                                    <div className="text-[11px] text-amber-400 mt-0.5">
-                                        + إضافة منطقة {estimate.surchargeZoneName}: {estimate.surchargeAmount} ج.م
-                                    </div>
-                                )}
+                                <div className="text-[11px] text-slate-400 mt-0.5">
+                                    اكتب المكان أو حدده على الخريطة لتحديث السعر تلقائياً
+                                </div>
                             </div>
                             <div className="text-left">
-                                <div className="text-[11px] text-slate-400">الحد الأدنى</div>
                                 <div className="text-lg font-bold text-emerald-400">{minAllowed} ج.م</div>
                             </div>
                         </div>
@@ -573,21 +631,61 @@ export default function SarhRidersOrderPage() {
                             />
                         )}
 
-                        <input
-                            required
-                            value={pickupAddress}
-                            onChange={(e) => setPickupAddress(e.target.value)}
-                            placeholder="عنوان الاستلام + علامة مميزة *"
-                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                        />
+                        <div className="relative">
+                            <input
+                                required
+                                value={pickupAddress}
+                                onChange={(e) => setPickupAddress(e.target.value)}
+                                placeholder="عنوان الاستلام (مثال: أطلس / مستشفى الصداقة) *"
+                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                            {pickupSuggestions.length > 0 && (
+                                <div className="mt-1 bg-slate-950 border border-amber-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                    {pickupSuggestions.map((p, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                setPickupAddress(p.name);
+                                                setPickupCoords({ lat: p.lat, lng: p.lng });
+                                                setPickupSuggestions([]);
+                                            }}
+                                            className="w-full text-right px-3 py-2 text-xs text-amber-300 hover:bg-slate-800"
+                                        >
+                                            📍 {p.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
 
-                        <input
-                            required
-                            value={dropoffAddress}
-                            onChange={(e) => setDropoffAddress(e.target.value)}
-                            placeholder="عنوان التوصيل + علامة مميزة *"
-                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                        />
+                        <div className="relative">
+                            <input
+                                required
+                                value={dropoffAddress}
+                                onChange={(e) => setDropoffAddress(e.target.value)}
+                                placeholder="عنوان التوصيل (مثال: السيل / العقاد / صحاري) *"
+                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                            {dropoffSuggestions.length > 0 && (
+                                <div className="mt-1 bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                    {dropoffSuggestions.map((p, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                setDropoffAddress(p.name);
+                                                setDropoffCoords({ lat: p.lat, lng: p.lng });
+                                                setDropoffSuggestions([]);
+                                            }}
+                                            className="w-full text-right px-3 py-2 text-xs text-emerald-300 hover:bg-slate-800"
+                                        >
+                                            🏁 {p.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
 
                         {/* Quick Save Address */}
                         <div className="flex gap-2">
@@ -675,9 +773,15 @@ export default function SarhRidersOrderPage() {
                                             <div><strong>من:</strong> {order.pickupAddress}</div>
                                             <div><strong>إلى:</strong> {order.dropoffAddress}</div>
                                             <div className="text-emerald-400 font-bold">
-                                                التوصيل: {order.deliveryFee} ج.م {order.distanceKm > 0 ? `• ${order.distanceKm} كم` : ''}
+                                                أجر التوصيل: {order.deliveryFee} ج.م
                                             </div>
                                         </div>
+
+                                        {order.status === 'pending' && nowMs - new Date(order.createdAt).getTime() >= 5 * 60 * 1000 && (
+                                            <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold animate-pulse">
+                                                ⏰ مرّ أكثر من 5 دقائق ولم يقبل طيّار بعد — ارفع السعر شوية بالـ Boost تحت عشان تلاقي طيّار أسرع!
+                                            </div>
+                                        )}
 
                                         {order.riderId && ['accepted', 'picked_up', 'delivered'].includes(order.status) && (
                                             <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between">
@@ -692,6 +796,44 @@ export default function SarhRidersOrderPage() {
                                                 >
                                                     <Phone className="w-3.5 h-3.5" /> اتصال
                                                 </a>
+                                            </div>
+                                        )}
+
+                                        {['accepted', 'picked_up'].includes(order.status) && (
+                                            <div className="pt-1">
+                                                {disputeOrderId === order._id ? (
+                                                    <div className="p-3 rounded-xl bg-slate-950 border border-red-500/30 space-y-2">
+                                                        <input
+                                                            value={disputeReason}
+                                                            onChange={(e) => setDisputeReason(e.target.value)}
+                                                            placeholder="اكتب سبب طلب الإلغاء أو الشكوى للإدارة..."
+                                                            className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs"
+                                                        />
+                                                        <div className="flex gap-2">
+                                                            <button
+                                                                disabled={busyOrderId === order._id}
+                                                                onClick={() => handleSubmitDispute(order._id)}
+                                                                className="px-3 py-1.5 rounded-lg bg-red-500 text-white text-xs font-bold"
+                                                            >
+                                                                إرسال للإدارة
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => { setDisputeOrderId(null); setDisputeReason(''); }}
+                                                                className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs"
+                                                            >
+                                                                تراجع
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <button
+                                                        onClick={() => setDisputeOrderId(order._id)}
+                                                        className="text-xs text-amber-400 hover:underline"
+                                                    >
+                                                        ⚠️ طلب إلغاء أو رفع شكوى للإدارة
+                                                    </button>
+                                                )}
                                             </div>
                                         )}
 

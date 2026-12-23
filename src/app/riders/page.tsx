@@ -67,7 +67,7 @@ export default function SarhRidersAppPage() {
     const [rider, setRider] = useState<RiderProfile | null>(null);
     const [isOffline, setIsOffline] = useState(false);
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-    const [activeTab, setActiveTab] = useState<'available' | 'mine'>('available');
+    const [activeTab, setActiveTab] = useState<'available' | 'mine' | 'wallet'>('available');
 
     // Auth form
     const [name, setName] = useState('');
@@ -78,6 +78,16 @@ export default function SarhRidersAppPage() {
     // Data & UI states
     const [availableOrders, setAvailableOrders] = useState<DeliveryOrder[]>([]);
     const [myOrders, setMyOrders] = useState<DeliveryOrder[]>([]);
+    const [wallet, setWallet] = useState<{
+        today: { dayKey: string; income: number; expenses: number; net: number; ordersCount: number };
+        dailyBreakdown: Array<{ dayKey: string; income: number; expenses: number; net: number; ordersCount: number }>;
+        recentExpenses: Array<{ _id: string; category: string; amount: number; note: string; dayKey: string }>;
+    } | null>(null);
+    const [expCategory, setExpCategory] = useState<'fuel' | 'maintenance' | 'oil' | 'other'>('fuel');
+    const [expAmount, setExpAmount] = useState('');
+    const [expNote, setExpNote] = useState('');
+    const [disputeOrderId, setDisputeOrderId] = useState<string | null>(null);
+    const [disputeReason, setDisputeReason] = useState('');
     const [loading, setLoading] = useState(false);
     const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -120,14 +130,16 @@ export default function SarhRidersAppPage() {
     const loadRiderData = useCallback(async (currentToken: string) => {
         try {
             setErrorMsg(null);
-            const [meRes, availRes, mineRes] = await Promise.all([
+            const [meRes, availRes, mineRes, walletRes] = await Promise.all([
                 riderFetch('/me', {}, currentToken),
                 riderFetch('/orders/available', {}, currentToken),
-                riderFetch('/orders/mine', {}, currentToken)
+                riderFetch('/orders/mine', {}, currentToken),
+                riderFetch('/me/wallet', {}, currentToken).catch(() => null)
             ]);
             setRider(meRes.rider);
             setAvailableOrders(availRes.orders || []);
             setMyOrders(mineRes.orders || []);
+            if (walletRes) setWallet(walletRes);
         } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : 'تعذر تحميل البيانات';
             if (msg.includes('انتهت صلاحية') || msg.includes('غير صالح')) {
@@ -226,6 +238,50 @@ export default function SarhRidersAppPage() {
             if (token) await loadRiderData(token);
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث الحالة');
+        } finally {
+            setBusyOrderId(null);
+        }
+    };
+
+    const handleAddExpense = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setErrorMsg(null);
+        try {
+            await riderFetch('/me/expenses', {
+                method: 'POST',
+                body: JSON.stringify({ category: expCategory, amount: Number(expAmount), note: expNote })
+            });
+            setExpAmount('');
+            setExpNote('');
+            setSuccessMsg('تم تسجيل المصروف في دفترك بنجاح');
+            if (token) await loadRiderData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تسجيل المصروف');
+        }
+    };
+
+    const handleDeleteExpense = async (expenseId: string) => {
+        try {
+            await riderFetch(`/me/expenses/${expenseId}`, { method: 'DELETE' });
+            if (token) await loadRiderData(token);
+        } catch {
+            // ignore
+        }
+    };
+
+    const handleRiderDispute = async (orderId: string) => {
+        if (!disputeReason.trim()) return;
+        setBusyOrderId(orderId);
+        try {
+            const data = await riderFetch('/disputes', {
+                method: 'POST',
+                body: JSON.stringify({ orderId, type: 'cancel_request', reason: disputeReason })
+            });
+            setSuccessMsg(data.message || 'تم رفع البلاغ للإدارة');
+            setDisputeOrderId(null);
+            setDisputeReason('');
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر رفع البلاغ');
         } finally {
             setBusyOrderId(null);
         }
@@ -438,24 +494,33 @@ export default function SarhRidersAppPage() {
                 )}
 
                 {/* Tabs */}
-                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-900 border border-slate-800 rounded-xl">
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl">
                     <button
                         onClick={() => setActiveTab('available')}
-                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${
+                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 ${
                             activeTab === 'available' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
                         }`}
                     >
                         <Package className="w-4 h-4" />
-                        متاحة الآن ({availableOrders.length})
+                        متاحة ({availableOrders.length})
                     </button>
                     <button
                         onClick={() => setActiveTab('mine')}
-                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${
+                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 ${
                             activeTab === 'mine' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
                         }`}
                     >
                         <Clock className="w-4 h-4" />
                         أوردراتي ({activeMyOrders.length})
+                    </button>
+                    <button
+                        onClick={() => setActiveTab('wallet')}
+                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 ${
+                            activeTab === 'wallet' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
+                        }`}
+                    >
+                        <Banknote className="w-4 h-4" />
+                        المحفظة
                     </button>
                 </div>
 
@@ -619,6 +684,40 @@ export default function SarhRidersAppPage() {
                                         تأكيد تسليم الأوردر للعميل ✅
                                     </button>
                                 )}
+
+                                {disputeOrderId === order._id ? (
+                                    <div className="p-3 rounded-xl bg-slate-950 border border-red-500/30 space-y-2">
+                                        <input
+                                            value={disputeReason}
+                                            onChange={(e) => setDisputeReason(e.target.value)}
+                                            placeholder="اكتب سبب طلب الإلغاء أو الشكوى للإدارة..."
+                                            className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs"
+                                        />
+                                        <div className="flex gap-2">
+                                            <button
+                                                disabled={busyOrderId === order._id}
+                                                onClick={() => handleRiderDispute(order._id)}
+                                                className="px-3 py-1.5 rounded-lg bg-red-500 text-white text-xs font-bold"
+                                            >
+                                                رفع للإدارة
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => { setDisputeOrderId(null); setDisputeReason(''); }}
+                                                className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs"
+                                            >
+                                                تراجع
+                                            </button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <button
+                                        onClick={() => setDisputeOrderId(order._id)}
+                                        className="text-xs text-amber-400 hover:underline"
+                                    >
+                                        ⚠️ طلب إلغاء / شكوى للإدارة
+                                    </button>
+                                )}
                             </div>
                         ))}
 
@@ -635,6 +734,90 @@ export default function SarhRidersAppPage() {
                                         <span className={`font-bold ${order.status === 'delivered' ? 'text-emerald-400' : 'text-red-400'}`}>
                                             {order.status === 'delivered' ? `تم (${order.deliveryFee} ج.م)` : 'ملغي'}
                                         </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+                {/* Wallet & Bike Expenses */}
+                {activeTab === 'wallet' && wallet && (
+                    <div className="space-y-4">
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
+                                <div className="text-[11px] text-slate-400">دخل اليوم</div>
+                                <div className="text-lg font-bold text-emerald-400">{wallet.today.income} ج.م</div>
+                            </div>
+                            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
+                                <div className="text-[11px] text-slate-400">مصاريف اليوم</div>
+                                <div className="text-lg font-bold text-red-400">{wallet.today.expenses} ج.م</div>
+                            </div>
+                            <div className="bg-slate-900 border border-amber-500/40 rounded-xl p-3">
+                                <div className="text-[11px] text-amber-300">صافي اليوم</div>
+                                <div className="text-lg font-bold text-white">{wallet.today.net} ج.م</div>
+                            </div>
+                        </div>
+
+                        <form onSubmit={handleAddExpense} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                            <div className="text-sm font-bold text-amber-400">سجّل مصروف موتوسيكل (اختياري)</div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <select
+                                    value={expCategory}
+                                    onChange={(e) => setExpCategory(e.target.value as 'fuel' | 'maintenance' | 'oil' | 'other')}
+                                    className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                >
+                                    <option value="fuel">⛽ بنزين</option>
+                                    <option value="maintenance">🔧 صيانة</option>
+                                    <option value="oil">🛢️ زيت</option>
+                                    <option value="other">📌 أخرى</option>
+                                </select>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    required
+                                    value={expAmount}
+                                    onChange={(e) => setExpAmount(e.target.value)}
+                                    placeholder="المبلغ (ج.م)"
+                                    className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                />
+                            </div>
+                            <input
+                                value={expNote}
+                                onChange={(e) => setExpNote(e.target.value)}
+                                placeholder="ملاحظة (مثال: تغيير زيت / صيانة فرامل)"
+                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                            />
+                            <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">
+                                إضافة للمصاريف
+                            </button>
+                        </form>
+
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+                            <div className="text-xs font-bold text-slate-300">حسابك يوم بيوم</div>
+                            {wallet.dailyBreakdown.map((d) => (
+                                <div key={d.dayKey} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-800 last:border-0">
+                                    <span className="font-mono text-slate-400">{d.dayKey} ({d.ordersCount} أوردر)</span>
+                                    <span>
+                                        <span className="text-emerald-400">+{d.income}</span>
+                                        {' / '}
+                                        <span className="text-red-400">-{d.expenses}</span>
+                                        {' = '}
+                                        <strong className="text-white">{d.net} ج.م</strong>
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+
+                        {wallet.recentExpenses.length > 0 && (
+                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+                                <div className="text-xs font-bold text-slate-300">آخر المصاريف</div>
+                                {wallet.recentExpenses.map((ex) => (
+                                    <div key={ex._id} className="flex items-center justify-between text-xs py-1 border-b border-slate-800 last:border-0">
+                                        <span>{ex.category} {ex.note ? `• ${ex.note}` : ''} ({ex.dayKey})</span>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-red-400 font-bold">{ex.amount} ج.م</span>
+                                            <button onClick={() => handleDeleteExpense(ex._id)} className="text-slate-500 hover:text-red-400">حذف</button>
+                                        </div>
                                     </div>
                                 ))}
                             </div>

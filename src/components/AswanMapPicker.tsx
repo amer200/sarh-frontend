@@ -28,6 +28,7 @@ declare global {
 interface LeafletMap {
     on: (event: string, cb: (e: { latlng: { lat: number; lng: number } }) => void) => void;
     setView: (latlng: [number, number], zoom: number) => void;
+    flyTo?: (latlng: [number, number], zoom: number, opts?: Record<string, unknown>) => void;
     remove: () => void;
 }
 
@@ -139,6 +140,11 @@ export default function AswanMapPicker({
         } else {
             pickupMarkerRef.current.setLatLng(pos);
         }
+        if (mapRef.current.flyTo) {
+            mapRef.current.flyTo(pos, 14, { duration: 0.6 });
+        } else {
+            mapRef.current.setView(pos, 14);
+        }
     }, [mapReady, pickupCoords]);
 
     // Sync dropoff marker
@@ -152,6 +158,11 @@ export default function AswanMapPicker({
                 .bindTooltip('التوصيل', { permanent: true, direction: 'top' });
         } else {
             dropoffMarkerRef.current.setLatLng(pos);
+        }
+        if (mapRef.current.flyTo) {
+            mapRef.current.flyTo(pos, 14, { duration: 0.6 });
+        } else {
+            mapRef.current.setView(pos, 14);
         }
     }, [mapReady, dropoffCoords]);
 
