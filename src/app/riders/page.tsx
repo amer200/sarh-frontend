@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     Bike,
     CheckCircle2,
@@ -16,7 +16,8 @@ import {
     Banknote,
     AlertCircle,
     UserPlus,
-    LogIn
+    LogIn,
+    Volume2
 } from 'lucide-react';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
@@ -95,6 +96,44 @@ export default function SarhRidersAppPage() {
     const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
+    const audioCtxRef = useRef<AudioContext | null>(null);
+    const seenOrderMapRef = useRef<Map<string, number>>(new Map());
+    const initialLoadDoneRef = useRef(false);
+
+    const playOrderAlertSound = useCallback((isBoost = false) => {
+        if (typeof window === 'undefined') return;
+        try {
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                navigator.vibrate(isBoost ? [250, 100, 250, 100, 400] : [300, 120, 300]);
+            }
+            const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+            if (!AudioCtx) return;
+            if (!audioCtxRef.current) {
+                audioCtxRef.current = new AudioCtx();
+            }
+            const ctx = audioCtxRef.current;
+            if (ctx.state === 'suspended') {
+                ctx.resume().catch(() => {});
+            }
+            const notes = isBoost ? [880, 1175, 1568, 1568] : [784, 1046, 1318];
+            notes.forEach((freq, idx) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                const start = ctx.currentTime + idx * 0.16;
+                gain.gain.setValueAtTime(0.001, start);
+                gain.gain.exponentialRampToValueAtTime(0.45, start + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + 0.15);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(start);
+                osc.stop(start + 0.16);
+            });
+        } catch {
+            // ignore audio errors
+        }
+    }, []);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -140,7 +179,35 @@ export default function SarhRidersAppPage() {
                 riderFetch('/me/wallet', {}, currentToken).catch(() => null)
             ]);
             setRider(meRes.rider);
-            setAvailableOrders(availRes.orders || []);
+            const nextAvailable: DeliveryOrder[] = availRes.orders || [];
+
+            // Detect new orders or boosted orders and ring alert sound + vibrate
+            if (initialLoadDoneRef.current) {
+                let hasNewOrder = false;
+                let hasBoost = false;
+                for (const o of nextAvailable) {
+                    const prevBoost = seenOrderMapRef.current.get(o._id);
+                    const curBoost = o.boostCount || 0;
+                    if (prevBoost === undefined) {
+                        hasNewOrder = true;
+                    } else if (curBoost > prevBoost) {
+                        hasBoost = true;
+                    }
+                }
+                if (hasBoost) {
+                    playOrderAlertSound(true);
+                } else if (hasNewOrder) {
+                    playOrderAlertSound(false);
+                }
+            }
+            const nextMap = new Map<string, number>();
+            for (const o of nextAvailable) {
+                nextMap.set(o._id, o.boostCount || 0);
+            }
+            seenOrderMapRef.current = nextMap;
+            initialLoadDoneRef.current = true;
+
+            setAvailableOrders(nextAvailable);
             setMyOrders(mineRes.orders || []);
             if (walletRes) setWallet(walletRes);
         } catch (err: unknown) {
@@ -201,6 +268,10 @@ export default function SarhRidersAppPage() {
     const handleToggleOnline = async () => {
         if (!rider) return;
         setErrorMsg(null);
+        // Unlock Web Audio on user interaction
+        if (!rider.isOnline) {
+            playOrderAlertSound(false);
+        }
         try {
             const data = await riderFetch('/me/online', {
                 method: 'PATCH',
@@ -481,6 +552,13 @@ export default function SarhRidersAppPage() {
                     >
                         <Power className="w-3.5 h-3.5" />
                         {rider.isOnline ? 'متاح للأوردرات' : 'غير متاح'}
+                    </button>
+                    <button
+                        onClick={() => playOrderAlertSound(true)}
+                        className="p-2 rounded-xl bg-slate-800 text-amber-400 hover:bg-amber-500/15"
+                        title="اختبار صوت التنبيه"
+                    >
+                        <Volume2 className="w-4 h-4" />
                     </button>
                     <button
                         onClick={() => token && loadRiderData(token)}
