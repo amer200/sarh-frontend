@@ -101,23 +101,27 @@ export default function AswanMapPicker({
             setMapReady(true);
         };
 
+        let deferTimer: ReturnType<typeof setTimeout> | null = null;
         if (window.L) {
             initMap();
         } else {
-            const existingScript = document.getElementById('leaflet-js-cdn') as HTMLScriptElement | null;
-            if (existingScript) {
-                existingScript.addEventListener('load', initMap);
-            } else {
-                const script = document.createElement('script');
-                script.id = 'leaflet-js-cdn';
-                script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-                script.async = true;
-                script.onload = initMap;
-                document.body.appendChild(script);
-            }
+            deferTimer = setTimeout(() => {
+                const existingScript = document.getElementById('leaflet-js-cdn') as HTMLScriptElement | null;
+                if (existingScript) {
+                    existingScript.addEventListener('load', initMap);
+                } else {
+                    const script = document.createElement('script');
+                    script.id = 'leaflet-js-cdn';
+                    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+                    script.async = true;
+                    script.onload = initMap;
+                    document.body.appendChild(script);
+                }
+            }, 180);
         }
 
         return () => {
+            if (deferTimer) clearTimeout(deferTimer);
             if (mapRef.current) {
                 mapRef.current.remove();
                 mapRef.current = null;
