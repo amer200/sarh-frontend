@@ -74,7 +74,15 @@ export default function SarhRidersOrderPage() {
     const [token, setToken] = useState<string | null>(null);
     const [customer, setCustomer] = useState<CustomerProfile | null>(null);
     const [initializing, setInitializing] = useState(true);
-    const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+    const [authMode, setAuthMode] = useState<'login' | 'register' | 'reset'>('login');
+    const [otpSession, setOtpSession] = useState<{
+        sessionId: string;
+        verificationCode: string;
+        whatsappUrl: string;
+        purpose: 'register' | 'reset_pin';
+        resetToken?: string;
+    } | null>(null);
+    const [newResetPin, setNewResetPin] = useState('');
     const [activeTab, setActiveTab] = useState<'new' | 'orders'>('new');
     const suppressPickupSuggestRef = useRef(false);
     const suppressDropoffSuggestRef = useRef(false);
@@ -236,22 +244,93 @@ export default function SarhRidersOrderPage() {
         return () => { cancelled = true; };
     }, [pickupCoords, dropoffCoords, customerFetch]);
 
+    // Poll WhatsApp OTP verification status every 3s
+    useEffect(() => {
+        if (!otpSession || otpSession.resetToken) return;
+        const timer = setInterval(async () => {
+            try {
+                const data = await customerFetch(`/customer/otp/status/${otpSession.sessionId}`, {}, null);
+                if (data.status === 'verified') {
+                    if (otpSession.purpose === 'register' && data.token) {
+                        localStorage.setItem(CUSTOMER_TOKEN_KEY, data.token);
+                        setToken(data.token);
+                        setCustomer(data.customer);
+                        setOtpSession(null);
+                    } else if (otpSession.purpose === 'reset_pin' && data.resetToken) {
+                        setOtpSession((prev) => prev ? { ...prev, resetToken: data.resetToken } : null);
+                    }
+                }
+            } catch {
+                // keep polling
+            }
+        }, 3000);
+        return () => clearInterval(timer);
+    }, [otpSession, customerFetch]);
+
     const handleAuthSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setErrorMsg(null);
         setAuthLoading(true);
         try {
-            const path = authMode === 'login' ? '/customer/login' : '/customer/register';
-            const body = authMode === 'login'
-                ? { phone: authPhone, pin: authPin }
-                : { name: authName, phone: authPhone, pin: authPin, accountType: authAccountType, city: 'aswan' };
+            if (authMode === 'login') {
+                const data = await customerFetch('/customer/login', {
+                    method: 'POST',
+                    body: JSON.stringify({ phone: authPhone, pin: authPin })
+                }, null);
+                localStorage.setItem(CUSTOMER_TOKEN_KEY, data.token);
+                setToken(data.token);
+                setCustomer(data.customer);
+            } else if (authMode === 'register') {
+                const data = await customerFetch('/customer/register/request-otp', {
+                    method: 'POST',
+                    body: JSON.stringify({ name: authName, phone: authPhone, pin: authPin, accountType: authAccountType, city: 'aswan' })
+                }, null);
+                setOtpSession({
+                    sessionId: data.sessionId,
+                    verificationCode: data.verificationCode,
+                    whatsappUrl: data.whatsappUrl,
+                    purpose: 'register'
+                });
+            } else if (authMode === 'reset') {
+                const data = await customerFetch('/customer/reset-pin/request-otp', {
+                    method: 'POST',
+                    body: JSON.stringify({ phone: authPhone })
+                }, null);
+                setOtpSession({
+                    sessionId: data.sessionId,
+                    verificationCode: data.verificationCode,
+                    whatsappUrl: data.whatsappUrl,
+                    purpose: 'reset_pin'
+                });
+            }
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تنفيذ الطلب');
+        } finally {
+            setAuthLoading(false);
+        }
+    };
 
-            const data = await customerFetch(path, { method: 'POST', body: JSON.stringify(body) }, null);
+    const handleConfirmResetPin = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!otpSession?.resetToken) return;
+        setErrorMsg(null);
+        setAuthLoading(true);
+        try {
+            const data = await customerFetch('/customer/reset-pin/confirm', {
+                method: 'POST',
+                body: JSON.stringify({
+                    sessionId: otpSession.sessionId,
+                    resetToken: otpSession.resetToken,
+                    newPin: newResetPin
+                })
+            }, null);
             localStorage.setItem(CUSTOMER_TOKEN_KEY, data.token);
             setToken(data.token);
             setCustomer(data.customer);
+            setOtpSession(null);
+            setNewResetPin('');
         } catch (err: unknown) {
-            setErrorMsg(err instanceof Error ? err.message : 'تعذر تسجيل الدخول');
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تغيير الـ PIN');
         } finally {
             setAuthLoading(false);
         }
@@ -473,6 +552,66 @@ export default function SarhRidersOrderPage() {
                         </div>
                     )}
 
+                    {otpSession ? (
+                        <div className="space-y-4 text-center">
+                            {otpSession.purpose === 'reset_pin' && otpSession.resetToken ? (
+                                <form onSubmit={handleConfirmResetPin} className="space-y-4">
+                                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                                        ✅ تم تأكيد رقمك بنجاح! اكتب الـ PIN الجديد الآن
+                                    </div>
+                                    <input
+                                        required
+                                        type="password"
+                                        inputMode="numeric"
+                                        minLength={4}
+                                        maxLength={6}
+                                        value={newResetPin}
+                                        onChange={(e) => setNewResetPin(e.target.value)}
+                                        placeholder="الرقم السري الجديد PIN (4–6 أرقام)"
+                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm tracking-widest text-center"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={authLoading}
+                                        className="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm"
+                                    >
+                                        {authLoading ? 'جاري الحفظ...' : 'حفظ الـ PIN والدخول'}
+                                    </button>
+                                </form>
+                            ) : (
+                                <>
+                                    <div className="p-4 rounded-xl bg-slate-950 border border-emerald-500/30 space-y-2">
+                                        <div className="text-xs text-slate-400">كود التفعيل عبر واتساب</div>
+                                        <div className="font-mono text-2xl font-black text-amber-400 tracking-wider">
+                                            {otpSession.verificationCode}
+                                        </div>
+                                        <p className="text-xs text-slate-400">
+                                            اضغط الزر تحت لإرسال الكود من رقم واتسابك المسجّل — وهتدخل الصفحة أوتوماتيك خلال ثواني!
+                                        </p>
+                                    </div>
+                                    <a
+                                        href={otpSession.whatsappUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2"
+                                    >
+                                        <MessageCircle className="w-4 h-4" />
+                                        إرسال كود التفعيل على واتساب
+                                    </a>
+                                    <div className="text-xs text-amber-400 animate-pulse">
+                                        ⏳ في انتظار وصول رسالة التفعيل...
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setOtpSession(null)}
+                                        className="text-xs text-slate-400 underline"
+                                    >
+                                        تعديل البيانات / رجوع
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    ) : (
                     <form onSubmit={handleAuthSubmit} className="space-y-4">
                         {authMode === 'register' && (
                             <>
@@ -511,39 +650,58 @@ export default function SarhRidersOrderPage() {
                             className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
                         />
 
-                        <input
-                            required
-                            type="password"
-                            inputMode="numeric"
-                            minLength={4}
-                            maxLength={6}
-                            value={authPin}
-                            onChange={(e) => setAuthPin(e.target.value)}
-                            placeholder="الرقم السري PIN (4 إلى 6 أرقام) *"
-                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm tracking-widest"
-                        />
+                        {authMode !== 'reset' && (
+                            <input
+                                required
+                                type="password"
+                                inputMode="numeric"
+                                minLength={4}
+                                maxLength={6}
+                                value={authPin}
+                                onChange={(e) => setAuthPin(e.target.value)}
+                                placeholder="الرقم السري PIN (4 إلى 6 أرقام) *"
+                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm tracking-widest"
+                            />
+                        )}
 
                         <button
                             type="submit"
                             disabled={authLoading}
                             className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-base"
                         >
-                            {authLoading ? 'جاري الدخول...' : authMode === 'login' ? 'دخول' : 'إنشاء الحساب والبدء فوراً'}
+                            {authLoading
+                                ? 'جاري التنفيذ...'
+                                : authMode === 'login'
+                                    ? 'دخول'
+                                    : authMode === 'register'
+                                        ? 'متابعة للتفعيل عبر واتساب'
+                                        : 'إرسال كود استعادة الـ PIN'}
                         </button>
 
                         {authMode === 'login' && (
                             <div className="text-center pt-1">
-                                <a
-                                    href="https://wa.me/201152306375?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C%20%D9%86%D8%B3%D9%8A%D8%AA%20%D8%A7%D9%84%D8%B1%D9%82%D9%85%20%D8%A7%D9%84%D8%B3%D8%B1%D9%8A%20PIN%20%D9%84%D8%AD%D8%B3%D8%A7%D8%A8%D9%8A%20%D9%81%D9%8A%20SARH%20Riders"
-                                    target="_blank"
-                                    rel="noreferrer"
+                                <button
+                                    type="button"
+                                    onClick={() => { setAuthMode('reset'); setErrorMsg(null); }}
                                     className="text-xs text-slate-400 hover:text-amber-400 underline"
                                 >
-                                    نسيت الـ PIN؟ تواصل مع دعم صَرْح على واتساب
-                                </a>
+                                    نسيت الـ PIN؟ استعده فوراً بواتساب OTP
+                                </button>
+                            </div>
+                        )}
+                        {authMode === 'reset' && (
+                            <div className="text-center pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => { setAuthMode('login'); setErrorMsg(null); }}
+                                    className="text-xs text-slate-400 hover:text-amber-400 underline"
+                                >
+                                    رجوع لتسجيل الدخول
+                                </button>
                             </div>
                         )}
                     </form>
+                    )}
                 </div>
             </div>
         );
