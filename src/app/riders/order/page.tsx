@@ -1,0 +1,1222 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+    Bike,
+    CheckCircle2,
+    Flame,
+    Phone,
+    MessageCircle,
+    RotateCcw,
+    RefreshCw,
+    Store,
+    User,
+    AlertCircle,
+    PlusCircle,
+    LogIn,
+    UserPlus,
+    LogOut,
+    Bookmark,
+    Trash2,
+    Clock,
+    XCircle
+} from 'lucide-react';
+import AswanMapPicker, { type LatLng } from '@/components/AswanMapPicker';
+import { searchLocalAswanPlaces, searchNominatimAswan, type AswanPlace } from '@/lib/aswanPlaces';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+const CUSTOMER_TOKEN_KEY = 'sarh_rider_customer_token';
+
+interface SavedAddress {
+    label: string;
+    address: string;
+    coords?: { lat: number | null; lng: number | null };
+}
+
+interface CustomerProfile {
+    _id: string;
+    name: string;
+    phone: string;
+    accountType: 'customer' | 'merchant';
+    savedAddresses: SavedAddress[];
+    status: 'active' | 'blocked';
+}
+
+interface FareEstimate {
+    distanceKm: number;
+    distanceSource: string;
+    pricePerKm: number;
+    baseMinDeliveryFee: number;
+    surchargeAmount: number;
+    surchargeZoneName: string;
+    minDeliveryFee: number;
+}
+
+interface CustomerOrderItem {
+    _id: string;
+    orderCode: string;
+    trackingToken: string;
+    status: 'pending' | 'accepted' | 'picked_up' | 'delivered' | 'cancelled';
+    serviceType: string;
+    pickupAddress: string;
+    dropoffAddress: string;
+    distanceKm: number;
+    minDeliveryFee: number;
+    deliveryFee: number;
+    orderAmount: number;
+    boostCount: number;
+    riderId?: { _id: string; name: string; phone: string; vehicleType?: string; ratingAvg?: number; ratingCount?: number } | null;
+    customerRatingToRider?: { stars?: number | null; tags?: string[]; comment?: string; ratedAt?: string | null };
+    createdAt: string;
+}
+
+export default function SarhRidersOrderPage() {
+    const [token, setToken] = useState<string | null>(null);
+    const [customer, setCustomer] = useState<CustomerProfile | null>(null);
+    const [initializing, setInitializing] = useState(true);
+    const [authMode, setAuthMode] = useState<'login' | 'register' | 'reset'>('login');
+    const [otpSession, setOtpSession] = useState<{
+        sessionId: string;
+        verificationCode: string;
+        whatsappUrl: string;
+        purpose: 'register' | 'reset_pin';
+        resetToken?: string;
+    } | null>(null);
+    const [newResetPin, setNewResetPin] = useState('');
+    const [activeTab, setActiveTab] = useState<'new' | 'orders'>('new');
+    const suppressPickupSuggestRef = useRef(false);
+    const suppressDropoffSuggestRef = useRef(false);
+
+    // Auth fields
+    const [authName, setAuthName] = useState('');
+    const [authPhone, setAuthPhone] = useState('');
+    const [authPin, setAuthPin] = useState('');
+    const [authAccountType, setAuthAccountType] = useState<'customer' | 'merchant'>('customer');
+    const [authLoading, setAuthLoading] = useState(false);
+
+    // Order form fields
+    const [serviceType, setServiceType] = useState<'delivery' | 'ride'>('delivery');
+    const [merchantName, setMerchantName] = useState('');
+    const [pickupAddress, setPickupAddress] = useState('');
+    const [dropoffAddress, setDropoffAddress] = useState('');
+    const [pickupCoords, setPickupCoords] = useState<LatLng | null>(null);
+    const [dropoffCoords, setDropoffCoords] = useState<LatLng | null>(null);
+    const [orderAmount, setOrderAmount] = useState('0');
+    const [deliveryFee, setDeliveryFee] = useState('35');
+    const [notes, setNotes] = useState('');
+    const [newAddressLabel, setNewAddressLabel] = useState('');
+
+    // Data & UI states
+    const [estimate, setEstimate] = useState<FareEstimate | null>(null);
+    const [estimating, setEstimating] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [orders, setOrders] = useState<CustomerOrderItem[]>([]);
+    const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+    // Aswan place autocomplete suggestions
+    const [pickupSuggestions, setPickupSuggestions] = useState<AswanPlace[]>([]);
+    const [dropoffSuggestions, setDropoffSuggestions] = useState<AswanPlace[]>([]);
+    // Dispute inline form
+    const [disputeOrderId, setDisputeOrderId] = useState<string | null>(null);
+    const [disputeReason, setDisputeReason] = useState('');
+    // Rating inline state
+    const [ratingDrafts, setRatingDrafts] = useState<Record<string, { stars: number; tags: string[]; comment: string }>>({});
+    const [nowMs, setNowMs] = useState(() => Date.now());
+
+    useEffect(() => {
+        const tick = setInterval(() => setNowMs(Date.now()), 30000);
+        return () => clearInterval(tick);
+    }, []);
+
+    // Debounced search for pickup
+    useEffect(() => {
+        if (suppressPickupSuggestRef.current) {
+            suppressPickupSuggestRef.current = false;
+            setPickupSuggestions([]);
+            return;
+        }
+        const local = searchLocalAswanPlaces(pickupAddress);
+        setPickupSuggestions(local);
+        if (pickupAddress.trim().length < 3 || local.length >= 3) return;
+        const t = setTimeout(async () => {
+            const remote = await searchNominatimAswan(pickupAddress);
+            if (remote.length > 0) setPickupSuggestions([...local, ...remote].slice(0, 6));
+        }, 500);
+        return () => clearTimeout(t);
+    }, [pickupAddress]);
+
+    // Debounced search for dropoff
+    useEffect(() => {
+        if (suppressDropoffSuggestRef.current) {
+            suppressDropoffSuggestRef.current = false;
+            setDropoffSuggestions([]);
+            return;
+        }
+        const local = searchLocalAswanPlaces(dropoffAddress);
+        setDropoffSuggestions(local);
+        if (dropoffAddress.trim().length < 3 || local.length >= 3) return;
+        const t = setTimeout(async () => {
+            const remote = await searchNominatimAswan(dropoffAddress);
+            if (remote.length > 0) setDropoffSuggestions([...local, ...remote].slice(0, 6));
+        }, 500);
+        return () => clearTimeout(t);
+    }, [dropoffAddress]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const saved = localStorage.getItem(CUSTOMER_TOKEN_KEY);
+        if (saved) {
+            setToken(saved);
+        } else {
+            setInitializing(false);
+        }
+    }, []);
+
+    const customerFetch = useCallback(async (path: string, options: RequestInit = {}, overrideToken?: string | null) => {
+        const tk = overrideToken ?? token;
+        const res = await fetch(`${API_BASE}/riders${path}`, {
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...(tk ? { Authorization: `Bearer ${tk}` } : {}),
+                ...(options.headers || {})
+            }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'تعذر تنفيذ الطلب');
+        return data;
+    }, [token]);
+
+    const loadCustomerData = useCallback(async (tk: string) => {
+        try {
+            const [meRes, ordersRes] = await Promise.all([
+                customerFetch('/customer/me', {}, tk),
+                customerFetch('/customer/orders', {}, tk)
+            ]);
+            setCustomer(meRes.customer);
+            setOrders(ordersRes.orders || []);
+            if (meRes.customer?.accountType === 'merchant' && !merchantName) {
+                setMerchantName(meRes.customer.name);
+            }
+        } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : '';
+            if (msg.includes('انتهت صلاحية') || msg.includes('غير صالح')) {
+                localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+                setToken(null);
+                setCustomer(null);
+            }
+        } finally {
+            setInitializing(false);
+        }
+    }, [customerFetch, merchantName]);
+
+    useEffect(() => {
+        if (!token) return;
+        loadCustomerData(token);
+        const timer = setInterval(() => loadCustomerData(token), 8000);
+        return () => clearInterval(timer);
+    }, [token, loadCustomerData]);
+
+    // Auto-estimate when both map pins are set
+    useEffect(() => {
+        if (!pickupCoords || !dropoffCoords) return;
+        let cancelled = false;
+        const runEstimate = async () => {
+            setEstimating(true);
+            try {
+                const data = await customerFetch('/public/estimate', {
+                    method: 'POST',
+                    body: JSON.stringify({ city: 'aswan', pickupCoords, dropoffCoords })
+                });
+                if (!cancelled && data.estimate) {
+                    setEstimate(data.estimate);
+                    setDeliveryFee(String(data.estimate.minDeliveryFee));
+                }
+            } catch {
+                // ignore
+            } finally {
+                if (!cancelled) setEstimating(false);
+            }
+        };
+        runEstimate();
+        return () => { cancelled = true; };
+    }, [pickupCoords, dropoffCoords, customerFetch]);
+
+    // Poll WhatsApp OTP verification status every 3s
+    useEffect(() => {
+        if (!otpSession || otpSession.resetToken) return;
+        const timer = setInterval(async () => {
+            try {
+                const data = await customerFetch(`/customer/otp/status/${otpSession.sessionId}`, {}, null);
+                if (data.status === 'verified') {
+                    if (otpSession.purpose === 'register' && data.token) {
+                        localStorage.setItem(CUSTOMER_TOKEN_KEY, data.token);
+                        setToken(data.token);
+                        setCustomer(data.customer);
+                        setOtpSession(null);
+                    } else if (otpSession.purpose === 'reset_pin' && data.resetToken) {
+                        setOtpSession((prev) => prev ? { ...prev, resetToken: data.resetToken } : null);
+                    }
+                }
+            } catch {
+                // keep polling
+            }
+        }, 3000);
+        return () => clearInterval(timer);
+    }, [otpSession, customerFetch]);
+
+    const handleAuthSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setErrorMsg(null);
+        setAuthLoading(true);
+        try {
+            if (authMode === 'login') {
+                const data = await customerFetch('/customer/login', {
+                    method: 'POST',
+                    body: JSON.stringify({ phone: authPhone, pin: authPin })
+                }, null);
+                localStorage.setItem(CUSTOMER_TOKEN_KEY, data.token);
+                setToken(data.token);
+                setCustomer(data.customer);
+            } else if (authMode === 'register') {
+                const data = await customerFetch('/customer/register/request-otp', {
+                    method: 'POST',
+                    body: JSON.stringify({ name: authName, phone: authPhone, pin: authPin, accountType: authAccountType, city: 'aswan' })
+                }, null);
+                setOtpSession({
+                    sessionId: data.sessionId,
+                    verificationCode: data.verificationCode,
+                    whatsappUrl: data.whatsappUrl,
+                    purpose: 'register'
+                });
+            } else if (authMode === 'reset') {
+                const data = await customerFetch('/customer/reset-pin/request-otp', {
+                    method: 'POST',
+                    body: JSON.stringify({ phone: authPhone })
+                }, null);
+                setOtpSession({
+                    sessionId: data.sessionId,
+                    verificationCode: data.verificationCode,
+                    whatsappUrl: data.whatsappUrl,
+                    purpose: 'reset_pin'
+                });
+            }
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تنفيذ الطلب');
+        } finally {
+            setAuthLoading(false);
+        }
+    };
+
+    const handleConfirmResetPin = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!otpSession?.resetToken) return;
+        setErrorMsg(null);
+        setAuthLoading(true);
+        try {
+            const data = await customerFetch('/customer/reset-pin/confirm', {
+                method: 'POST',
+                body: JSON.stringify({
+                    sessionId: otpSession.sessionId,
+                    resetToken: otpSession.resetToken,
+                    newPin: newResetPin
+                })
+            }, null);
+            localStorage.setItem(CUSTOMER_TOKEN_KEY, data.token);
+            setToken(data.token);
+            setCustomer(data.customer);
+            setOtpSession(null);
+            setNewResetPin('');
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تغيير الـ PIN');
+        } finally {
+            setAuthLoading(false);
+        }
+    };
+
+    const handleSaveAddress = async (target: 'pickup' | 'dropoff') => {
+        const addr = target === 'pickup' ? pickupAddress : dropoffAddress;
+        const coords = target === 'pickup' ? pickupCoords : dropoffCoords;
+        const label = newAddressLabel.trim() || (target === 'pickup' ? 'عنوان استلام' : 'عنوان توصيل');
+        if (!addr.trim()) {
+            setErrorMsg('اكتب العنوان أولاً قبل حفظه');
+            return;
+        }
+        try {
+            const data = await customerFetch('/customer/addresses', {
+                method: 'POST',
+                body: JSON.stringify({ label, address: addr, coords })
+            });
+            setCustomer((prev) => prev ? { ...prev, savedAddresses: data.savedAddresses } : prev);
+            setNewAddressLabel('');
+            setSuccessMsg(`تم حفظ العنوان «${label}»!`);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ العنوان');
+        }
+    };
+
+    const handleDeleteAddress = async (idx: number) => {
+        try {
+            const data = await customerFetch(`/customer/addresses/${idx}`, { method: 'DELETE' });
+            setCustomer((prev) => prev ? { ...prev, savedAddresses: data.savedAddresses } : prev);
+        } catch {
+            // ignore
+        }
+    };
+
+    const handleSubmitOrder = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!customer) return;
+        setErrorMsg(null);
+        setSuccessMsg(null);
+        setSubmitting(true);
+        try {
+            await customerFetch('/public/orders', {
+                method: 'POST',
+                body: JSON.stringify({
+                    city: 'aswan',
+                    requesterType: customer.accountType,
+                    serviceType,
+                    merchantName: customer.accountType === 'merchant' ? (merchantName || customer.name) : '',
+                    customerName: customer.name,
+                    customerPhone: customer.phone,
+                    pickupAddress,
+                    pickupCoords,
+                    dropoffAddress,
+                    dropoffCoords,
+                    orderAmount: Number(orderAmount) || 0,
+                    deliveryFee: Number(deliveryFee) || 35,
+                    notes
+                })
+            });
+            setSuccessMsg('تم إرسال طلبك لكل طيّاري أسوان المتاحين!');
+            suppressPickupSuggestRef.current = true;
+            suppressDropoffSuggestRef.current = true;
+            setPickupAddress('');
+            setDropoffAddress('');
+            setPickupCoords(null);
+            setDropoffCoords(null);
+            setEstimate(null);
+            setDeliveryFee('35');
+            setNotes('');
+            setActiveTab('orders');
+            if (token) await loadCustomerData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال الطلب');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleBoost = async (trackingToken: string, newFee: number, orderId: string) => {
+        setBusyOrderId(orderId);
+        setErrorMsg(null);
+        setSuccessMsg(null);
+        try {
+            const data = await customerFetch(`/public/orders/${trackingToken}/boost`, {
+                method: 'PATCH',
+                body: JSON.stringify({ newDeliveryFee: newFee })
+            });
+            setSuccessMsg(data.message);
+            if (token) await loadCustomerData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر رفع السعر');
+        } finally {
+            setBusyOrderId(null);
+        }
+    };
+
+    const handleCancelOrder = async (orderId: string) => {
+        setBusyOrderId(orderId);
+        setErrorMsg(null);
+        try {
+            await customerFetch(`/customer/orders/${orderId}/cancel`, { method: 'PATCH' });
+            setSuccessMsg('تم إلغاء الطلب بنجاح');
+            if (token) await loadCustomerData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إلغاء الطلب');
+        } finally {
+            setBusyOrderId(null);
+        }
+    };
+
+    const handleSubmitDispute = async (orderId: string) => {
+        if (!disputeReason.trim()) {
+            setErrorMsg('اكتب سبب طلب الإلغاء أو الشكوى أولاً');
+            return;
+        }
+        setBusyOrderId(orderId);
+        setErrorMsg(null);
+        try {
+            const data = await customerFetch('/customer/disputes', {
+                method: 'POST',
+                body: JSON.stringify({ orderId, type: 'cancel_request', reason: disputeReason })
+            });
+            setSuccessMsg(data.message || 'تم إرسال طلبك للإدارة بنجاح');
+            setDisputeOrderId(null);
+            setDisputeReason('');
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال البلاغ');
+        } finally {
+            setBusyOrderId(null);
+        }
+    };
+
+    const handleRateRider = async (orderId: string) => {
+        const draft = ratingDrafts[orderId] || { stars: 5, tags: [], comment: '' };
+        setBusyOrderId(orderId);
+        setErrorMsg(null);
+        try {
+            const data = await customerFetch(`/customer/orders/${orderId}/rate`, {
+                method: 'POST',
+                body: JSON.stringify(draft)
+            });
+            setSuccessMsg(data.message || 'شكراً لتقييمك!');
+            if (token) await loadCustomerData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ التقييم');
+        } finally {
+            setBusyOrderId(null);
+        }
+    };
+
+    const handleReorder = (order: CustomerOrderItem) => {
+        suppressPickupSuggestRef.current = true;
+        suppressDropoffSuggestRef.current = true;
+        setPickupAddress(order.pickupAddress);
+        setDropoffAddress(order.dropoffAddress);
+        setServiceType(order.serviceType === 'ride' ? 'ride' : 'delivery');
+        setDeliveryFee(String(order.minDeliveryFee || 35));
+        setActiveTab('new');
+        setSuccessMsg('تم نسخ بيانات الطلب السابق — راجعها واضغط اطلب طيّار الآن!');
+    };
+
+    const handleLogout = () => {
+        localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+        setToken(null);
+        setCustomer(null);
+        setOrders([]);
+    };
+
+    // Loading Skeleton on slow 4G
+    if (initializing) {
+        return (
+            <div dir="rtl" className="min-h-screen bg-slate-950 text-white p-4 flex items-center justify-center">
+                <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 animate-pulse">
+                    <div className="h-10 bg-slate-800 rounded-xl w-2/3 mx-auto" />
+                    <div className="h-12 bg-slate-800 rounded-xl" />
+                    <div className="h-12 bg-slate-800 rounded-xl" />
+                    <div className="h-12 bg-amber-500/30 rounded-xl" />
+                </div>
+            </div>
+        );
+    }
+
+    // Auth Screen (10-second Login / Register)
+    if (!token || !customer) {
+        return (
+            <div dir="rtl" className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
+                <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+                    <div className="flex items-center justify-center gap-3 mb-6">
+                        <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
+                            <Bike className="w-7 h-7 text-amber-400" />
+                        </div>
+                        <div>
+                            <h1 className="text-xl font-bold text-white">اطلب طيّار — صَرْح أسوان</h1>
+                            <p className="text-xs text-slate-400">سجّل في 10 ثواني واطلب طيّارك بضغطة</p>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl mb-5">
+                        <button
+                            type="button"
+                            onClick={() => { setAuthMode('login'); setErrorMsg(null); }}
+                            className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${authMode === 'login' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                        >
+                            <LogIn className="w-4 h-4" /> تسجيل دخول
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { setAuthMode('register'); setErrorMsg(null); }}
+                            className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${authMode === 'register' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                        >
+                            <UserPlus className="w-4 h-4" /> حساب جديد
+                        </button>
+                    </div>
+
+                    {errorMsg && (
+                        <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-sm flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
+                        </div>
+                    )}
+
+                    {otpSession ? (
+                        <div className="space-y-4 text-center">
+                            {otpSession.purpose === 'reset_pin' && otpSession.resetToken ? (
+                                <form onSubmit={handleConfirmResetPin} className="space-y-4">
+                                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                                        ✅ تم تأكيد رقمك بنجاح! اكتب الـ PIN الجديد الآن
+                                    </div>
+                                    <input
+                                        required
+                                        type="password"
+                                        inputMode="numeric"
+                                        minLength={4}
+                                        maxLength={6}
+                                        value={newResetPin}
+                                        onChange={(e) => setNewResetPin(e.target.value)}
+                                        placeholder="الرقم السري الجديد PIN (4–6 أرقام)"
+                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm tracking-widest text-center"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={authLoading}
+                                        className="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm"
+                                    >
+                                        {authLoading ? 'جاري الحفظ...' : 'حفظ الـ PIN والدخول'}
+                                    </button>
+                                </form>
+                            ) : (
+                                <>
+                                    <div className="p-4 rounded-xl bg-slate-950 border border-emerald-500/30 space-y-2">
+                                        <div className="text-xs text-slate-400">كود التفعيل عبر واتساب</div>
+                                        <div className="font-mono text-2xl font-black text-amber-400 tracking-wider">
+                                            {otpSession.verificationCode}
+                                        </div>
+                                        <p className="text-xs text-slate-400">
+                                            اضغط الزر تحت لإرسال الكود من رقم واتسابك المسجّل — وهتدخل الصفحة أوتوماتيك خلال ثواني!
+                                        </p>
+                                    </div>
+                                    <a
+                                        href={otpSession.whatsappUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2"
+                                    >
+                                        <MessageCircle className="w-4 h-4" />
+                                        إرسال كود التفعيل على واتساب
+                                    </a>
+                                    <div className="text-xs text-amber-400 animate-pulse">
+                                        ⏳ في انتظار وصول رسالة التفعيل...
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setOtpSession(null)}
+                                        className="text-xs text-slate-400 underline"
+                                    >
+                                        تعديل البيانات / رجوع
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    ) : (
+                    <form onSubmit={handleAuthSubmit} className="space-y-4">
+                        {authMode === 'register' && (
+                            <>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setAuthAccountType('customer')}
+                                        className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${authAccountType === 'customer' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                                    >
+                                        <User className="w-4 h-4" /> عميل
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setAuthAccountType('merchant')}
+                                        className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${authAccountType === 'merchant' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                                    >
+                                        <Store className="w-4 h-4" /> محل / مطعم / صيدلية
+                                    </button>
+                                </div>
+                                <input
+                                    required
+                                    value={authName}
+                                    onChange={(e) => setAuthName(e.target.value)}
+                                    placeholder={authAccountType === 'merchant' ? 'اسم المحل أو المطعم *' : 'اسمك بالكامل *'}
+                                    className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                                />
+                            </>
+                        )}
+
+                        <input
+                            required
+                            type="tel"
+                            value={authPhone}
+                            onChange={(e) => setAuthPhone(e.target.value)}
+                            placeholder="رقم الموبايل (01xxxxxxxxx) *"
+                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                        />
+
+                        {authMode !== 'reset' && (
+                            <input
+                                required
+                                type="password"
+                                inputMode="numeric"
+                                minLength={4}
+                                maxLength={6}
+                                value={authPin}
+                                onChange={(e) => setAuthPin(e.target.value)}
+                                placeholder="الرقم السري PIN (4 إلى 6 أرقام) *"
+                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm tracking-widest"
+                            />
+                        )}
+
+                        <button
+                            type="submit"
+                            disabled={authLoading}
+                            className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-base"
+                        >
+                            {authLoading
+                                ? 'جاري التنفيذ...'
+                                : authMode === 'login'
+                                    ? 'دخول'
+                                    : authMode === 'register'
+                                        ? 'متابعة للتفعيل عبر واتساب'
+                                        : 'إرسال كود استعادة الـ PIN'}
+                        </button>
+
+                        {authMode === 'login' && (
+                            <div className="text-center pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => { setAuthMode('reset'); setErrorMsg(null); }}
+                                    className="text-xs text-slate-400 hover:text-amber-400 underline"
+                                >
+                                    نسيت الـ PIN؟ استعده فوراً بواتساب OTP
+                                </button>
+                            </div>
+                        )}
+                        {authMode === 'reset' && (
+                            <div className="text-center pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => { setAuthMode('login'); setErrorMsg(null); }}
+                                    className="text-xs text-slate-400 hover:text-amber-400 underline"
+                                >
+                                    رجوع لتسجيل الدخول
+                                </button>
+                            </div>
+                        )}
+                    </form>
+                    )}
+                </div>
+            </div>
+        );
+    }
+
+    const minAllowed = estimate?.minDeliveryFee ?? 35;
+    const statusLabels: Record<string, { label: string; cls: string }> = {
+        pending: { label: 'جاري البحث عن طيّار...', cls: 'bg-amber-500/20 text-amber-300' },
+        accepted: { label: 'الطيّار في الطريق للاستلام 🏍️', cls: 'bg-blue-500/20 text-blue-300' },
+        picked_up: { label: 'تم الاستلام — جاري التوصيل 🚀', cls: 'bg-emerald-500/20 text-emerald-300' },
+        delivered: { label: 'تم التسليم ✅', cls: 'bg-emerald-500/15 text-emerald-400' },
+        cancelled: { label: 'ملغي', cls: 'bg-red-500/15 text-red-400' }
+    };
+
+    return (
+        <div dir="rtl" className="min-h-screen bg-slate-950 text-white pb-16">
+            <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
+                        <Bike className="w-5 h-5 text-amber-400" />
+                    </div>
+                    <div>
+                        <div className="font-bold text-sm leading-tight">{customer.name}</div>
+                        <div className="text-[11px] text-slate-400">
+                            {customer.accountType === 'merchant' ? 'حساب محل / مطعم' : 'حساب عميل'} • أسوان
+                        </div>
+                    </div>
+                </div>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={() => token && loadCustomerData(token)}
+                        className="p-2 rounded-xl bg-slate-800 text-slate-300"
+                        title="تحديث"
+                    >
+                        <RefreshCw className="w-4 h-4" />
+                    </button>
+                    <button
+                        onClick={handleLogout}
+                        className="p-2 rounded-xl bg-slate-800 text-red-400"
+                        title="خروج"
+                    >
+                        <LogOut className="w-4 h-4" />
+                    </button>
+                </div>
+            </header>
+
+            <main className="max-w-lg mx-auto p-4 space-y-4">
+                {errorMsg && (
+                    <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-sm flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
+                    </div>
+                )}
+                {successMsg && (
+                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-sm flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" /> {successMsg}
+                    </div>
+                )}
+
+                {/* Tabs */}
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-900 border border-slate-800 rounded-xl">
+                    <button
+                        onClick={() => setActiveTab('new')}
+                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${activeTab === 'new' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                    >
+                        <PlusCircle className="w-4 h-4" /> طلب جديد
+                    </button>
+                    <button
+                        onClick={() => setActiveTab('orders')}
+                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${activeTab === 'orders' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                    >
+                        <Clock className="w-4 h-4" /> طلباتي ({orders.length})
+                    </button>
+                </div>
+
+                {activeTab === 'new' && (
+                    <form onSubmit={handleSubmitOrder} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setServiceType('delivery')}
+                                className={`py-2 rounded-xl text-xs font-bold ${serviceType === 'delivery' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                            >
+                                📦 توصيل طلب / أكل / دواء
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setServiceType('ride')}
+                                className={`py-2 rounded-xl text-xs font-bold ${serviceType === 'ride' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                            >
+                                🏍️ مشوار راكب موتوسيكل
+                            </button>
+                        </div>
+
+                        {/* Saved Addresses Quick Pick */}
+                        {customer.savedAddresses && customer.savedAddresses.length > 0 && (
+                            <div className="space-y-1.5">
+                                <div className="text-xs text-slate-400 flex items-center gap-1">
+                                    <Bookmark className="w-3.5 h-3.5 text-amber-400" /> عناوينك المحفوظة (اضغط للاستلام أو التوصيل):
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    {customer.savedAddresses.map((addr, idx) => (
+                                        <div key={idx} className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setPickupAddress(addr.address);
+                                                    if (addr.coords?.lat && addr.coords?.lng) {
+                                                        setPickupCoords({ lat: addr.coords.lat, lng: addr.coords.lng });
+                                                    }
+                                                }}
+                                                className="text-amber-400 font-bold hover:underline"
+                                                title="استخدام كعنوان استلام"
+                                            >
+                                                {addr.label} (استلام)
+                                            </button>
+                                            <span className="text-slate-600">|</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setDropoffAddress(addr.address);
+                                                    if (addr.coords?.lat && addr.coords?.lng) {
+                                                        setDropoffCoords({ lat: addr.coords.lat, lng: addr.coords.lng });
+                                                    }
+                                                }}
+                                                className="text-emerald-400 font-bold hover:underline"
+                                                title="استخدام كعنوان توصيل"
+                                            >
+                                                توصيل
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteAddress(idx)}
+                                                className="text-slate-500 hover:text-red-400 mr-1"
+                                            >
+                                                <Trash2 className="w-3 h-3" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Pickup & Dropoff Inputs ABOVE Map (Uber/InDrive UX) */}
+                        <div className="relative">
+                            <input
+                                required
+                                value={pickupAddress}
+                                onChange={(e) => setPickupAddress(e.target.value)}
+                                placeholder="📍 من فين؟ (مثال: أطلس / مستشفى الصداقة) *"
+                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                            {pickupSuggestions.length > 0 && (
+                                <div className="mt-1 bg-slate-950 border border-amber-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                    {pickupSuggestions.map((p, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                suppressPickupSuggestRef.current = true;
+                                                setPickupAddress(p.name);
+                                                setPickupCoords({ lat: p.lat, lng: p.lng });
+                                                setPickupSuggestions([]);
+                                            }}
+                                            className="w-full text-right px-3 py-2 text-xs text-amber-300 hover:bg-slate-800"
+                                        >
+                                            📍 {p.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="relative">
+                            <input
+                                required
+                                value={dropoffAddress}
+                                onChange={(e) => setDropoffAddress(e.target.value)}
+                                placeholder="🏁 لفين؟ (مثال: السيل / العقاد / صحاري) *"
+                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                            {dropoffSuggestions.length > 0 && (
+                                <div className="mt-1 bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                    {dropoffSuggestions.map((p, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                suppressDropoffSuggestRef.current = true;
+                                                setDropoffAddress(p.name);
+                                                setDropoffCoords({ lat: p.lat, lng: p.lng });
+                                                setDropoffSuggestions([]);
+                                            }}
+                                            className="w-full text-right px-3 py-2 text-xs text-emerald-300 hover:bg-slate-800"
+                                        >
+                                            🏁 {p.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <AswanMapPicker
+                            pickupCoords={pickupCoords}
+                            dropoffCoords={dropoffCoords}
+                            onChangePickup={setPickupCoords}
+                            onChangeDropoff={setDropoffCoords}
+                        />
+
+                        {/* Price Summary (Hide km & formula from customer) */}
+                        <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+                            <div>
+                                <div className="text-xs text-slate-300 font-bold">
+                                    {estimating ? 'جاري حساب السعر...' : 'الحد الأدنى المقترح للمشوار'}
+                                </div>
+                                <div className="text-[11px] text-slate-400 mt-0.5">
+                                    اكتب المكان أو حدده على الخريطة لتحديث السعر تلقائياً
+                                </div>
+                            </div>
+                            <div className="text-left">
+                                <div className="text-lg font-bold text-emerald-400">{minAllowed} ج.م</div>
+                            </div>
+                        </div>
+
+                        {customer.accountType === 'merchant' && (
+                            <input
+                                value={merchantName}
+                                onChange={(e) => setMerchantName(e.target.value)}
+                                placeholder="اسم المحل / المطعم"
+                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                        )}
+
+                        {/* Quick Save Address */}
+                        <div className="flex gap-2">
+                            <input
+                                value={newAddressLabel}
+                                onChange={(e) => setNewAddressLabel(e.target.value)}
+                                placeholder="احفظ العنوان باسم (مثال: البيت / المحل)"
+                                className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => handleSaveAddress('pickup')}
+                                className="px-3 py-2 rounded-xl bg-slate-800 text-amber-400 text-xs font-bold"
+                            >
+                                حفظ الاستلام
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <label className="block text-[11px] text-slate-400 mb-1">سعرك للتوصيل (الحد الأدنى {minAllowed} ج.م)</label>
+                                <input
+                                    required
+                                    type="number"
+                                    min={minAllowed}
+                                    max={1000}
+                                    value={deliveryFee}
+                                    onChange={(e) => setDeliveryFee(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-400 font-bold text-base"
+                                />
+                            </div>
+                            {serviceType === 'delivery' && (
+                                <div>
+                                    <label className="block text-[11px] text-slate-400 mb-1">قيمة الطلب للتحصيل (اختياري)</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={orderAmount}
+                                        onChange={(e) => setOrderAmount(e.target.value)}
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        <textarea
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            placeholder="ملاحظات للطيّار..."
+                            rows={2}
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                        />
+
+                        <button
+                            type="submit"
+                            disabled={submitting}
+                            className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-base"
+                        >
+                            {submitting ? 'جاري إرسال الطلب...' : `اطلب طيّار الآن (${deliveryFee} ج.م)`}
+                        </button>
+                    </form>
+                )}
+
+                {activeTab === 'orders' && (
+                    <div className="space-y-3">
+                        {orders.length === 0 ? (
+                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400">
+                                لا توجد طلبات بعد — ابدأ أول طلب من تاب «طلب جديد».
+                            </div>
+                        ) : (
+                            orders.map((order) => {
+                                const st = statusLabels[order.status] || statusLabels.pending;
+                                return (
+                                    <div key={order._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-amber-400 font-bold">
+                                                {order.orderCode}
+                                            </span>
+                                            <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${st.cls}`}>
+                                                {st.label}
+                                            </span>
+                                        </div>
+
+                                        <div className="text-xs text-slate-300 space-y-1">
+                                            <div><strong>من:</strong> {order.pickupAddress}</div>
+                                            <div><strong>إلى:</strong> {order.dropoffAddress}</div>
+                                            <div className="text-emerald-400 font-bold">
+                                                أجر التوصيل: {order.deliveryFee} ج.م
+                                            </div>
+                                        </div>
+
+                                        {order.status === 'pending' && nowMs - new Date(order.createdAt).getTime() >= 5 * 60 * 1000 && (
+                                            <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold animate-pulse">
+                                                ⏰ مرّ أكثر من 5 دقائق ولم يقبل طيّار بعد — ارفع السعر شوية بالـ Boost تحت عشان تلاقي طيّار أسرع!
+                                            </div>
+                                        )}
+
+                                        {/* 4-Step Visual Progress Bar */}
+                                        {order.status !== 'cancelled' && (() => {
+                                            const stepIdx = order.status === 'pending' ? 0 : order.status === 'accepted' ? 1 : order.status === 'picked_up' ? 2 : 3;
+                                            const steps = ['بحث', 'في الطريق', 'استلم', 'وصل'];
+                                            return (
+                                                <div className="grid grid-cols-4 gap-1 pt-1">
+                                                    {steps.map((label, idx) => (
+                                                        <div key={label} className="text-center">
+                                                            <div className={`h-1.5 rounded-full mb-1 ${idx <= stepIdx ? 'bg-emerald-400' : 'bg-slate-800'}`} />
+                                                            <span className={`text-[10px] font-bold ${idx <= stepIdx ? 'text-emerald-300' : 'text-slate-500'}`}>{label}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            );
+                                        })()}
+
+                                        {order.riderId && ['accepted', 'picked_up', 'delivered'].includes(order.status) && (
+                                            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2">
+                                                <div>
+                                                    <div className="text-[11px] text-emerald-300">
+                                                        الطيّار • {(order.riderId.ratingCount ?? 0) === 0
+                                                            ? 'جديد ✨'
+                                                            : `⭐ ${(order.riderId.ratingAvg ?? 5).toFixed(1)} (${order.riderId.ratingCount})`}
+                                                    </div>
+                                                    <div className="font-bold text-sm">{order.riderId.name}</div>
+                                                    <div className="text-xs text-slate-300">{order.riderId.phone}</div>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <a
+                                                        href={`https://wa.me/2${order.riderId.phone.replace(/^0/, '0')}`}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="px-2.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 font-bold text-xs flex items-center gap-1"
+                                                    >
+                                                        <MessageCircle className="w-3.5 h-3.5" /> واتساب
+                                                    </a>
+                                                    <a
+                                                        href={`tel:${order.riderId.phone}`}
+                                                        className="px-2.5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-1"
+                                                    >
+                                                        <Phone className="w-3.5 h-3.5" /> اتصال
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {['delivered', 'cancelled'].includes(order.status) && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleReorder(order)}
+                                                className="text-xs text-amber-400 hover:underline flex items-center gap-1 font-bold"
+                                            >
+                                                <RotateCcw className="w-3.5 h-3.5" /> اطلب نفس المشوار تاني
+                                            </button>
+                                        )}
+
+                                        {order.status === 'delivered' && !order.customerRatingToRider?.ratedAt && (() => {
+                                            const draft = ratingDrafts[order._id] || { stars: 5, tags: [], comment: '' };
+                                            const quickTags = ['سريع', 'محترم', 'ملتزم بالسعر'];
+                                            return (
+                                                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                                                    <div className="text-xs font-bold text-amber-300">قيّم الطيّار:</div>
+                                                    <div className="flex gap-1.5">
+                                                        {[1, 2, 3, 4, 5].map((s) => (
+                                                            <button
+                                                                key={s}
+                                                                type="button"
+                                                                onClick={() => setRatingDrafts((prev) => ({ ...prev, [order._id]: { ...draft, stars: s } }))}
+                                                                className={`text-lg ${s <= draft.stars ? 'opacity-100' : 'opacity-30'}`}
+                                                            >
+                                                                ⭐
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {quickTags.map((tg) => {
+                                                            const active = draft.tags.includes(tg);
+                                                            return (
+                                                                <button
+                                                                    key={tg}
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        const nextTags = active ? draft.tags.filter((x) => x !== tg) : [...draft.tags, tg];
+                                                                        setRatingDrafts((prev) => ({ ...prev, [order._id]: { ...draft, tags: nextTags } }));
+                                                                    }}
+                                                                    className={`px-2 py-1 rounded-lg text-[11px] font-bold ${active ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
+                                                                >
+                                                                    {tg}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <input
+                                                        value={draft.comment}
+                                                        onChange={(e) => setRatingDrafts((prev) => ({ ...prev, [order._id]: { ...draft, comment: e.target.value } }))}
+                                                        placeholder="تعليق اختياري..."
+                                                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        disabled={busyOrderId === order._id}
+                                                        onClick={() => handleRateRider(order._id)}
+                                                        className="w-full py-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs"
+                                                    >
+                                                        إرسال التقييم
+                                                    </button>
+                                                </div>
+                                            );
+                                        })()}
+
+                                        {order.status === 'delivered' && order.customerRatingToRider?.ratedAt && (
+                                            <div className="text-xs text-amber-400">
+                                                تقييمك للطيّار: {'⭐'.repeat(order.customerRatingToRider.stars || 5)}
+                                            </div>
+                                        )}
+
+                                        {['accepted', 'picked_up'].includes(order.status) && (
+                                            <div className="pt-1">
+                                                {disputeOrderId === order._id ? (
+                                                    <div className="p-3 rounded-xl bg-slate-950 border border-red-500/30 space-y-2">
+                                                        <input
+                                                            value={disputeReason}
+                                                            onChange={(e) => setDisputeReason(e.target.value)}
+                                                            placeholder="اكتب سبب طلب الإلغاء أو الشكوى للإدارة..."
+                                                            className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs"
+                                                        />
+                                                        <div className="flex gap-2">
+                                                            <button
+                                                                disabled={busyOrderId === order._id}
+                                                                onClick={() => handleSubmitDispute(order._id)}
+                                                                className="px-3 py-1.5 rounded-lg bg-red-500 text-white text-xs font-bold"
+                                                            >
+                                                                إرسال للإدارة
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => { setDisputeOrderId(null); setDisputeReason(''); }}
+                                                                className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs"
+                                                            >
+                                                                تراجع
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <button
+                                                        onClick={() => setDisputeOrderId(order._id)}
+                                                        className="text-xs text-amber-400 hover:underline"
+                                                    >
+                                                        ⚠️ طلب إلغاء أو رفع شكوى للإدارة
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {order.status === 'pending' && (
+                                            <div className="pt-1 space-y-2">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-xs text-amber-300 font-bold flex items-center gap-1">
+                                                        <Flame className="w-3.5 h-3.5" /> Boost:
+                                                    </span>
+                                                    {[5, 10, 20].map((inc) => (
+                                                        <button
+                                                            key={inc}
+                                                            disabled={busyOrderId === order._id}
+                                                            onClick={() => handleBoost(order.trackingToken, order.deliveryFee + inc, order._id)}
+                                                            className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold"
+                                                        >
+                                                            +{inc} ج.م
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <button
+                                                    disabled={busyOrderId === order._id}
+                                                    onClick={() => handleCancelOrder(order._id)}
+                                                    className="text-xs text-red-400 hover:text-red-300 flex items-center gap-1"
+                                                >
+                                                    <XCircle className="w-3.5 h-3.5" /> إلغاء الطلب
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })
+                        )}
+                    </div>
+                )}
+            </main>
+        </div>
+    );
+}
