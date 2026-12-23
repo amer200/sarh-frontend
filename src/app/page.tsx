@@ -35,9 +35,6 @@ export default function SarhEcosystemPortalPage() {
                         <Link href="/go" className="px-3 py-2 rounded-xl text-amber-400 hover:bg-amber-500/10 transition">
                             صَرْح Go
                         </Link>
-                        <Link href="/login" className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white transition">
-                            تسجيل الدخول
-                        </Link>
                         <a
                             href={SUPPORT_WHATSAPP_URL}
                             target="_blank"
