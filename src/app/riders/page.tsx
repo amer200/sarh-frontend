@@ -589,10 +589,14 @@ export default function SarhRidersAppPage() {
 
                                     <button
                                         onClick={() => handleClaimOrder(order._id)}
-                                        disabled={busyOrderId === order._id}
+                                        disabled={busyOrderId === order._id || activeMyOrders.length > 0}
                                         className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-sm transition"
                                     >
-                                        {busyOrderId === order._id ? 'جاري حجز الأوردر...' : 'قبول الأوردر الآن'}
+                                        {activeMyOrders.length > 0
+                                            ? 'أنهِ الأوردر النشط معك أولاً'
+                                            : busyOrderId === order._id
+                                                ? 'جاري حجز الأوردر...'
+                                                : 'قبول الأوردر الآن'}
                                     </button>
                                 </div>
                             ))
@@ -741,20 +745,26 @@ export default function SarhRidersAppPage() {
                     </div>
                 )}
                 {/* Wallet & Bike Expenses */}
-                {activeTab === 'wallet' && wallet && (
+                {activeTab === 'wallet' && (() => {
+                    const safeWallet = wallet || {
+                        today: { dayKey: '', income: 0, expenses: 0, net: 0, ordersCount: 0 },
+                        dailyBreakdown: [],
+                        recentExpenses: []
+                    };
+                    return (
                     <div className="space-y-4">
                         <div className="grid grid-cols-3 gap-2 text-center">
                             <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
                                 <div className="text-[11px] text-slate-400">دخل اليوم</div>
-                                <div className="text-lg font-bold text-emerald-400">{wallet.today.income} ج.م</div>
+                                <div className="text-lg font-bold text-emerald-400">{safeWallet.today.income} ج.م</div>
                             </div>
                             <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
                                 <div className="text-[11px] text-slate-400">مصاريف اليوم</div>
-                                <div className="text-lg font-bold text-red-400">{wallet.today.expenses} ج.م</div>
+                                <div className="text-lg font-bold text-red-400">{safeWallet.today.expenses} ج.م</div>
                             </div>
                             <div className="bg-slate-900 border border-amber-500/40 rounded-xl p-3">
                                 <div className="text-[11px] text-amber-300">صافي اليوم</div>
-                                <div className="text-lg font-bold text-white">{wallet.today.net} ج.م</div>
+                                <div className="text-lg font-bold text-white">{safeWallet.today.net} ج.م</div>
                             </div>
                         </div>
 
@@ -794,7 +804,9 @@ export default function SarhRidersAppPage() {
 
                         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
                             <div className="text-xs font-bold text-slate-300">حسابك يوم بيوم</div>
-                            {wallet.dailyBreakdown.map((d) => (
+                            {safeWallet.dailyBreakdown.length === 0 ? (
+                                <div className="text-xs text-slate-500 py-2">لا توجد عمليات مسجّلة بعد — اضغط تحديث إذا كان السيرفر قيد التحميل.</div>
+                            ) : safeWallet.dailyBreakdown.map((d) => (
                                 <div key={d.dayKey} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-800 last:border-0">
                                     <span className="font-mono text-slate-400">{d.dayKey} ({d.ordersCount} أوردر)</span>
                                     <span>
@@ -808,10 +820,10 @@ export default function SarhRidersAppPage() {
                             ))}
                         </div>
 
-                        {wallet.recentExpenses.length > 0 && (
+                        {safeWallet.recentExpenses.length > 0 && (
                             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
                                 <div className="text-xs font-bold text-slate-300">آخر المصاريف</div>
-                                {wallet.recentExpenses.map((ex) => (
+                                {safeWallet.recentExpenses.map((ex) => (
                                     <div key={ex._id} className="flex items-center justify-between text-xs py-1 border-b border-slate-800 last:border-0">
                                         <span>{ex.category} {ex.note ? `• ${ex.note}` : ''} ({ex.dayKey})</span>
                                         <div className="flex items-center gap-2">
@@ -823,7 +835,8 @@ export default function SarhRidersAppPage() {
                             </div>
                         )}
                     </div>
-                )}
+                    );
+                })()}
             </main>
         </div>
     );
