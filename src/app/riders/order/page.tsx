@@ -1,11 +1,13 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     Bike,
     CheckCircle2,
     Flame,
     Phone,
+    MessageCircle,
+    RotateCcw,
     RefreshCw,
     Store,
     User,
@@ -71,8 +73,11 @@ interface CustomerOrderItem {
 export default function SarhRidersOrderPage() {
     const [token, setToken] = useState<string | null>(null);
     const [customer, setCustomer] = useState<CustomerProfile | null>(null);
+    const [initializing, setInitializing] = useState(true);
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
     const [activeTab, setActiveTab] = useState<'new' | 'orders'>('new');
+    const suppressPickupSuggestRef = useRef(false);
+    const suppressDropoffSuggestRef = useRef(false);
 
     // Auth fields
     const [authName, setAuthName] = useState('');
@@ -119,6 +124,11 @@ export default function SarhRidersOrderPage() {
 
     // Debounced search for pickup
     useEffect(() => {
+        if (suppressPickupSuggestRef.current) {
+            suppressPickupSuggestRef.current = false;
+            setPickupSuggestions([]);
+            return;
+        }
         const local = searchLocalAswanPlaces(pickupAddress);
         setPickupSuggestions(local);
         if (pickupAddress.trim().length < 3 || local.length >= 3) return;
@@ -131,6 +141,11 @@ export default function SarhRidersOrderPage() {
 
     // Debounced search for dropoff
     useEffect(() => {
+        if (suppressDropoffSuggestRef.current) {
+            suppressDropoffSuggestRef.current = false;
+            setDropoffSuggestions([]);
+            return;
+        }
         const local = searchLocalAswanPlaces(dropoffAddress);
         setDropoffSuggestions(local);
         if (dropoffAddress.trim().length < 3 || local.length >= 3) return;
@@ -144,7 +159,11 @@ export default function SarhRidersOrderPage() {
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const saved = localStorage.getItem(CUSTOMER_TOKEN_KEY);
-        if (saved) setToken(saved);
+        if (saved) {
+            setToken(saved);
+        } else {
+            setInitializing(false);
+        }
     }, []);
 
     const customerFetch = useCallback(async (path: string, options: RequestInit = {}, overrideToken?: string | null) => {
@@ -180,6 +199,8 @@ export default function SarhRidersOrderPage() {
                 setToken(null);
                 setCustomer(null);
             }
+        } finally {
+            setInitializing(false);
         }
     }, [customerFetch, merchantName]);
 
@@ -203,7 +224,7 @@ export default function SarhRidersOrderPage() {
                 });
                 if (!cancelled && data.estimate) {
                     setEstimate(data.estimate);
-                    setDeliveryFee((prev) => String(Math.max(Number(prev) || 0, data.estimate.minDeliveryFee)));
+                    setDeliveryFee(String(data.estimate.minDeliveryFee));
                 }
             } catch {
                 // ignore
@@ -292,8 +313,14 @@ export default function SarhRidersOrderPage() {
                 })
             });
             setSuccessMsg('تم إرسال طلبك لكل طيّاري أسوان المتاحين!');
+            suppressPickupSuggestRef.current = true;
+            suppressDropoffSuggestRef.current = true;
             setPickupAddress('');
             setDropoffAddress('');
+            setPickupCoords(null);
+            setDropoffCoords(null);
+            setEstimate(null);
+            setDeliveryFee('35');
             setNotes('');
             setActiveTab('orders');
             if (token) await loadCustomerData(token);
@@ -376,12 +403,37 @@ export default function SarhRidersOrderPage() {
         }
     };
 
+    const handleReorder = (order: CustomerOrderItem) => {
+        suppressPickupSuggestRef.current = true;
+        suppressDropoffSuggestRef.current = true;
+        setPickupAddress(order.pickupAddress);
+        setDropoffAddress(order.dropoffAddress);
+        setServiceType(order.serviceType === 'ride' ? 'ride' : 'delivery');
+        setDeliveryFee(String(order.minDeliveryFee || 35));
+        setActiveTab('new');
+        setSuccessMsg('تم نسخ بيانات الطلب السابق — راجعها واضغط اطلب طيّار الآن!');
+    };
+
     const handleLogout = () => {
         localStorage.removeItem(CUSTOMER_TOKEN_KEY);
         setToken(null);
         setCustomer(null);
         setOrders([]);
     };
+
+    // Loading Skeleton on slow 4G
+    if (initializing) {
+        return (
+            <div dir="rtl" className="min-h-screen bg-slate-950 text-white p-4 flex items-center justify-center">
+                <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 animate-pulse">
+                    <div className="h-10 bg-slate-800 rounded-xl w-2/3 mx-auto" />
+                    <div className="h-12 bg-slate-800 rounded-xl" />
+                    <div className="h-12 bg-slate-800 rounded-xl" />
+                    <div className="h-12 bg-amber-500/30 rounded-xl" />
+                </div>
+            </div>
+        );
+    }
 
     // Auth Screen (10-second Login / Register)
     if (!token || !customer) {
@@ -478,6 +530,19 @@ export default function SarhRidersOrderPage() {
                         >
                             {authLoading ? 'جاري الدخول...' : authMode === 'login' ? 'دخول' : 'إنشاء الحساب والبدء فوراً'}
                         </button>
+
+                        {authMode === 'login' && (
+                            <div className="text-center pt-1">
+                                <a
+                                    href="https://wa.me/201152306375?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C%20%D9%86%D8%B3%D9%8A%D8%AA%20%D8%A7%D9%84%D8%B1%D9%82%D9%85%20%D8%A7%D9%84%D8%B3%D8%B1%D9%8A%20PIN%20%D9%84%D8%AD%D8%B3%D8%A7%D8%A8%D9%8A%20%D9%81%D9%8A%20SARH%20Riders"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-xs text-slate-400 hover:text-amber-400 underline"
+                                >
+                                    نسيت الـ PIN؟ تواصل مع دعم صَرْح على واتساب
+                                </a>
+                            </div>
+                        )}
                     </form>
                 </div>
             </div>
@@ -621,6 +686,65 @@ export default function SarhRidersOrderPage() {
                             </div>
                         )}
 
+                        {/* Pickup & Dropoff Inputs ABOVE Map (Uber/InDrive UX) */}
+                        <div className="relative">
+                            <input
+                                required
+                                value={pickupAddress}
+                                onChange={(e) => setPickupAddress(e.target.value)}
+                                placeholder="📍 من فين؟ (مثال: أطلس / مستشفى الصداقة) *"
+                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                            {pickupSuggestions.length > 0 && (
+                                <div className="mt-1 bg-slate-950 border border-amber-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                    {pickupSuggestions.map((p, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                suppressPickupSuggestRef.current = true;
+                                                setPickupAddress(p.name);
+                                                setPickupCoords({ lat: p.lat, lng: p.lng });
+                                                setPickupSuggestions([]);
+                                            }}
+                                            className="w-full text-right px-3 py-2 text-xs text-amber-300 hover:bg-slate-800"
+                                        >
+                                            📍 {p.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="relative">
+                            <input
+                                required
+                                value={dropoffAddress}
+                                onChange={(e) => setDropoffAddress(e.target.value)}
+                                placeholder="🏁 لفين؟ (مثال: السيل / العقاد / صحاري) *"
+                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                            {dropoffSuggestions.length > 0 && (
+                                <div className="mt-1 bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                    {dropoffSuggestions.map((p, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                suppressDropoffSuggestRef.current = true;
+                                                setDropoffAddress(p.name);
+                                                setDropoffCoords({ lat: p.lat, lng: p.lng });
+                                                setDropoffSuggestions([]);
+                                            }}
+                                            className="w-full text-right px-3 py-2 text-xs text-emerald-300 hover:bg-slate-800"
+                                        >
+                                            🏁 {p.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
                         <AswanMapPicker
                             pickupCoords={pickupCoords}
                             dropoffCoords={dropoffCoords}
@@ -651,62 +775,6 @@ export default function SarhRidersOrderPage() {
                                 className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
                             />
                         )}
-
-                        <div className="relative">
-                            <input
-                                required
-                                value={pickupAddress}
-                                onChange={(e) => setPickupAddress(e.target.value)}
-                                placeholder="عنوان الاستلام (مثال: أطلس / مستشفى الصداقة) *"
-                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                            />
-                            {pickupSuggestions.length > 0 && (
-                                <div className="mt-1 bg-slate-950 border border-amber-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
-                                    {pickupSuggestions.map((p, i) => (
-                                        <button
-                                            key={i}
-                                            type="button"
-                                            onClick={() => {
-                                                setPickupAddress(p.name);
-                                                setPickupCoords({ lat: p.lat, lng: p.lng });
-                                                setPickupSuggestions([]);
-                                            }}
-                                            className="w-full text-right px-3 py-2 text-xs text-amber-300 hover:bg-slate-800"
-                                        >
-                                            📍 {p.name}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="relative">
-                            <input
-                                required
-                                value={dropoffAddress}
-                                onChange={(e) => setDropoffAddress(e.target.value)}
-                                placeholder="عنوان التوصيل (مثال: السيل / العقاد / صحاري) *"
-                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                            />
-                            {dropoffSuggestions.length > 0 && (
-                                <div className="mt-1 bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
-                                    {dropoffSuggestions.map((p, i) => (
-                                        <button
-                                            key={i}
-                                            type="button"
-                                            onClick={() => {
-                                                setDropoffAddress(p.name);
-                                                setDropoffCoords({ lat: p.lat, lng: p.lng });
-                                                setDropoffSuggestions([]);
-                                            }}
-                                            className="w-full text-right px-3 py-2 text-xs text-emerald-300 hover:bg-slate-800"
-                                        >
-                                            🏁 {p.name}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
 
                         {/* Quick Save Address */}
                         <div className="flex gap-2">
@@ -804,22 +872,60 @@ export default function SarhRidersOrderPage() {
                                             </div>
                                         )}
 
+                                        {/* 4-Step Visual Progress Bar */}
+                                        {order.status !== 'cancelled' && (() => {
+                                            const stepIdx = order.status === 'pending' ? 0 : order.status === 'accepted' ? 1 : order.status === 'picked_up' ? 2 : 3;
+                                            const steps = ['بحث', 'في الطريق', 'استلم', 'وصل'];
+                                            return (
+                                                <div className="grid grid-cols-4 gap-1 pt-1">
+                                                    {steps.map((label, idx) => (
+                                                        <div key={label} className="text-center">
+                                                            <div className={`h-1.5 rounded-full mb-1 ${idx <= stepIdx ? 'bg-emerald-400' : 'bg-slate-800'}`} />
+                                                            <span className={`text-[10px] font-bold ${idx <= stepIdx ? 'text-emerald-300' : 'text-slate-500'}`}>{label}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            );
+                                        })()}
+
                                         {order.riderId && ['accepted', 'picked_up', 'delivered'].includes(order.status) && (
-                                            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between">
+                                            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2">
                                                 <div>
                                                     <div className="text-[11px] text-emerald-300">
-                                                        الطيّار • ⭐ {(order.riderId.ratingAvg ?? 5).toFixed(1)} ({order.riderId.ratingCount ?? 0})
+                                                        الطيّار • {(order.riderId.ratingCount ?? 0) === 0
+                                                            ? 'جديد ✨'
+                                                            : `⭐ ${(order.riderId.ratingAvg ?? 5).toFixed(1)} (${order.riderId.ratingCount})`}
                                                     </div>
                                                     <div className="font-bold text-sm">{order.riderId.name}</div>
                                                     <div className="text-xs text-slate-300">{order.riderId.phone}</div>
                                                 </div>
-                                                <a
-                                                    href={`tel:${order.riderId.phone}`}
-                                                    className="px-3 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-1"
-                                                >
-                                                    <Phone className="w-3.5 h-3.5" /> اتصال
-                                                </a>
+                                                <div className="flex items-center gap-1.5">
+                                                    <a
+                                                        href={`https://wa.me/2${order.riderId.phone.replace(/^0/, '0')}`}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="px-2.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 font-bold text-xs flex items-center gap-1"
+                                                    >
+                                                        <MessageCircle className="w-3.5 h-3.5" /> واتساب
+                                                    </a>
+                                                    <a
+                                                        href={`tel:${order.riderId.phone}`}
+                                                        className="px-2.5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-1"
+                                                    >
+                                                        <Phone className="w-3.5 h-3.5" /> اتصال
+                                                    </a>
+                                                </div>
                                             </div>
+                                        )}
+
+                                        {['delivered', 'cancelled'].includes(order.status) && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleReorder(order)}
+                                                className="text-xs text-amber-400 hover:underline flex items-center gap-1 font-bold"
+                                            >
+                                                <RotateCcw className="w-3.5 h-3.5" /> اطلب نفس المشوار تاني
+                                            </button>
                                         )}
 
                                         {order.status === 'delivered' && !order.customerRatingToRider?.ratedAt && (() => {
