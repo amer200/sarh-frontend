@@ -19,6 +19,7 @@ import {
     LogIn,
     Volume2
 } from 'lucide-react';
+import { playGoSfx, triggerMiniConfetti } from '@/lib/sarhGoFeedback';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 const RIDER_TOKEN_KEY = 'sarh_rider_token';
@@ -289,6 +290,7 @@ export default function SarhRidersAppPage() {
         setSuccessMsg(null);
         try {
             const data = await riderFetch(`/orders/${orderId}/claim`, { method: 'POST' });
+            playGoSfx('accept');
             setSuccessMsg(data.message || 'تم قبول الأوردر بنجاح!');
             setActiveTab('mine');
             if (token) await loadRiderData(token);
@@ -308,6 +310,12 @@ export default function SarhRidersAppPage() {
                 method: 'PATCH',
                 body: JSON.stringify({ status })
             });
+            if (status === 'delivered') {
+                playGoSfx('success');
+                triggerMiniConfetti();
+            } else {
+                playGoSfx('tap');
+            }
             setSuccessMsg(status === 'picked_up' ? 'تم تأكيد استلام الأوردر!' : 'تم تسليم الأوردر بنجاح — عاش!');
             if (token) await loadRiderData(token);
         } catch (err: unknown) {
@@ -594,8 +602,8 @@ export default function SarhRidersAppPage() {
                 {/* Tabs */}
                 <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl">
                     <button
-                        onClick={() => setActiveTab('available')}
-                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 ${
+                        onClick={() => { playGoSfx('tap'); setActiveTab('available'); }}
+                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${
                             activeTab === 'available' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
                         }`}
                     >
@@ -603,8 +611,8 @@ export default function SarhRidersAppPage() {
                         متاحة ({availableOrders.length})
                     </button>
                     <button
-                        onClick={() => setActiveTab('mine')}
-                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 ${
+                        onClick={() => { playGoSfx('tap'); setActiveTab('mine'); }}
+                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${
                             activeTab === 'mine' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
                         }`}
                     >
@@ -612,8 +620,8 @@ export default function SarhRidersAppPage() {
                         أوردراتي ({activeMyOrders.length})
                     </button>
                     <button
-                        onClick={() => setActiveTab('wallet')}
-                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 ${
+                        onClick={() => { playGoSfx('tap'); setActiveTab('wallet'); }}
+                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${
                             activeTab === 'wallet' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
                         }`}
                     >

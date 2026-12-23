@@ -65,3 +65,24 @@
         visibility: hidden !important;
     }
 }
+
+
+/* SARH Go Micro-Interactions */
+@keyframes goSlideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes goRadarPing {
+  0% { transform: scale(0.75); opacity: 0.75; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+@keyframes goConfettiFall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(90vh) rotate(540deg); opacity: 0; }
+}
+.go-slide-up {
+  animation: goSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.go-radar-ring {
+  animation: goRadarPing 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+}

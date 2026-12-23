@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import AswanMapPicker, { type LatLng } from '@/components/AswanMapPicker';
 import { searchLocalAswanPlaces, searchNominatimAswan, type AswanPlace } from '@/lib/aswanPlaces';
+import { playGoSfx, triggerMiniConfetti } from '@/lib/sarhGoFeedback';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 const CUSTOMER_TOKEN_KEY = 'sarh_rider_customer_token';
@@ -86,6 +87,7 @@ export default function SarhRidersOrderPage() {
     const [activeTab, setActiveTab] = useState<'new' | 'orders'>('new');
     const suppressPickupSuggestRef = useRef(false);
     const suppressDropoffSuggestRef = useRef(false);
+    const prevOrderStatusesRef = useRef<Map<string, string>>(new Map());
 
     // Auth fields
     const [authName, setAuthName] = useState('');
@@ -196,7 +198,22 @@ export default function SarhRidersOrderPage() {
                 customerFetch('/customer/orders', {}, tk)
             ]);
             setCustomer(meRes.customer);
-            setOrders(ordersRes.orders || []);
+            const nextOrders: CustomerOrderItem[] = ordersRes.orders || [];
+            if (prevOrderStatusesRef.current.size > 0) {
+                for (const o of nextOrders) {
+                    const prevSt = prevOrderStatusesRef.current.get(o._id);
+                    if (prevSt === 'pending' && o.status === 'accepted') {
+                        playGoSfx('accept');
+                    } else if (prevSt && prevSt !== 'delivered' && o.status === 'delivered') {
+                        playGoSfx('success');
+                        triggerMiniConfetti();
+                    }
+                }
+            }
+            const nextMap = new Map<string, string>();
+            for (const o of nextOrders) nextMap.set(o._id, o.status);
+            prevOrderStatusesRef.current = nextMap;
+            setOrders(nextOrders);
             if (meRes.customer?.accountType === 'merchant' && !merchantName) {
                 setMerchantName(meRes.customer.name);
             }
@@ -392,6 +409,7 @@ export default function SarhRidersOrderPage() {
                 })
             });
             setSuccessMsg('تم إرسال طلبك لكل طيّاري أسوان المتاحين!');
+            playGoSfx('accept');
             suppressPickupSuggestRef.current = true;
             suppressDropoffSuggestRef.current = true;
             setPickupAddress('');
@@ -420,6 +438,7 @@ export default function SarhRidersOrderPage() {
                 body: JSON.stringify({ newDeliveryFee: newFee })
             });
             setSuccessMsg(data.message);
+            playGoSfx('boost');
             if (token) await loadCustomerData(token);
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر رفع السعر');
@@ -474,6 +493,8 @@ export default function SarhRidersOrderPage() {
                 body: JSON.stringify(draft)
             });
             setSuccessMsg(data.message || 'شكراً لتقييمك!');
+            playGoSfx('success');
+            if (draft.stars === 5) triggerMiniConfetti();
             if (token) await loadCustomerData(token);
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ التقييم');
@@ -763,14 +784,14 @@ export default function SarhRidersOrderPage() {
                 {/* Tabs */}
                 <div className="grid grid-cols-2 gap-2 p-1 bg-slate-900 border border-slate-800 rounded-xl">
                     <button
-                        onClick={() => setActiveTab('new')}
-                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${activeTab === 'new' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                        onClick={() => { playGoSfx('tap'); setActiveTab('new'); }}
+                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-transform ${activeTab === 'new' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
                     >
                         <PlusCircle className="w-4 h-4" /> طلب جديد
                     </button>
                     <button
-                        onClick={() => setActiveTab('orders')}
-                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${activeTab === 'orders' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                        onClick={() => { playGoSfx('tap'); setActiveTab('orders'); }}
+                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-transform ${activeTab === 'orders' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
                     >
                         <Clock className="w-4 h-4" /> طلباتي ({orders.length})
                     </button>
@@ -1006,7 +1027,18 @@ export default function SarhRidersOrderPage() {
                             orders.map((order) => {
                                 const st = statusLabels[order.status] || statusLabels.pending;
                                 return (
-                                    <div key={order._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                                    <div key={order._id} className="go-slide-up bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                                        {order.status === 'pending' && (
+                                            <div className="flex items-center gap-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25">
+                                                <div className="relative w-8 h-8 flex items-center justify-center shrink-0">
+                                                    <span className="go-radar-ring absolute inset-0 rounded-full bg-amber-400/40" />
+                                                    <Bike className="w-4 h-4 text-amber-400 relative z-10" />
+                                                </div>
+                                                <div className="text-xs text-amber-200 font-bold">
+                                                    جاري البحث عن أقرب طيّار في أسوان...
+                                                </div>
+                                            </div>
+                                        )}
                                         <div className="flex items-center justify-between">
                                             <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-amber-400 font-bold">
                                                 {order.orderCode}
