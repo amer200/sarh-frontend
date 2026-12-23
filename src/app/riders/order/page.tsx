@@ -10,12 +10,34 @@ import {
     Store,
     User,
     AlertCircle,
-    PlusCircle
+    PlusCircle,
+    LogIn,
+    UserPlus,
+    LogOut,
+    Bookmark,
+    Trash2,
+    Clock,
+    XCircle
 } from 'lucide-react';
 import AswanMapPicker, { type LatLng } from '@/components/AswanMapPicker';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
-const TRACKING_STORAGE_KEY = 'sarh_rider_active_tracking';
+const CUSTOMER_TOKEN_KEY = 'sarh_rider_customer_token';
+
+interface SavedAddress {
+    label: string;
+    address: string;
+    coords?: { lat: number | null; lng: number | null };
+}
+
+interface CustomerProfile {
+    _id: string;
+    name: string;
+    phone: string;
+    accountType: 'customer' | 'merchant';
+    savedAddresses: SavedAddress[];
+    status: 'active' | 'blocked';
+}
 
 interface FareEstimate {
     distanceKm: number;
@@ -27,27 +49,39 @@ interface FareEstimate {
     minDeliveryFee: number;
 }
 
-interface TrackedOrder {
+interface CustomerOrderItem {
+    _id: string;
     orderCode: string;
     trackingToken: string;
     status: 'pending' | 'accepted' | 'picked_up' | 'delivered' | 'cancelled';
     serviceType: string;
+    pickupAddress: string;
+    dropoffAddress: string;
     distanceKm: number;
     minDeliveryFee: number;
     deliveryFee: number;
     orderAmount: number;
-    surchargeAmount: number;
-    surchargeZoneName: string;
     boostCount: number;
-    rider: { name: string; phone: string; vehicleType: string } | null;
+    riderId?: { _id: string; name: string; phone: string; vehicleType?: string } | null;
+    createdAt: string;
 }
 
 export default function SarhRidersOrderPage() {
-    const [requesterType, setRequesterType] = useState<'customer' | 'merchant'>('customer');
+    const [token, setToken] = useState<string | null>(null);
+    const [customer, setCustomer] = useState<CustomerProfile | null>(null);
+    const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+    const [activeTab, setActiveTab] = useState<'new' | 'orders'>('new');
+
+    // Auth fields
+    const [authName, setAuthName] = useState('');
+    const [authPhone, setAuthPhone] = useState('');
+    const [authPin, setAuthPin] = useState('');
+    const [authAccountType, setAuthAccountType] = useState<'customer' | 'merchant'>('customer');
+    const [authLoading, setAuthLoading] = useState(false);
+
+    // Order form fields
     const [serviceType, setServiceType] = useState<'delivery' | 'ride'>('delivery');
     const [merchantName, setMerchantName] = useState('');
-    const [customerName, setCustomerName] = useState('');
-    const [customerPhone, setCustomerPhone] = useState('');
     const [pickupAddress, setPickupAddress] = useState('');
     const [dropoffAddress, setDropoffAddress] = useState('');
     const [pickupCoords, setPickupCoords] = useState<LatLng | null>(null);
@@ -55,24 +89,65 @@ export default function SarhRidersOrderPage() {
     const [orderAmount, setOrderAmount] = useState('0');
     const [deliveryFee, setDeliveryFee] = useState('35');
     const [notes, setNotes] = useState('');
+    const [newAddressLabel, setNewAddressLabel] = useState('');
 
+    // Data & UI states
     const [estimate, setEstimate] = useState<FareEstimate | null>(null);
     const [estimating, setEstimating] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [orders, setOrders] = useState<CustomerOrderItem[]>([]);
+    const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-    // Tracking state
-    const [trackingToken, setTrackingToken] = useState<string | null>(null);
-    const [trackedOrder, setTrackedOrder] = useState<TrackedOrder | null>(null);
-    const [customBoost, setCustomBoost] = useState('');
-    const [boosting, setBoosting] = useState(false);
-
     useEffect(() => {
         if (typeof window === 'undefined') return;
-        const saved = localStorage.getItem(TRACKING_STORAGE_KEY);
-        if (saved) setTrackingToken(saved);
+        const saved = localStorage.getItem(CUSTOMER_TOKEN_KEY);
+        if (saved) setToken(saved);
     }, []);
+
+    const customerFetch = useCallback(async (path: string, options: RequestInit = {}, overrideToken?: string | null) => {
+        const tk = overrideToken ?? token;
+        const res = await fetch(`${API_BASE}/riders${path}`, {
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...(tk ? { Authorization: `Bearer ${tk}` } : {}),
+                ...(options.headers || {})
+            }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'تعذر تنفيذ الطلب');
+        return data;
+    }, [token]);
+
+    const loadCustomerData = useCallback(async (tk: string) => {
+        try {
+            const [meRes, ordersRes] = await Promise.all([
+                customerFetch('/customer/me', {}, tk),
+                customerFetch('/customer/orders', {}, tk)
+            ]);
+            setCustomer(meRes.customer);
+            setOrders(ordersRes.orders || []);
+            if (meRes.customer?.accountType === 'merchant' && !merchantName) {
+                setMerchantName(meRes.customer.name);
+            }
+        } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : '';
+            if (msg.includes('انتهت صلاحية') || msg.includes('غير صالح')) {
+                localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+                setToken(null);
+                setCustomer(null);
+            }
+        }
+    }, [customerFetch, merchantName]);
+
+    useEffect(() => {
+        if (!token) return;
+        loadCustomerData(token);
+        const timer = setInterval(() => loadCustomerData(token), 8000);
+        return () => clearInterval(timer);
+    }, [token, loadCustomerData]);
 
     // Auto-estimate when both map pins are set
     useEffect(() => {
@@ -81,67 +156,91 @@ export default function SarhRidersOrderPage() {
         const runEstimate = async () => {
             setEstimating(true);
             try {
-                const res = await fetch(`${API_BASE}/riders/public/estimate`, {
+                const data = await customerFetch('/public/estimate', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ city: 'aswan', pickupCoords, dropoffCoords })
                 });
-                const data = await res.json();
-                if (!cancelled && res.ok && data.estimate) {
+                if (!cancelled && data.estimate) {
                     setEstimate(data.estimate);
-                    setDeliveryFee((prev) => {
-                        const prevNum = Number(prev) || 0;
-                        return String(Math.max(prevNum, data.estimate.minDeliveryFee));
-                    });
+                    setDeliveryFee((prev) => String(Math.max(Number(prev) || 0, data.estimate.minDeliveryFee)));
                 }
             } catch {
-                // ignore transient error
+                // ignore
             } finally {
                 if (!cancelled) setEstimating(false);
             }
         };
         runEstimate();
         return () => { cancelled = true; };
-    }, [pickupCoords, dropoffCoords]);
+    }, [pickupCoords, dropoffCoords, customerFetch]);
 
-    const fetchTracking = useCallback(async (tk: string) => {
+    const handleAuthSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setErrorMsg(null);
+        setAuthLoading(true);
         try {
-            const res = await fetch(`${API_BASE}/riders/public/orders/${tk}`);
-            const data = await res.json();
-            if (res.ok && data.order) {
-                setTrackedOrder(data.order);
-            } else {
-                localStorage.removeItem(TRACKING_STORAGE_KEY);
-                setTrackingToken(null);
-            }
-        } catch {
-            // ignore offline tick
-        }
-    }, []);
+            const path = authMode === 'login' ? '/customer/login' : '/customer/register';
+            const body = authMode === 'login'
+                ? { phone: authPhone, pin: authPin }
+                : { name: authName, phone: authPhone, pin: authPin, accountType: authAccountType, city: 'aswan' };
 
-    useEffect(() => {
-        if (!trackingToken) return;
-        fetchTracking(trackingToken);
-        const timer = setInterval(() => fetchTracking(trackingToken), 8000);
-        return () => clearInterval(timer);
-    }, [trackingToken, fetchTracking]);
+            const data = await customerFetch(path, { method: 'POST', body: JSON.stringify(body) }, null);
+            localStorage.setItem(CUSTOMER_TOKEN_KEY, data.token);
+            setToken(data.token);
+            setCustomer(data.customer);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تسجيل الدخول');
+        } finally {
+            setAuthLoading(false);
+        }
+    };
+
+    const handleSaveAddress = async (target: 'pickup' | 'dropoff') => {
+        const addr = target === 'pickup' ? pickupAddress : dropoffAddress;
+        const coords = target === 'pickup' ? pickupCoords : dropoffCoords;
+        const label = newAddressLabel.trim() || (target === 'pickup' ? 'عنوان استلام' : 'عنوان توصيل');
+        if (!addr.trim()) {
+            setErrorMsg('اكتب العنوان أولاً قبل حفظه');
+            return;
+        }
+        try {
+            const data = await customerFetch('/customer/addresses', {
+                method: 'POST',
+                body: JSON.stringify({ label, address: addr, coords })
+            });
+            setCustomer((prev) => prev ? { ...prev, savedAddresses: data.savedAddresses } : prev);
+            setNewAddressLabel('');
+            setSuccessMsg(`تم حفظ العنوان «${label}»!`);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ العنوان');
+        }
+    };
+
+    const handleDeleteAddress = async (idx: number) => {
+        try {
+            const data = await customerFetch(`/customer/addresses/${idx}`, { method: 'DELETE' });
+            setCustomer((prev) => prev ? { ...prev, savedAddresses: data.savedAddresses } : prev);
+        } catch {
+            // ignore
+        }
+    };
 
     const handleSubmitOrder = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!customer) return;
         setErrorMsg(null);
         setSuccessMsg(null);
         setSubmitting(true);
         try {
-            const res = await fetch(`${API_BASE}/riders/public/orders`, {
+            await customerFetch('/public/orders', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     city: 'aswan',
-                    requesterType,
+                    requesterType: customer.accountType,
                     serviceType,
-                    merchantName: requesterType === 'merchant' ? merchantName : '',
-                    customerName,
-                    customerPhone,
+                    merchantName: customer.accountType === 'merchant' ? (merchantName || customer.name) : '',
+                    customerName: customer.name,
+                    customerPhone: customer.phone,
                     pickupAddress,
                     pickupCoords,
                     dropoffAddress,
@@ -151,353 +250,484 @@ export default function SarhRidersOrderPage() {
                     notes
                 })
             });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'تعذر إرسال الطلب');
-
-            localStorage.setItem(TRACKING_STORAGE_KEY, data.trackingToken);
-            setTrackingToken(data.trackingToken);
             setSuccessMsg('تم إرسال طلبك لكل طيّاري أسوان المتاحين!');
+            setPickupAddress('');
+            setDropoffAddress('');
+            setNotes('');
+            setActiveTab('orders');
+            if (token) await loadCustomerData(token);
         } catch (err: unknown) {
-            setErrorMsg(err instanceof Error ? err.message : 'حدث خطأ غير متوقع');
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال الطلب');
         } finally {
             setSubmitting(false);
         }
     };
 
-    const handleBoost = async (targetFee: number) => {
-        if (!trackingToken) return;
-        setBoosting(true);
+    const handleBoost = async (trackingToken: string, newFee: number, orderId: string) => {
+        setBusyOrderId(orderId);
         setErrorMsg(null);
         setSuccessMsg(null);
         try {
-            const res = await fetch(`${API_BASE}/riders/public/orders/${trackingToken}/boost`, {
+            const data = await customerFetch(`/public/orders/${trackingToken}/boost`, {
                 method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ newDeliveryFee: targetFee })
+                body: JSON.stringify({ newDeliveryFee: newFee })
             });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'تعذر رفع السعر');
             setSuccessMsg(data.message);
-            setCustomBoost('');
-            await fetchTracking(trackingToken);
+            if (token) await loadCustomerData(token);
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر رفع السعر');
         } finally {
-            setBoosting(false);
+            setBusyOrderId(null);
         }
     };
 
-    const handleNewOrder = () => {
-        localStorage.removeItem(TRACKING_STORAGE_KEY);
-        setTrackingToken(null);
-        setTrackedOrder(null);
+    const handleCancelOrder = async (orderId: string) => {
+        setBusyOrderId(orderId);
         setErrorMsg(null);
-        setSuccessMsg(null);
+        try {
+            await customerFetch(`/customer/orders/${orderId}/cancel`, { method: 'PATCH' });
+            setSuccessMsg('تم إلغاء الطلب بنجاح');
+            if (token) await loadCustomerData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إلغاء الطلب');
+        } finally {
+            setBusyOrderId(null);
+        }
     };
 
-    // Live Tracking Screen
-    if (trackingToken && trackedOrder) {
-        const statusMap: Record<string, { label: string; color: string }> = {
-            pending: { label: 'جاري البحث عن طيّار في أسوان...', color: 'text-amber-400' },
-            accepted: { label: 'طيّار قبل طلبك وفي الطريق للاستلام 🏍️', color: 'text-blue-400' },
-            picked_up: { label: 'تم الاستلام — الطيّار في طريقه إليك 🚀', color: 'text-emerald-400' },
-            delivered: { label: 'تم التسليم بنجاح ✅', color: 'text-emerald-400' },
-            cancelled: { label: 'تم إلغاء الطلب', color: 'text-red-400' }
-        };
-        const st = statusMap[trackedOrder.status] || statusMap.pending;
+    const handleLogout = () => {
+        localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+        setToken(null);
+        setCustomer(null);
+        setOrders([]);
+    };
 
+    // Auth Screen (10-second Login / Register)
+    if (!token || !customer) {
         return (
-            <div dir="rtl" className="min-h-screen bg-slate-950 text-white p-4 flex items-center justify-center">
-                <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <div className="text-xs text-slate-400">كود المتابعة</div>
-                            <div className="font-mono text-lg font-bold text-amber-400">{trackedOrder.orderCode}</div>
+            <div dir="rtl" className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
+                <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+                    <div className="flex items-center justify-center gap-3 mb-6">
+                        <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
+                            <Bike className="w-7 h-7 text-amber-400" />
                         </div>
-                        <button
-                            onClick={() => fetchTracking(trackingToken)}
-                            className="p-2 rounded-xl bg-slate-800 text-slate-300"
-                            title="تحديث"
-                        >
-                            <RefreshCw className="w-4 h-4" />
-                        </button>
+                        <div>
+                            <h1 className="text-xl font-bold text-white">اطلب طيّار — صَرْح أسوان</h1>
+                            <p className="text-xs text-slate-400">سجّل في 10 ثواني واطلب طيّارك بضغطة</p>
+                        </div>
                     </div>
 
-                    <div className={`p-4 rounded-xl bg-slate-950 border border-slate-800 text-center font-bold ${st.color}`}>
-                        {st.label}
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl mb-5">
+                        <button
+                            type="button"
+                            onClick={() => { setAuthMode('login'); setErrorMsg(null); }}
+                            className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${authMode === 'login' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                        >
+                            <LogIn className="w-4 h-4" /> تسجيل دخول
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { setAuthMode('register'); setErrorMsg(null); }}
+                            className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${authMode === 'register' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                        >
+                            <UserPlus className="w-4 h-4" /> حساب جديد
+                        </button>
                     </div>
 
                     {errorMsg && (
-                        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+                        <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-sm flex items-center gap-2">
                             <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
                         </div>
                     )}
-                    {successMsg && (
-                        <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
-                            <CheckCircle2 className="w-4 h-4 shrink-0" /> {successMsg}
-                        </div>
-                    )}
 
-                    <div className="grid grid-cols-2 gap-3 text-center">
-                        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                            <div className="text-xs text-slate-400">أجر التوصيل الحالي</div>
-                            <div className="text-xl font-bold text-emerald-400">{trackedOrder.deliveryFee} ج.م</div>
-                        </div>
-                        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                            <div className="text-xs text-slate-400">المسافة</div>
-                            <div className="text-xl font-bold text-white">
-                                {trackedOrder.distanceKm > 0 ? `${trackedOrder.distanceKm} كم` : 'أسوان'}
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Rider Info Card once accepted */}
-                    {trackedOrder.rider && (
-                        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between">
-                            <div>
-                                <div className="text-xs text-emerald-300">الطيّار المسؤول عن طلبك</div>
-                                <div className="font-bold text-base text-white mt-0.5">{trackedOrder.rider.name}</div>
-                                <div className="text-xs text-slate-300">{trackedOrder.rider.phone}</div>
-                            </div>
-                            <a
-                                href={`tel:${trackedOrder.rider.phone}`}
-                                className="px-4 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm flex items-center gap-1.5"
-                            >
-                                <Phone className="w-4 h-4" /> اتصال
-                            </a>
-                        </div>
-                    )}
-
-                    {/* Boost Fare while pending */}
-                    {trackedOrder.status === 'pending' && (
-                        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-3">
-                            <div className="text-sm font-bold text-amber-300 flex items-center gap-1.5">
-                                <Flame className="w-4 h-4" /> عايز طيّار يقبل أسرع؟ زوّد السعر (Boost)
-                            </div>
-                            <div className="grid grid-cols-3 gap-2">
-                                {[5, 10, 20].map((inc) => (
+                    <form onSubmit={handleAuthSubmit} className="space-y-4">
+                        {authMode === 'register' && (
+                            <>
+                                <div className="grid grid-cols-2 gap-2">
                                     <button
-                                        key={inc}
-                                        disabled={boosting}
-                                        onClick={() => handleBoost(trackedOrder.deliveryFee + inc)}
-                                        className="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-sm"
+                                        type="button"
+                                        onClick={() => setAuthAccountType('customer')}
+                                        className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${authAccountType === 'customer' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
                                     >
-                                        +{inc} ج.م
+                                        <User className="w-4 h-4" /> عميل
                                     </button>
-                                ))}
-                            </div>
-                            <div className="flex gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setAuthAccountType('merchant')}
+                                        className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${authAccountType === 'merchant' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                                    >
+                                        <Store className="w-4 h-4" /> محل / مطعم / صيدلية
+                                    </button>
+                                </div>
                                 <input
-                                    type="number"
-                                    min={trackedOrder.deliveryFee + 5}
-                                    max={1000}
-                                    value={customBoost}
-                                    onChange={(e) => setCustomBoost(e.target.value)}
-                                    placeholder={`أو اكتب مبلغ أعلى من ${trackedOrder.deliveryFee + 4}`}
-                                    className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm"
+                                    required
+                                    value={authName}
+                                    onChange={(e) => setAuthName(e.target.value)}
+                                    placeholder={authAccountType === 'merchant' ? 'اسم المحل أو المطعم *' : 'اسمك بالكامل *'}
+                                    className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
                                 />
-                                <button
-                                    disabled={boosting || !customBoost}
-                                    onClick={() => handleBoost(Number(customBoost))}
-                                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold text-sm"
-                                >
-                                    رفع
-                                </button>
-                            </div>
-                        </div>
-                    )}
+                            </>
+                        )}
 
-                    {['delivered', 'cancelled'].includes(trackedOrder.status) && (
+                        <input
+                            required
+                            type="tel"
+                            value={authPhone}
+                            onChange={(e) => setAuthPhone(e.target.value)}
+                            placeholder="رقم الموبايل (01xxxxxxxxx) *"
+                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                        />
+
+                        <input
+                            required
+                            type="password"
+                            inputMode="numeric"
+                            minLength={4}
+                            maxLength={6}
+                            value={authPin}
+                            onChange={(e) => setAuthPin(e.target.value)}
+                            placeholder="الرقم السري PIN (4 إلى 6 أرقام) *"
+                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm tracking-widest"
+                        />
+
                         <button
-                            onClick={handleNewOrder}
-                            className="w-full py-3 rounded-xl bg-amber-500 text-slate-950 font-bold text-sm flex items-center justify-center gap-1.5"
+                            type="submit"
+                            disabled={authLoading}
+                            className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-base"
                         >
-                            <PlusCircle className="w-4 h-4" /> طلب مشوار / توصيل جديد
+                            {authLoading ? 'جاري الدخول...' : authMode === 'login' ? 'دخول' : 'إنشاء الحساب والبدء فوراً'}
                         </button>
-                    )}
+                    </form>
                 </div>
             </div>
         );
     }
 
     const minAllowed = estimate?.minDeliveryFee ?? 35;
+    const statusLabels: Record<string, { label: string; cls: string }> = {
+        pending: { label: 'جاري البحث عن طيّار...', cls: 'bg-amber-500/20 text-amber-300' },
+        accepted: { label: 'الطيّار في الطريق للاستلام 🏍️', cls: 'bg-blue-500/20 text-blue-300' },
+        picked_up: { label: 'تم الاستلام — جاري التوصيل 🚀', cls: 'bg-emerald-500/20 text-emerald-300' },
+        delivered: { label: 'تم التسليم ✅', cls: 'bg-emerald-500/15 text-emerald-400' },
+        cancelled: { label: 'ملغي', cls: 'bg-red-500/15 text-red-400' }
+    };
 
     return (
-        <div dir="rtl" className="min-h-screen bg-slate-950 text-white p-4 pb-16">
-            <div className="max-w-lg mx-auto space-y-5">
-                <div className="flex items-center gap-3 pt-2">
-                    <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
-                        <Bike className="w-6 h-6 text-amber-400" />
+        <div dir="rtl" className="min-h-screen bg-slate-950 text-white pb-16">
+            <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
+                        <Bike className="w-5 h-5 text-amber-400" />
                     </div>
                     <div>
-                        <h1 className="text-xl font-bold">اطلب طيّار — صَرْح Riders أسوان</h1>
-                        <p className="text-xs text-slate-400">مركز أسوان بالكامل (من صحاري لحد دراو) • تسعيرة عادلة بالكيلو</p>
+                        <div className="font-bold text-sm leading-tight">{customer.name}</div>
+                        <div className="text-[11px] text-slate-400">
+                            {customer.accountType === 'merchant' ? 'حساب محل / مطعم' : 'حساب عميل'} • أسوان
+                        </div>
                     </div>
                 </div>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={() => token && loadCustomerData(token)}
+                        className="p-2 rounded-xl bg-slate-800 text-slate-300"
+                        title="تحديث"
+                    >
+                        <RefreshCw className="w-4 h-4" />
+                    </button>
+                    <button
+                        onClick={handleLogout}
+                        className="p-2 rounded-xl bg-slate-800 text-red-400"
+                        title="خروج"
+                    >
+                        <LogOut className="w-4 h-4" />
+                    </button>
+                </div>
+            </header>
 
+            <main className="max-w-lg mx-auto p-4 space-y-4">
                 {errorMsg && (
                     <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-sm flex items-center gap-2">
                         <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
                     </div>
                 )}
-
-                <form onSubmit={handleSubmitOrder} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
-                    {/* Requester & Service Type */}
-                    <div className="grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setRequesterType('customer')}
-                            className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${
-                                requesterType === 'customer' ? 'bg-amber-500 text-slate-950' : 'bg-slate-950 text-slate-400 border border-slate-800'
-                            }`}
-                        >
-                            <User className="w-4 h-4" /> زبون عادي
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setRequesterType('merchant')}
-                            className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${
-                                requesterType === 'merchant' ? 'bg-amber-500 text-slate-950' : 'bg-slate-950 text-slate-400 border border-slate-800'
-                            }`}
-                        >
-                            <Store className="w-4 h-4" /> مطعم / صيدلية / محل
-                        </button>
+                {successMsg && (
+                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-sm flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" /> {successMsg}
                     </div>
+                )}
 
-                    <div className="grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setServiceType('delivery')}
-                            className={`py-2 rounded-xl text-xs font-bold ${
-                                serviceType === 'delivery' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'
-                            }`}
-                        >
-                            📦 توصيل طلب / أكل / دواء
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setServiceType('ride')}
-                            className={`py-2 rounded-xl text-xs font-bold ${
-                                serviceType === 'ride' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'
-                            }`}
-                        >
-                            🏍️ مشوار راكب موتوسيكل
-                        </button>
-                    </div>
+                {/* Tabs */}
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-900 border border-slate-800 rounded-xl">
+                    <button
+                        onClick={() => setActiveTab('new')}
+                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${activeTab === 'new' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                    >
+                        <PlusCircle className="w-4 h-4" /> طلب جديد
+                    </button>
+                    <button
+                        onClick={() => setActiveTab('orders')}
+                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${activeTab === 'orders' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                    >
+                        <Clock className="w-4 h-4" /> طلباتي ({orders.length})
+                    </button>
+                </div>
 
-                    {/* Interactive Free Map */}
-                    <AswanMapPicker
-                        pickupCoords={pickupCoords}
-                        dropoffCoords={dropoffCoords}
-                        onChangePickup={setPickupCoords}
-                        onChangeDropoff={setDropoffCoords}
-                    />
+                {activeTab === 'new' && (
+                    <form onSubmit={handleSubmitOrder} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setServiceType('delivery')}
+                                className={`py-2 rounded-xl text-xs font-bold ${serviceType === 'delivery' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                            >
+                                📦 توصيل طلب / أكل / دواء
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setServiceType('ride')}
+                                className={`py-2 rounded-xl text-xs font-bold ${serviceType === 'ride' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                            >
+                                🏍️ مشوار راكب موتوسيكل
+                            </button>
+                        </div>
 
-                    {/* Estimate Summary */}
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-                        <div>
-                            <div className="text-xs text-slate-400">
-                                {estimating ? 'جاري حساب المسافة...' : estimate ? `المسافة: ${estimate.distanceKm} كم (${estimate.pricePerKm} ج.م/كم)` : 'حدد النقطتين على الخريطة لحساب المسافة'}
+                        {/* Saved Addresses Quick Pick */}
+                        {customer.savedAddresses && customer.savedAddresses.length > 0 && (
+                            <div className="space-y-1.5">
+                                <div className="text-xs text-slate-400 flex items-center gap-1">
+                                    <Bookmark className="w-3.5 h-3.5 text-amber-400" /> عناوينك المحفوظة (اضغط للاستلام أو التوصيل):
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    {customer.savedAddresses.map((addr, idx) => (
+                                        <div key={idx} className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setPickupAddress(addr.address);
+                                                    if (addr.coords?.lat && addr.coords?.lng) {
+                                                        setPickupCoords({ lat: addr.coords.lat, lng: addr.coords.lng });
+                                                    }
+                                                }}
+                                                className="text-amber-400 font-bold hover:underline"
+                                                title="استخدام كعنوان استلام"
+                                            >
+                                                {addr.label} (استلام)
+                                            </button>
+                                            <span className="text-slate-600">|</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setDropoffAddress(addr.address);
+                                                    if (addr.coords?.lat && addr.coords?.lng) {
+                                                        setDropoffCoords({ lat: addr.coords.lat, lng: addr.coords.lng });
+                                                    }
+                                                }}
+                                                className="text-emerald-400 font-bold hover:underline"
+                                                title="استخدام كعنوان توصيل"
+                                            >
+                                                توصيل
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteAddress(idx)}
+                                                className="text-slate-500 hover:text-red-400 mr-1"
+                                            >
+                                                <Trash2 className="w-3 h-3" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
-                            {estimate && estimate.surchargeAmount > 0 && (
-                                <div className="text-[11px] text-amber-400 mt-0.5">
-                                    + إضافة منطقة {estimate.surchargeZoneName}: {estimate.surchargeAmount} ج.م
+                        )}
+
+                        <AswanMapPicker
+                            pickupCoords={pickupCoords}
+                            dropoffCoords={dropoffCoords}
+                            onChangePickup={setPickupCoords}
+                            onChangeDropoff={setDropoffCoords}
+                        />
+
+                        <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+                            <div>
+                                <div className="text-xs text-slate-400">
+                                    {estimating ? 'جاري حساب المسافة...' : estimate ? `المسافة: ${estimate.distanceKm} كم (${estimate.pricePerKm} ج.م/كم)` : 'حدد النقطتين على الخريطة لحساب المسافة'}
+                                </div>
+                                {estimate && estimate.surchargeAmount > 0 && (
+                                    <div className="text-[11px] text-amber-400 mt-0.5">
+                                        + إضافة منطقة {estimate.surchargeZoneName}: {estimate.surchargeAmount} ج.م
+                                    </div>
+                                )}
+                            </div>
+                            <div className="text-left">
+                                <div className="text-[11px] text-slate-400">الحد الأدنى</div>
+                                <div className="text-lg font-bold text-emerald-400">{minAllowed} ج.م</div>
+                            </div>
+                        </div>
+
+                        {customer.accountType === 'merchant' && (
+                            <input
+                                value={merchantName}
+                                onChange={(e) => setMerchantName(e.target.value)}
+                                placeholder="اسم المحل / المطعم"
+                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            />
+                        )}
+
+                        <input
+                            required
+                            value={pickupAddress}
+                            onChange={(e) => setPickupAddress(e.target.value)}
+                            placeholder="عنوان الاستلام + علامة مميزة *"
+                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                        />
+
+                        <input
+                            required
+                            value={dropoffAddress}
+                            onChange={(e) => setDropoffAddress(e.target.value)}
+                            placeholder="عنوان التوصيل + علامة مميزة *"
+                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                        />
+
+                        {/* Quick Save Address */}
+                        <div className="flex gap-2">
+                            <input
+                                value={newAddressLabel}
+                                onChange={(e) => setNewAddressLabel(e.target.value)}
+                                placeholder="احفظ العنوان باسم (مثال: البيت / المحل)"
+                                className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => handleSaveAddress('pickup')}
+                                className="px-3 py-2 rounded-xl bg-slate-800 text-amber-400 text-xs font-bold"
+                            >
+                                حفظ الاستلام
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <label className="block text-[11px] text-slate-400 mb-1">سعرك للتوصيل (الحد الأدنى {minAllowed} ج.م)</label>
+                                <input
+                                    required
+                                    type="number"
+                                    min={minAllowed}
+                                    max={1000}
+                                    value={deliveryFee}
+                                    onChange={(e) => setDeliveryFee(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-400 font-bold text-base"
+                                />
+                            </div>
+                            {serviceType === 'delivery' && (
+                                <div>
+                                    <label className="block text-[11px] text-slate-400 mb-1">قيمة الطلب للتحصيل (اختياري)</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={orderAmount}
+                                        onChange={(e) => setOrderAmount(e.target.value)}
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                                    />
                                 </div>
                             )}
                         </div>
-                        <div className="text-left">
-                            <div className="text-[11px] text-slate-400">الحد الأدنى</div>
-                            <div className="text-lg font-bold text-emerald-400">{minAllowed} ج.م</div>
-                        </div>
-                    </div>
 
-                    {requesterType === 'merchant' && (
-                        <input
-                            required
-                            value={merchantName}
-                            onChange={(e) => setMerchantName(e.target.value)}
-                            placeholder="اسم المطعم / الصيدلية / المحل *"
-                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                        <textarea
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            placeholder="ملاحظات للطيّار..."
+                            rows={2}
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
                         />
-                    )}
 
-                    <input
-                        required
-                        value={pickupAddress}
-                        onChange={(e) => setPickupAddress(e.target.value)}
-                        placeholder="عنوان الاستلام + علامة مميزة (مثال: أطلس قدام صيدلية كذا) *"
-                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                    />
+                        <button
+                            type="submit"
+                            disabled={submitting}
+                            className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-base"
+                        >
+                            {submitting ? 'جاري إرسال الطلب...' : `اطلب طيّار الآن (${deliveryFee} ج.م)`}
+                        </button>
+                    </form>
+                )}
 
-                    <input
-                        required
-                        value={dropoffAddress}
-                        onChange={(e) => setDropoffAddress(e.target.value)}
-                        placeholder="عنوان التوصيل + علامة مميزة *"
-                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                    />
-
-                    <div className="grid grid-cols-2 gap-3">
-                        <input
-                            value={customerName}
-                            onChange={(e) => setCustomerName(e.target.value)}
-                            placeholder="اسمك"
-                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                        />
-                        <input
-                            required
-                            type="tel"
-                            value={customerPhone}
-                            onChange={(e) => setCustomerPhone(e.target.value)}
-                            placeholder="موبايلك (01xxxxxxxxx) *"
-                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                        />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <label className="block text-[11px] text-slate-400 mb-1">سعرك للتوصيل (الحد الأدنى {minAllowed} ج.م)</label>
-                            <input
-                                required
-                                type="number"
-                                min={minAllowed}
-                                max={1000}
-                                value={deliveryFee}
-                                onChange={(e) => setDeliveryFee(e.target.value)}
-                                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-400 font-bold text-base"
-                            />
-                        </div>
-                        {serviceType === 'delivery' && (
-                            <div>
-                                <label className="block text-[11px] text-slate-400 mb-1">قيمة الطلب للتحصيل (اختياري)</label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={orderAmount}
-                                    onChange={(e) => setOrderAmount(e.target.value)}
-                                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                                />
+                {activeTab === 'orders' && (
+                    <div className="space-y-3">
+                        {orders.length === 0 ? (
+                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400">
+                                لا توجد طلبات بعد — ابدأ أول طلب من تاب «طلب جديد».
                             </div>
+                        ) : (
+                            orders.map((order) => {
+                                const st = statusLabels[order.status] || statusLabels.pending;
+                                return (
+                                    <div key={order._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-amber-400 font-bold">
+                                                {order.orderCode}
+                                            </span>
+                                            <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${st.cls}`}>
+                                                {st.label}
+                                            </span>
+                                        </div>
+
+                                        <div className="text-xs text-slate-300 space-y-1">
+                                            <div><strong>من:</strong> {order.pickupAddress}</div>
+                                            <div><strong>إلى:</strong> {order.dropoffAddress}</div>
+                                            <div className="text-emerald-400 font-bold">
+                                                التوصيل: {order.deliveryFee} ج.م {order.distanceKm > 0 ? `• ${order.distanceKm} كم` : ''}
+                                            </div>
+                                        </div>
+
+                                        {order.riderId && ['accepted', 'picked_up', 'delivered'].includes(order.status) && (
+                                            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between">
+                                                <div>
+                                                    <div className="text-[11px] text-emerald-300">الطيّار</div>
+                                                    <div className="font-bold text-sm">{order.riderId.name}</div>
+                                                    <div className="text-xs text-slate-300">{order.riderId.phone}</div>
+                                                </div>
+                                                <a
+                                                    href={`tel:${order.riderId.phone}`}
+                                                    className="px-3 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-1"
+                                                >
+                                                    <Phone className="w-3.5 h-3.5" /> اتصال
+                                                </a>
+                                            </div>
+                                        )}
+
+                                        {order.status === 'pending' && (
+                                            <div className="pt-1 space-y-2">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-xs text-amber-300 font-bold flex items-center gap-1">
+                                                        <Flame className="w-3.5 h-3.5" /> Boost:
+                                                    </span>
+                                                    {[5, 10, 20].map((inc) => (
+                                                        <button
+                                                            key={inc}
+                                                            disabled={busyOrderId === order._id}
+                                                            onClick={() => handleBoost(order.trackingToken, order.deliveryFee + inc, order._id)}
+                                                            className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold"
+                                                        >
+                                                            +{inc} ج.م
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <button
+                                                    disabled={busyOrderId === order._id}
+                                                    onClick={() => handleCancelOrder(order._id)}
+                                                    className="text-xs text-red-400 hover:text-red-300 flex items-center gap-1"
+                                                >
+                                                    <XCircle className="w-3.5 h-3.5" /> إلغاء الطلب
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })
                         )}
                     </div>
-
-                    <textarea
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder="تفاصيل إضافية للطيّار..."
-                        rows={2}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                    />
-
-                    <button
-                        type="submit"
-                        disabled={submitting}
-                        className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-base transition"
-                    >
-                        {submitting ? 'جاري إرسال الطلب...' : `اطلب طيّار الآن (${deliveryFee} ج.م)`}
-                    </button>
-                </form>
-            </div>
+                )}
+            </main>
         </div>
     );
 }

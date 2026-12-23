@@ -49,16 +49,27 @@ interface OverviewStats {
     pendingRiders: number;
     activeRiders: number;
     onlineRiders: number;
+    totalCustomers?: number;
     pendingOrders: number;
     activeOrders: number;
     deliveredOrders: number;
 }
 
+interface CustomerItem {
+    _id: string;
+    name: string;
+    phone: string;
+    accountType: 'customer' | 'merchant';
+    status: 'active' | 'blocked';
+    orderStats?: { total: number; delivered: number; cancelled: number };
+}
+
 export default function SarhRidersAdminPage() {
-    const [tab, setTab] = useState<'orders' | 'riders'>('orders');
+    const [tab, setTab] = useState<'orders' | 'riders' | 'customers'>('orders');
     const [stats, setStats] = useState<OverviewStats | null>(null);
     const [riders, setRiders] = useState<RiderItem[]>([]);
     const [orders, setOrders] = useState<OrderItem[]>([]);
+    const [customers, setCustomers] = useState<CustomerItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [pricePerKm, setPricePerKm] = useState('10');
@@ -99,6 +110,7 @@ export default function SarhRidersAdminPage() {
             setStats(data.stats);
             setRiders(data.riders || []);
             setOrders(data.orders || []);
+            setCustomers(data.customers || []);
             if (data.config) {
                 setPricePerKm(String(data.config.pricePerKm ?? 10));
                 setMinDeliveryFee(String(data.config.minDeliveryFee ?? 35));
@@ -183,6 +195,18 @@ export default function SarhRidersAdminPage() {
             await loadOverview();
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر حظر الرقم');
+        }
+    };
+
+    const handleCustomerStatus = async (customerId: string, status: 'active' | 'blocked') => {
+        try {
+            await adminFetch(`/customers/${customerId}/status`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status })
+            });
+            await loadOverview();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث حالة العميل');
         }
     };
 
@@ -313,6 +337,12 @@ export default function SarhRidersAdminPage() {
                         className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'riders' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
                     >
                         <Users className="w-4 h-4" /> الطيّارون ({riders.length})
+                    </button>
+                    <button
+                        onClick={() => setTab('customers')}
+                        className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'customers' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
+                    >
+                        <Users className="w-4 h-4" /> العملاء ({customers.length})
                     </button>
                 </div>
 
@@ -482,6 +512,51 @@ export default function SarhRidersAdminPage() {
                                 </div>
                             </div>
                         ))}
+                    </div>
+                )}
+                {!loading && tab === 'customers' && (
+                    <div className="space-y-3">
+                        {customers.length === 0 ? (
+                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400">
+                                لا يوجد عملاء مسجّلون بعد.
+                            </div>
+                        ) : (
+                            customers.map((c) => (
+                                <div key={c._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-bold">{c.name}</span>
+                                            <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-amber-400">
+                                                {c.accountType === 'merchant' ? 'محل/مطعم' : 'عميل'}
+                                            </span>
+                                            <span className={`text-xs px-2 py-0.5 rounded ${c.status === 'blocked' ? 'bg-red-500/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                                                {c.status === 'blocked' ? 'محظور' : 'نشط'}
+                                            </span>
+                                        </div>
+                                        <div className="text-xs text-slate-400 mt-1">
+                                            {c.phone} • إجمالي: {c.orderStats?.total ?? 0} • مكتمل: {c.orderStats?.delivered ?? 0} • ملغي: {c.orderStats?.cancelled ?? 0}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        {c.status === 'active' ? (
+                                            <button
+                                                onClick={() => handleCustomerStatus(c._id, 'blocked')}
+                                                className="px-3 py-1.5 rounded-xl bg-red-500/20 text-red-300 text-xs font-bold"
+                                            >
+                                                🚫 حظر الحساب
+                                            </button>
+                                        ) : (
+                                            <button
+                                                onClick={() => handleCustomerStatus(c._id, 'active')}
+                                                className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold"
+                                            >
+                                                ✅ فك الحظر
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            ))
+                        )}
                     </div>
                 )}
             </div>
