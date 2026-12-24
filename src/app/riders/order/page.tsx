@@ -1525,15 +1525,19 @@ export default function SarhRidersOrderPage() {
                         ) : (
                             orders.map((order) => {
                                 const st = statusLabels[order.status] || statusLabels.pending;
-                                const isMerchantOrder = Boolean(order.merchantStatus && order.merchantStatus !== 'none');
+                                const isRide = order.serviceType === 'ride';
+                                const isMerchantOrder = !isRide && Boolean(order.merchantStatus && order.merchantStatus !== 'none');
                                 const detailedBanner = (() => {
                                     if (order.status === 'cancelled') {
-                                        return { text: `❌ تم إلغاء الطلب${order.cancelReason ? ` — ${order.cancelReason}` : ''}`, cls: 'bg-red-500/15 border-red-500/35 text-red-300' };
+                                        return { text: `❌ تم إلغاء ${isRide ? 'المشوار' : 'الطلب'}${order.cancelReason ? ` — ${order.cancelReason}` : ''}`, cls: 'bg-red-500/15 border-red-500/35 text-red-300' };
                                     }
                                     if (order.status === 'delivered') {
-                                        return { text: '✅ تم توصيل طلبك بنجاح — بالهنا والشفا!', cls: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' };
+                                        return { text: isRide ? '✅ وصلت بالسلامة — رحلة سعيدة!' : '✅ تم توصيل طلبك بنجاح — بالهنا والشفا!', cls: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' };
                                     }
                                     if (order.status === 'picked_up') {
+                                        if (isRide) {
+                                            return { text: `🚀 رحلتك بدأت الآن مع الكابتن ${order.riderId?.name || ''}`, cls: 'bg-blue-500/15 border-blue-400/40 text-blue-200' };
+                                        }
                                         return {
                                             text: order.selfDeliveredByMerchant
                                                 ? '🚀 طلبك في الطريق إليك الآن بدليفري المطعم الخاص'
@@ -1542,6 +1546,14 @@ export default function SarhRidersOrderPage() {
                                         };
                                     }
                                     if (order.status === 'accepted') {
+                                        if (isRide) {
+                                            return {
+                                                text: order.riderArrivedAt
+                                                    ? `📍 الكابتن ${order.riderId?.name || ''} وصل لنقطة الركوب`
+                                                    : `🏍️ الكابتن ${order.riderId?.name || ''} في طريقه لنقطة الركوب`,
+                                                cls: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-200'
+                                            };
+                                        }
                                         return {
                                             text: order.riderArrivedAt
                                                 ? `📍 الكابتن ${order.riderId?.name || ''} وصل المطعم لاستلام طلبك`
@@ -1564,7 +1576,7 @@ export default function SarhRidersOrderPage() {
                                     if (order.merchantStatus === 'ready') {
                                         return { text: '📦 طلبك جاهز في المطعم وبانتظار كابتن للاستلام...', cls: 'bg-blue-500/15 border-blue-500/35 text-blue-200' };
                                     }
-                                    return { text: '🔍 جاري البحث عن أقرب طيّار في أسوان...', cls: 'bg-amber-500/10 border-amber-500/25 text-amber-200' };
+                                    return { text: isRide ? '🔍 جاري البحث عن أقرب كابتن موتوسيكل لك في أسوان...' : '🔍 جاري البحث عن أقرب طيّار في أسوان...', cls: 'bg-amber-500/10 border-amber-500/25 text-amber-200' };
                                 })();
                                 return (
                                     <div key={order._id} className="go-slide-up bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
@@ -1589,10 +1601,10 @@ export default function SarhRidersOrderPage() {
                                         </div>
 
                                         <div className="text-xs text-slate-300 space-y-1">
-                                            <div><strong>من:</strong> {order.pickupAddress}</div>
-                                            <div><strong>إلى:</strong> {order.dropoffAddress}</div>
+                                            <div><strong>{isRide ? 'نقطة الركوب:' : 'من:'}</strong> {order.pickupAddress}</div>
+                                            <div><strong>{isRide ? 'الوجهة:' : 'إلى:'}</strong> {order.dropoffAddress}</div>
                                             <div className="text-emerald-400 font-bold">
-                                                أجر التوصيل: {order.deliveryFee} ج.م
+                                                {isRide ? 'أجر المشوار:' : 'أجر التوصيل:'} {order.deliveryFee} ج.م
                                             </div>
                                         </div>
 
@@ -1689,7 +1701,9 @@ export default function SarhRidersOrderPage() {
                                                 : (order.status === 'pending' ? 0 : order.status === 'accepted' ? 1 : order.status === 'picked_up' ? 2 : 3);
                                             const steps = isMerchantOrder
                                                 ? ['بانتظار المطعم', 'تجهيز / كابتن', 'في الطريق إليك', 'وصل']
-                                                : ['بحث', 'في الطريق', 'استلم', 'وصل'];
+                                                : isRide
+                                                    ? ['بحث', 'في الطريق إليك', 'الرحلة بدأت', 'وصلت بالسلامة']
+                                                    : ['بحث', 'في الطريق', 'استلم', 'وصل'];
                                             return (
                                                 <div className="grid grid-cols-4 gap-1 pt-1">
                                                     {steps.map((label, idx) => (
