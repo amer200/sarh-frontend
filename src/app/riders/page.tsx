@@ -39,6 +39,7 @@ interface RiderProfile {
 interface DeliveryOrder {
     _id: string;
     orderCode: string;
+    serviceType?: string;
     city: string;
     zone: string;
     merchantName: string;
@@ -801,18 +802,27 @@ export default function SarhRidersAppPage() {
                                     )}
 
                                     <div className="space-y-2 text-sm">
+                                        {order.serviceType === 'ride' && (
+                                            <span className="inline-block text-xs px-2.5 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-300 font-bold">
+                                                🏍️ مشوار راكب
+                                            </span>
+                                        )}
                                         <div className="flex items-start gap-2 text-slate-300">
                                             <MapPin className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
-                                            <span><strong>استلام:</strong> {order.pickupAddress}</span>
+                                            <span><strong>{order.serviceType === 'ride' ? 'نقطة الركوب:' : 'استلام:'}</strong> {order.pickupAddress}</span>
                                         </div>
                                         <div className="flex items-start gap-2 text-slate-300">
                                             <Navigation className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
-                                            <span><strong>توصيل:</strong> {order.dropoffAddress}</span>
+                                            <span><strong>{order.serviceType === 'ride' ? 'الوجهة:' : 'توصيل:'}</strong> {order.dropoffAddress}</span>
                                         </div>
                                     </div>
 
                                     <div className="flex items-center justify-between text-xs text-slate-400 pt-1 border-t border-slate-800">
-                                        {order.paymentMethod === 'prepaid' ? (
+                                        {order.serviceType === 'ride' ? (
+                                            <span className="px-2.5 py-1 rounded-lg bg-purple-500/15 border border-purple-400/30 text-purple-200 font-bold w-full text-center">
+                                                🏍️ مشوار راكب — الأجر: {order.deliveryFee} ج.م كاش
+                                            </span>
+                                        ) : order.paymentMethod === 'prepaid' ? (
                                             <span className="px-2.5 py-1 rounded-lg bg-blue-500/15 border border-blue-400/30 text-blue-300 font-bold w-full text-center">
                                                 ✅ الأكل مدفوع مسبقاً — حصّل أجر التوصيل فقط ({order.deliveryFee} ج.م)
                                             </span>
@@ -865,7 +875,7 @@ export default function SarhRidersAppPage() {
 
                                 <div className="space-y-2 text-sm">
                                     <div className="flex items-start justify-between gap-2">
-                                        <span className="text-slate-300"><strong>استلام:</strong> {order.pickupAddress}</span>
+                                        <span className="text-slate-300"><strong>{order.serviceType === 'ride' ? 'نقطة الركوب:' : 'استلام:'}</strong> {order.pickupAddress}</span>
                                         <a
                                             href={buildMapsUrl(order.pickupAddress, order.pickupMapsUrl)}
                                             target="_blank"
@@ -876,7 +886,7 @@ export default function SarhRidersAppPage() {
                                         </a>
                                     </div>
                                     <div className="flex items-start justify-between gap-2">
-                                        <span className="text-slate-300"><strong>توصيل:</strong> {order.dropoffAddress}</span>
+                                        <span className="text-slate-300"><strong>{order.serviceType === 'ride' ? 'الوجهة:' : 'توصيل:'}</strong> {order.dropoffAddress}</span>
                                         <a
                                             href={buildMapsUrl(order.dropoffAddress, order.dropoffMapsUrl)}
                                             target="_blank"
@@ -924,7 +934,7 @@ export default function SarhRidersAppPage() {
                                                 disabled={busyOrderId === order._id}
                                                 className="w-full py-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold text-xs"
                                             >
-                                                📍 وصلت المطعم (بدء عدّاد الانتظار)
+                                                {order.serviceType === 'ride' ? '📍 وصلت للراكب (بدء عدّاد الانتظار)' : '📍 وصلت المطعم (بدء عدّاد الانتظار)'}
                                             </button>
                                         ) : (() => {
                                             const waitedSecs = Math.max(0, Math.floor((nowTick - new Date(order.riderArrivedAt).getTime()) / 1000));
@@ -961,7 +971,7 @@ export default function SarhRidersAppPage() {
                                             disabled={busyOrderId === order._id}
                                             className="w-full py-3 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-bold text-sm"
                                         >
-                                            تأكيد استلام الأوردر من المحل
+                                            {order.serviceType === 'ride' ? 'بدء الرحلة مع الراكب 🏍️' : 'تأكيد استلام الأوردر من المحل'}
                                         </button>
                                     </div>
                                 ) : (
@@ -970,7 +980,7 @@ export default function SarhRidersAppPage() {
                                         disabled={busyOrderId === order._id}
                                         className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm"
                                     >
-                                        تأكيد تسليم الأوردر للعميل ✅
+                                        {order.serviceType === 'ride' ? 'إنهاء الرحلة (تم الوصول) ✅' : 'تأكيد تسليم الأوردر للعميل ✅'}
                                     </button>
                                 )}
 
