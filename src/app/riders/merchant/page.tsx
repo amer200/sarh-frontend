@@ -38,6 +38,8 @@ interface MerchantProfile {
     phone: string;
     address: string;
     isOpen: boolean;
+    instapayHandle?: string;
+    walletPhone?: string;
     menu: MenuItem[];
 }
 
@@ -52,6 +54,8 @@ interface MerchantOrder {
     notes?: string;
     orderAmount: number;
     deliveryFee: number;
+    paymentMethod?: string;
+    paymentReference?: string;
     merchantStatus: 'none' | 'pending_merchant' | 'preparing' | 'ready' | 'rejected';
     status: string;
     prepMinutes?: number;
@@ -81,6 +85,9 @@ export default function SarhGoMerchantPage() {
     const [itemName, setItemName] = useState('');
     const [itemPrice, setItemPrice] = useState('');
     const [itemCategory, setItemCategory] = useState('رئيسي');
+    const [instapayInput, setInstapayInput] = useState('');
+    const [walletInput, setWalletInput] = useState('');
+    const paymentInitRef = useRef(false);
 
     const seenPendingRef = useRef<Set<string>>(new Set());
     const seenArrivedRef = useRef<Set<string>>(new Set());
@@ -172,6 +179,11 @@ export default function SarhGoMerchantPage() {
         try {
             const data = await mFetch('/merchant/orders', {}, tk);
             setMerchant(data.merchant);
+            if (!paymentInitRef.current && data.merchant) {
+                setInstapayInput(data.merchant.instapayHandle || '');
+                setWalletInput(data.merchant.walletPhone || '');
+                paymentInitRef.current = true;
+            }
             setFreeOnlineRiders(Number(data.freeOnlineRiders || 0));
             const nextOrders: MerchantOrder[] = data.orders || [];
             if (initDoneRef.current) {
@@ -316,6 +328,22 @@ export default function SarhGoMerchantPage() {
             setSuccessMsg('تمت إضافة الصنف للمنيو ✅');
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ المنيو');
+        }
+    };
+
+    const handleSavePaymentSettings = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setErrorMsg(null);
+        try {
+            playGoSfx('success');
+            const data = await mFetch('/merchant/payment', {
+                method: 'PATCH',
+                body: JSON.stringify({ instapayHandle: instapayInput, walletPhone: walletInput })
+            });
+            setMerchant(data.merchant);
+            setSuccessMsg(data.message || 'تم حفظ بيانات الدفع المسبق بنجاح ✅');
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ بيانات الدفع');
         }
     };
 
@@ -494,6 +522,14 @@ export default function SarhGoMerchantPage() {
                 {o.notes && (
                     <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 px-3 py-2 rounded-xl">
                         ملاحظات العميل: {o.notes}
+                    </div>
+                )}
+
+                {/* Prepaid Verification Banner */}
+                {o.paymentMethod === 'prepaid' && (
+                    <div className="p-3 rounded-xl bg-blue-500/15 border border-blue-400/40 text-xs text-blue-200 space-y-1">
+                        <div className="font-black text-blue-300">💳 مدفوع مسبقاً (InstaPay / محفظة)</div>
+                        <div>مرجع التحويل: <strong className="text-white font-mono">{o.paymentReference || '—'}</strong> — تأكد من وصول التحويل قبل بدء التجهيز.</div>
                     </div>
                 )}
 
@@ -741,6 +777,18 @@ export default function SarhGoMerchantPage() {
                 {/* Tab: Smart Menu with Instant Toggle */}
                 {tab === 'menu' && (
                     <div className="space-y-4">
+                        <form onSubmit={handleSavePaymentSettings} className="bg-slate-900 border border-blue-500/30 rounded-2xl p-4 space-y-3">
+                            <div className="text-sm font-bold text-blue-400">💳 بيانات الدفع المسبق (InstaPay / محفظة إلكترونية)</div>
+                            <p className="text-[11px] text-slate-400">تظهر للعملاء كخيار دفع مباشر، وتصبح إجبارية تلقائياً للعميل الجديد فوق 300 ج.م.</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <input value={instapayInput} onChange={(e) => setInstapayInput(e.target.value)} placeholder="عنوان InstaPay (مثال: restaurant@instapay)" className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
+                                <input value={walletInput} onChange={(e) => setWalletInput(e.target.value)} placeholder="رقم المحفظة (فودافون كاش / إلخ)" className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
+                            </div>
+                            <button type="submit" className="w-full py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-xs">
+                                حفظ بيانات الدفع المسبق
+                            </button>
+                        </form>
+
                         <form onSubmit={handleAddMenuItem} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
                             <div className="text-sm font-bold text-emerald-400">إضافة صنف جديد للمنيو</div>
                             <div className="grid grid-cols-2 gap-2">
@@ -798,6 +846,16 @@ export default function SarhGoMerchantPage() {
                     </div>
                 )}
             </main>
+
+            {errorMsg && (
+                <div className="fixed bottom-5 inset-x-4 max-w-md mx-auto z-50 p-3.5 rounded-2xl bg-red-600 text-white shadow-2xl border border-red-400/50 flex items-center justify-between gap-2 text-xs font-bold">
+                    <div className="flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{errorMsg}</span>
+                    </div>
+                    <button onClick={() => setErrorMsg(null)} className="px-2 py-0.5 rounded bg-black/20">✕</button>
+                </div>
+            )}
         </div>
     );
 }

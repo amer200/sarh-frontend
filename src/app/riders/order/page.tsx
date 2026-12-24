@@ -97,6 +97,8 @@ export default function SarhRidersOrderPage() {
         category: string;
         address: string;
         coords?: { lat: number; lng: number };
+        instapayHandle?: string;
+        walletPhone?: string;
         isOpen: boolean;
         menu: Array<{ name: string; price: number; category: string; isAvailable: boolean }>;
     }>>([]);
@@ -108,6 +110,8 @@ export default function SarhRidersOrderPage() {
     const [merchantDropoffCoords, setMerchantDropoffCoords] = useState<LatLng | null>(null);
     const [merchantDropoffSuggestions, setMerchantDropoffSuggestions] = useState<AswanPlace[]>([]);
     const [merchantDeliveryFee, setMerchantDeliveryFee] = useState<number>(35);
+    const [merchantPaymentMethod, setMerchantPaymentMethod] = useState<'cash_on_delivery' | 'prepaid'>('cash_on_delivery');
+    const [merchantPaymentRef, setMerchantPaymentRef] = useState('');
     const suppressPickupSuggestRef = useRef(false);
     const suppressDropoffSuggestRef = useRef(false);
     const prevOrderStatusesRef = useRef<Map<string, string>>(new Map());
@@ -518,7 +522,9 @@ export default function SarhRidersOrderPage() {
                     freeTextOrder,
                     dropoffAddress: merchantDropoff,
                     dropoffCoords: merchantDropoffCoords,
-                    deliveryFee: merchantDeliveryFee
+                    deliveryFee: merchantDeliveryFee,
+                    paymentMethod: merchantPaymentMethod,
+                    paymentReference: merchantPaymentMethod === 'prepaid' ? merchantPaymentRef : ''
                 })
             });
             playGoSfx('accept');
@@ -1090,6 +1096,49 @@ export default function SarhRidersOrderPage() {
                                             </span>
                                             <strong className="text-amber-400">الإجمالي: {cartTotal + merchantDeliveryFee} ج.م</strong>
                                         </div>
+
+                                        {(m.instapayHandle || m.walletPhone) && (
+                                            <div className="p-3 rounded-xl bg-slate-950 border border-blue-500/30 space-y-2.5">
+                                                <div className="text-xs font-bold text-blue-300">طريقة دفع قيمة الأكل للمطعم:</div>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setMerchantPaymentMethod('cash_on_delivery')}
+                                                        className={`py-2 rounded-xl text-xs font-bold border ${merchantPaymentMethod === 'cash_on_delivery' ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}
+                                                    >
+                                                        💵 كاش عند الاستلام
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setMerchantPaymentMethod('prepaid')}
+                                                        className={`py-2 rounded-xl text-xs font-bold border ${merchantPaymentMethod === 'prepaid' ? 'bg-blue-500/20 border-blue-400 text-blue-200' : 'bg-slate-900 border-slate-800 text-slate-400'}`}
+                                                    >
+                                                        💳 InstaPay / محفظة
+                                                    </button>
+                                                </div>
+                                                {cartTotal > 300 && merchantPaymentMethod === 'cash_on_delivery' && (
+                                                    <div className="text-[11px] text-amber-300">
+                                                        💡 ملاحظة: الطلبات فوق 300 ج.م للعميل الجديد تتطلب الدفع المسبق عبر InstaPay أو المحفظة.
+                                                    </div>
+                                                )}
+                                                {merchantPaymentMethod === 'prepaid' && (
+                                                    <div className="space-y-2 pt-1 text-xs">
+                                                        <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-200 space-y-1">
+                                                            {m.instapayHandle && <div>InstaPay: <strong className="text-white font-mono">{m.instapayHandle}</strong></div>}
+                                                            {m.walletPhone && <div>محفظة إلكترونية: <strong className="text-white font-mono">{m.walletPhone}</strong></div>}
+                                                            <div className="text-[11px] text-slate-300">حوّل <strong>{cartTotal} ج.م</strong> للمطعم (والتوصيل {merchantDeliveryFee} ج.م كاش للكابتن).</div>
+                                                        </div>
+                                                        <input
+                                                            required
+                                                            value={merchantPaymentRef}
+                                                            onChange={(e) => setMerchantPaymentRef(e.target.value)}
+                                                            placeholder="أدخل رقم المرجع أو الرقم المحوّل منه *"
+                                                            className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-blue-500/40 text-xs"
+                                                        />
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
 
                                     <button
@@ -1624,6 +1673,16 @@ export default function SarhRidersOrderPage() {
                     </div>
                 )}
             </main>
+
+            {errorMsg && (
+                <div className="fixed bottom-5 inset-x-4 max-w-md mx-auto z-50 p-3.5 rounded-2xl bg-red-600 text-white shadow-2xl border border-red-400/50 flex items-center justify-between gap-2 text-xs font-bold">
+                    <div className="flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{errorMsg}</span>
+                    </div>
+                    <button type="button" onClick={() => setErrorMsg(null)} className="px-2 py-0.5 rounded bg-black/20">✕</button>
+                </div>
+            )}
         </div>
     );
 }
