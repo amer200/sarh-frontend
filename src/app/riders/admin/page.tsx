@@ -85,13 +85,29 @@ interface DisputeItem {
     createdAt: string;
 }
 
+interface MerchantAdminItem {
+    _id: string;
+    name: string;
+    category: string;
+    phone: string;
+    address: string;
+    isOpen: boolean;
+    menu?: Array<{ name: string; price: number }>;
+}
+
 export default function SarhRidersAdminPage() {
-    const [tab, setTab] = useState<'orders' | 'riders' | 'customers' | 'disputes'>('orders');
+    const [tab, setTab] = useState<'orders' | 'riders' | 'customers' | 'disputes' | 'merchants'>('orders');
     const [stats, setStats] = useState<OverviewStats | null>(null);
     const [riders, setRiders] = useState<RiderItem[]>([]);
     const [orders, setOrders] = useState<OrderItem[]>([]);
     const [customers, setCustomers] = useState<CustomerItem[]>([]);
     const [disputes, setDisputes] = useState<DisputeItem[]>([]);
+    const [merchants, setMerchants] = useState<MerchantAdminItem[]>([]);
+    const [mName, setMName] = useState('');
+    const [mCategory, setMCategory] = useState('restaurant');
+    const [mPhone, setMPhone] = useState('');
+    const [mPin, setMPin] = useState('1234');
+    const [mAddress, setMAddress] = useState('');
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [pricePerKm, setPricePerKm] = useState('10');
@@ -172,6 +188,7 @@ export default function SarhRidersAdminPage() {
             setOrders(data.orders || []);
             setCustomers(data.customers || []);
             setDisputes(data.disputes || []);
+            setMerchants(data.merchants || []);
             if (data.config) {
                 setPricePerKm(String(data.config.pricePerKm ?? 10));
                 setMinDeliveryFee(String(data.config.minDeliveryFee ?? 35));
@@ -280,6 +297,23 @@ export default function SarhRidersAdminPage() {
             await loadOverview();
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث البلاغ');
+        }
+    };
+
+    const handleCreateMerchant = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setErrorMsg(null);
+        try {
+            await adminFetch('/merchants', {
+                method: 'POST',
+                body: JSON.stringify({ name: mName, category: mCategory, phone: mPhone, pin: mPin, address: mAddress })
+            });
+            setMName('');
+            setMPhone('');
+            setMAddress('');
+            await loadOverview();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إضافة المحل');
         }
     };
 
@@ -436,6 +470,12 @@ export default function SarhRidersAdminPage() {
                         className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'disputes' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
                     >
                         <ShieldAlert className="w-4 h-4" /> البلاغات ({disputes.filter((d) => d.status === 'open').length})
+                    </button>
+                    <button
+                        onClick={() => setTab('merchants')}
+                        className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'merchants' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
+                    >
+                        🍔 المطاعم والمحلات ({merchants.length})
                     </button>
                 </div>
 
@@ -700,6 +740,37 @@ export default function SarhRidersAdminPage() {
                                 </div>
                             ))
                         )}
+                    </div>
+                )}
+                {!loading && tab === 'merchants' && (
+                    <div className="grid md:grid-cols-3 gap-6">
+                        <form onSubmit={handleCreateMerchant} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit">
+                            <h2 className="font-bold text-sm text-emerald-400">+ إضافة مطعم / صيدلية / محل</h2>
+                            <input required value={mName} onChange={(e) => setMName(e.target.value)} placeholder="اسم المحل *" className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
+                            <select value={mCategory} onChange={(e) => setMCategory(e.target.value)} className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                                <option value="restaurant">مطعم</option>
+                                <option value="pharmacy">صيدلية</option>
+                                <option value="supermarket">سوبر ماركت</option>
+                                <option value="cafe">كافيه</option>
+                            </select>
+                            <input required value={mPhone} onChange={(e) => setMPhone(e.target.value)} placeholder="موبايل المحل (للدخول) *" className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
+                            <input required value={mPin} onChange={(e) => setMPin(e.target.value)} placeholder="PIN المحل (مثال: 1234) *" className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
+                            <input required value={mAddress} onChange={(e) => setMAddress(e.target.value)} placeholder="عنوان المحل في أسوان *" className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
+                            <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs">حفظ وإضافة المحل</button>
+                        </form>
+                        <div className="md:col-span-2 space-y-3">
+                            {merchants.map((m) => (
+                                <div key={m._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
+                                    <div>
+                                        <div className="font-bold text-sm">{m.name} <span className="text-xs text-slate-400">({m.category})</span></div>
+                                        <div className="text-xs text-slate-400 mt-1">{m.phone} • {m.address} • {m.menu?.length || 0} صنف</div>
+                                    </div>
+                                    <Link href="/riders/merchant" className="px-3 py-1.5 rounded-xl bg-slate-800 text-emerald-400 text-xs font-bold">
+                                        شاشة المحل
+                                    </Link>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 )}
             </div>

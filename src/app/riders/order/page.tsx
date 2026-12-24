@@ -90,7 +90,19 @@ export default function SarhRidersOrderPage() {
         resetToken?: string;
     } | null>(null);
     const [newResetPin, setNewResetPin] = useState('');
-    const [activeTab, setActiveTab] = useState<'new' | 'orders'>('new');
+    const [activeTab, setActiveTab] = useState<'new' | 'merchants' | 'orders'>('new');
+    const [merchants, setMerchants] = useState<Array<{
+        _id: string;
+        name: string;
+        category: string;
+        address: string;
+        isOpen: boolean;
+        menu: Array<{ name: string; price: number; category: string; isAvailable: boolean }>;
+    }>>([]);
+    const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>(null);
+    const [cart, setCart] = useState<Record<string, { name: string; price: number; qty: number }>>({});
+    const [freeTextOrder, setFreeTextOrder] = useState('');
+    const [merchantDropoff, setMerchantDropoff] = useState('');
     const suppressPickupSuggestRef = useRef(false);
     const suppressDropoffSuggestRef = useRef(false);
     const prevOrderStatusesRef = useRef<Map<string, string>>(new Map());
@@ -443,6 +455,45 @@ export default function SarhRidersOrderPage() {
             setCustomer((prev) => prev ? { ...prev, savedAddresses: data.savedAddresses } : prev);
         } catch {
             // ignore
+        }
+    };
+
+    // Load public merchants when switching to merchants tab
+    useEffect(() => {
+        if (activeTab !== 'merchants') return;
+        customerFetch('/public/merchants', {}, null)
+            .then((d) => setMerchants(d.merchants || []))
+            .catch(() => {});
+    }, [activeTab, customerFetch]);
+
+    const handleSubmitMerchantOrder = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!selectedMerchantId) return;
+        setErrorMsg(null);
+        setSubmitting(true);
+        try {
+            const items = Object.values(cart).filter((i) => i.qty > 0);
+            const data = await customerFetch('/customer/merchant-orders', {
+                method: 'POST',
+                body: JSON.stringify({
+                    merchantId: selectedMerchantId,
+                    items,
+                    freeTextOrder,
+                    dropoffAddress: merchantDropoff
+                })
+            });
+            playGoSfx('accept');
+            setSuccessMsg(data.message || 'تم إرسال طلبك للمطعم بنجاح!');
+            setCart({});
+            setFreeTextOrder('');
+            setMerchantDropoff('');
+            setSelectedMerchantId(null);
+            setActiveTab('orders');
+            if (token) await loadCustomerData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال الطلب للمطعم');
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -848,20 +899,137 @@ export default function SarhRidersOrderPage() {
                 )}
 
                 {/* Tabs */}
-                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-900 border border-slate-800 rounded-xl">
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl">
                     <button
                         onClick={() => { playGoSfx('tap'); setActiveTab('new'); }}
-                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-transform ${activeTab === 'new' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${activeTab === 'new' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
                     >
-                        <PlusCircle className="w-4 h-4" /> طلب جديد
+                        <PlusCircle className="w-4 h-4" /> اطلب طيّار
+                    </button>
+                    <button
+                        onClick={() => { playGoSfx('tap'); setActiveTab('merchants'); }}
+                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${activeTab === 'merchants' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'}`}
+                    >
+                        <Store className="w-4 h-4" /> المطاعم
                     </button>
                     <button
                         onClick={() => { playGoSfx('tap'); setActiveTab('orders'); }}
-                        className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-transform ${activeTab === 'orders' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${activeTab === 'orders' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
                     >
                         <Clock className="w-4 h-4" /> طلباتي ({orders.length})
                     </button>
                 </div>
+
+                {/* Merchants Directory Tab */}
+                {activeTab === 'merchants' && (
+                    <div className="space-y-3">
+                        {selectedMerchantId ? (() => {
+                            const m = merchants.find((x) => x._id === selectedMerchantId);
+                            if (!m) return null;
+                            const cartTotal = Object.values(cart).reduce((s, i) => s + i.price * i.qty, 0);
+                            return (
+                                <form onSubmit={handleSubmitMerchantOrder} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <div className="font-bold text-base text-white">{m.name}</div>
+                                            <div className="text-xs text-slate-400">{m.address}</div>
+                                        </div>
+                                        <button type="button" onClick={() => setSelectedMerchantId(null)} className="text-xs text-amber-400 underline">
+                                            رجوع
+                                        </button>
+                                    </div>
+
+                                    {m.menu && m.menu.length > 0 && (
+                                        <div className="space-y-2">
+                                            <div className="text-xs font-bold text-emerald-400">المنيو:</div>
+                                            {m.menu.filter((it) => it.isAvailable !== false).map((it, idx) => {
+                                                const qty = cart[it.name]?.qty || 0;
+                                                return (
+                                                    <div key={idx} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                                                        <div>
+                                                            <div className="font-bold text-white">{it.name}</div>
+                                                            <div className="text-emerald-400 font-bold">{it.price} ج.م</div>
+                                                        </div>
+                                                        <div className="flex items-center gap-2">
+                                                            {qty > 0 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setCart((prev) => ({ ...prev, [it.name]: { name: it.name, price: it.price, qty: Math.max(0, qty - 1) } }))}
+                                                                    className="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold"
+                                                                >
+                                                                    -
+                                                                </button>
+                                                            )}
+                                                            {qty > 0 && <span className="font-bold w-4 text-center">{qty}</span>}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    playGoSfx('tap');
+                                                                    setCart((prev) => ({ ...prev, [it.name]: { name: it.name, price: it.price, qty: qty + 1 } }));
+                                                                }}
+                                                                className="w-7 h-7 rounded-lg bg-emerald-500 text-slate-950 font-black"
+                                                            >
+                                                                +
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+
+                                    <textarea
+                                        value={freeTextOrder}
+                                        onChange={(e) => setFreeTextOrder(e.target.value)}
+                                        placeholder="أو اكتب طلبك هنا بحرية (مثال: 2 شاورما فراخ + 1 بيبسي / أو اسم الدواء)..."
+                                        rows={2}
+                                        className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                    />
+
+                                    <input
+                                        required
+                                        value={merchantDropoff}
+                                        onChange={(e) => setMerchantDropoff(e.target.value)}
+                                        placeholder="عنوان التوصيل الخاص بك في أسوان *"
+                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                                    />
+
+                                    <button
+                                        type="submit"
+                                        disabled={submitting}
+                                        className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm"
+                                    >
+                                        {submitting ? 'جاري الإرسال...' : `إرسال الطلب لـ ${m.name}${cartTotal > 0 ? ` (${cartTotal} ج.م)` : ''}`}
+                                    </button>
+                                </form>
+                            );
+                        })() : merchants.length === 0 ? (
+                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400 text-sm">
+                                جاري إضافة أول مطاعم وصيدليات أسوان قريباً — يمكنك طلب أي مشوار الآن من تاب «اطلب طيّار»!
+                            </div>
+                        ) : (
+                            merchants.map((m) => (
+                                <button
+                                    key={m._id}
+                                    type="button"
+                                    onClick={() => { playGoSfx('tap'); setSelectedMerchantId(m._id); }}
+                                    className="w-full text-right bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl p-4 flex items-center justify-between transition"
+                                >
+                                    <div>
+                                        <div className="font-bold text-white flex items-center gap-2">
+                                            <span>{m.name}</span>
+                                            <span className={`text-[10px] px-2 py-0.5 rounded-full ${m.isOpen ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'}`}>
+                                                {m.isOpen ? 'مفتوح' : 'مغلق'}
+                                            </span>
+                                        </div>
+                                        <div className="text-xs text-slate-400 mt-1">{m.address} • {m.menu?.length || 0} صنف</div>
+                                    </div>
+                                    <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 text-xs font-bold">اطلب ←</span>
+                                </button>
+                            ))
+                        )}
+                    </div>
+                )}
 
                 {activeTab === 'new' && (
                     <form onSubmit={handleSubmitOrder} className="space-y-3">
