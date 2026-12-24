@@ -117,7 +117,7 @@ export default function SarhRidersAdminPage() {
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [pricePerKm, setPricePerKm] = useState('10');
-    const [minDeliveryFee, setMinDeliveryFee] = useState('35');
+    const [minDeliveryFee, setMinDeliveryFee] = useState('30');
     const [savingConfig, setSavingConfig] = useState(false);
     const [zoomImage, setZoomImage] = useState<string | null>(null);
     const [surveyCopied, setSurveyCopied] = useState(false);
@@ -198,7 +198,7 @@ export default function SarhRidersAdminPage() {
             setMerchants(data.merchants || []);
             if (data.config) {
                 setPricePerKm(String(data.config.pricePerKm ?? 10));
-                setMinDeliveryFee(String(data.config.minDeliveryFee ?? 35));
+                setMinDeliveryFee(String(data.config.minDeliveryFee ?? 30));
             }
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر تحميل لوحة التوزيع');
@@ -380,7 +380,7 @@ export default function SarhRidersAdminPage() {
                 body: JSON.stringify({
                     city: 'aswan',
                     pricePerKm: Number(pricePerKm) || 10,
-                    minDeliveryFee: Number(minDeliveryFee) || 35
+                    minDeliveryFee: Number(minDeliveryFee) || 30
                 })
             });
             await loadOverview();
