@@ -330,6 +330,32 @@ export default function SarhRidersAdminPage() {
         }
     };
 
+    const handleReleaseOrder = async (orderId: string) => {
+        try {
+            await adminFetch(`/orders/${orderId}/release`, { method: 'PATCH' });
+            await loadOverview();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر فك الأوردر');
+        }
+    };
+
+    const handleResetPin = async (targetType: 'rider' | 'merchant', targetId: string, label: string) => {
+        const newPin = window.prompt(`أدخل الرقم السري الجديد (PIN من 4 إلى 6 أرقام) لـ ${label}:`);
+        if (!newPin || !/^\d{4,6}$/.test(newPin.trim())) {
+            if (newPin !== null) setErrorMsg('الرقم السري (PIN) يجب أن يتكون من 4 إلى 6 أرقام');
+            return;
+        }
+        try {
+            await adminFetch('/reset-pin', {
+                method: 'PATCH',
+                body: JSON.stringify({ targetType, targetId, newPin: newPin.trim() })
+            });
+            alert(`تم تغيير الـ PIN لـ ${label} بنجاح ✅`);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تغيير الـ PIN');
+        }
+    };
+
     const handleSavePricing = async () => {
         setSavingConfig(true);
         try {
@@ -611,6 +637,14 @@ export default function SarhRidersAdminPage() {
                                                 <XCircle className="w-3.5 h-3.5" /> إلغاء الأوردر
                                             </button>
                                         )}
+                                        {order.status === 'accepted' && (
+                                            <button
+                                                onClick={() => handleReleaseOrder(order._id)}
+                                                className="text-xs text-blue-400 hover:text-blue-300 font-bold"
+                                            >
+                                                🔓 فك وإعادة طرح الأوردر
+                                            </button>
+                                        )}
                                         <button
                                             onClick={() => handleBlockPhone(order.customerPhone)}
                                             className="text-xs text-amber-400 hover:text-amber-300"
@@ -651,6 +685,12 @@ export default function SarhRidersAdminPage() {
                                             <CheckCircle2 className="w-4 h-4" /> تفعيل
                                         </button>
                                     )}
+                                    <button
+                                        onClick={() => handleResetPin('rider', r._id, r.name)}
+                                        className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold"
+                                    >
+                                        🔑 تغيير PIN
+                                    </button>
                                     {r.status !== 'suspended' && (
                                         <button
                                             onClick={() => handleRiderStatus(r._id, 'suspended')}
@@ -825,9 +865,17 @@ export default function SarhRidersAdminPage() {
                                         </div>
                                         <div className="text-xs text-slate-400 mt-1">{m.phone} • {m.address} • {m.menu?.length || 0} صنف</div>
                                     </div>
-                                    <Link href="/riders/merchant" className="px-3 py-1.5 rounded-xl bg-slate-800 text-emerald-400 text-xs font-bold">
-                                        شاشة المحل
-                                    </Link>
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            onClick={() => handleResetPin('merchant', m._id, m.name)}
+                                            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold"
+                                        >
+                                            🔑 تغيير PIN
+                                        </button>
+                                        <Link href="/riders/merchant" className="px-3 py-1.5 rounded-xl bg-slate-800 text-emerald-400 text-xs font-bold">
+                                            شاشة المحل
+                                        </Link>
+                                    </div>
                                 </div>
                             ))}
                         </div>
