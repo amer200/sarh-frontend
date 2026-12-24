@@ -72,11 +72,12 @@ interface CustomerOrderItem {
     deliveryFee: number;
     orderAmount: number;
     boostCount: number;
-    merchantStatus?: 'none' | 'pending_merchant' | 'preparing' | 'ready' | 'rejected';
+    merchantStatus?: 'none' | 'pending_merchant' | 'awaiting_payment' | 'payment_submitted' | 'preparing' | 'ready' | 'rejected';
     prepMinutes?: number;
     riderArrivedAt?: string | null;
     selfDeliveredByMerchant?: boolean;
     cancelReason?: string;
+    merchantId?: { _id?: string; name?: string; instapayHandle?: string; walletPhone?: string } | null;
     riderId?: { _id: string; name: string; phone: string; vehicleType?: string; ratingAvg?: number; ratingCount?: number } | null;
     customerRatingToRider?: { stars?: number | null; tags?: string[]; comment?: string; ratedAt?: string | null };
     createdAt: string;
@@ -653,6 +654,33 @@ export default function SarhRidersOrderPage() {
         }
     };
 
+    const handleSubmitOrderPaymentProof = async (orderId: string) => {
+        if (!merchantPaymentProof && !merchantPaymentRef.trim()) {
+            setErrorMsg('ارفع سكرين شوت التحويل أو أدخل رقم المرجع أولاً');
+            return;
+        }
+        setBusyOrderId(orderId);
+        setErrorMsg(null);
+        try {
+            playGoSfx('success');
+            const data = await customerFetch(`/customer/orders/${orderId}/payment-proof`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                    paymentProofImage: merchantPaymentProof,
+                    paymentReference: merchantPaymentRef
+                })
+            });
+            setMerchantPaymentProof('');
+            setMerchantPaymentRef('');
+            setSuccessMsg(data.message || 'تم إرسال إثبات التحويل للمطعم ✅');
+            if (token) await loadCustomerData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال إثبات التحويل');
+        } finally {
+            setBusyOrderId(null);
+        }
+    };
+
     const handleSubmitDispute = async (orderId: string) => {
         if (!disputeReason.trim()) {
             setErrorMsg('اكتب سبب طلب الإلغاء أو الشكوى أولاً');
@@ -1177,37 +1205,11 @@ export default function SarhRidersOrderPage() {
                                                     </div>
                                                 )}
                                                 {merchantPaymentMethod === 'prepaid' && (
-                                                    <div className="space-y-2 pt-1 text-xs">
-                                                        <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-200 space-y-1">
-                                                            {m.instapayHandle && <div>InstaPay: <strong className="text-white font-mono">{m.instapayHandle}</strong></div>}
-                                                            {m.walletPhone && <div>محفظة إلكترونية: <strong className="text-white font-mono">{m.walletPhone}</strong></div>}
-                                                            <div className="text-[11px] text-slate-300">حوّل <strong>{cartTotal} ج.م</strong> للمطعم (والتوصيل {merchantDeliveryFee} ج.م كاش للكابتن).</div>
+                                                    <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-200 text-xs space-y-1">
+                                                        <div className="font-bold text-blue-300">✅ لن تحوّل شيئاً الآن!</div>
+                                                        <div className="text-[11px] text-slate-300">
+                                                            بمجرد موافقة المطعم على طلبك، سيظهر لك رقم التحويل وزر رفع السكرين شوت داخل «طلباتي» فوراً (لضمان عدم تحويل أي مبلغ لمطعم غير متاح).
                                                         </div>
-                                                        <label className="block w-full py-2.5 px-3 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-dashed border-blue-400/60 text-center text-xs font-bold text-blue-200 cursor-pointer">
-                                                            📸 {merchantPaymentProof ? 'تم إرفاق سكرين شوت التحويل ✅ (اضغط للتغيير)' : 'ارفع سكرين شوت التحويل (InstaPay / محفظة) *'}
-                                                            <input
-                                                                type="file"
-                                                                accept="image/*"
-                                                                className="hidden"
-                                                                onChange={(e) => {
-                                                                    const f = e.target.files?.[0];
-                                                                    if (f) handleCompressProofImage(f);
-                                                                }}
-                                                            />
-                                                        </label>
-                                                        {merchantPaymentProof && (
-                                                            <div className="relative rounded-xl overflow-hidden border border-blue-400/40">
-                                                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                                <img src={merchantPaymentProof} alt="معاينة التحويل" className="max-h-36 mx-auto object-contain" />
-                                                            </div>
-                                                        )}
-                                                        <input
-                                                            required={!merchantPaymentProof}
-                                                            value={merchantPaymentRef}
-                                                            onChange={(e) => setMerchantPaymentRef(e.target.value)}
-                                                            placeholder="رقم المرجع أو الرقم المحوّل منه (اختياري مع السكرين شوت)"
-                                                            className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-blue-500/40 text-xs"
-                                                        />
                                                     </div>
                                                 )}
                                             </div>
@@ -1550,6 +1552,12 @@ export default function SarhRidersOrderPage() {
                                     if (order.merchantStatus === 'pending_merchant') {
                                         return { text: '⏳ بانتظار موافقة المطعم على طلبك...', cls: 'bg-amber-500/15 border-amber-500/35 text-amber-200' };
                                     }
+                                    if (order.merchantStatus === 'awaiting_payment') {
+                                        return { text: '💳 المطعم وافق على طلبك! حوّل الآن وارفع سكرين شوت التحويل لبدء التجهيز', cls: 'bg-blue-500/20 border-blue-400/50 text-blue-200' };
+                                    }
+                                    if (order.merchantStatus === 'payment_submitted') {
+                                        return { text: '⏳ تم إرسال إثبات التحويل — بانتظار تأكيد المطعم وبدء التجهيز...', cls: 'bg-amber-500/15 border-amber-500/35 text-amber-200' };
+                                    }
                                     if (order.merchantStatus === 'preparing') {
                                         return { text: `👨‍🍳 المطعم وافق وبيجهّز طلبك الآن (~${order.prepMinutes || 15} دقيقة)`, cls: 'bg-amber-500/15 border-amber-500/35 text-amber-200' };
                                     }
@@ -1587,6 +1595,52 @@ export default function SarhRidersOrderPage() {
                                                 أجر التوصيل: {order.deliveryFee} ج.م
                                             </div>
                                         </div>
+
+                                        {order.merchantStatus === 'awaiting_payment' && order.status === 'pending' && (
+                                            <div className="p-3 rounded-xl bg-blue-500/15 border border-blue-400/40 space-y-2.5 text-xs">
+                                                <div className="font-bold text-blue-200">
+                                                    حوّل <strong>{order.orderAmount} ج.م</strong> للمطعم (والتوصيل {order.deliveryFee} ج.م كاش للكابتن):
+                                                </div>
+                                                {order.merchantId?.instapayHandle && (
+                                                    <div className="text-blue-100">InstaPay: <strong className="font-mono text-white">{order.merchantId.instapayHandle}</strong></div>
+                                                )}
+                                                {order.merchantId?.walletPhone && (
+                                                    <div className="text-blue-100">محفظة إلكترونية: <strong className="font-mono text-white">{order.merchantId.walletPhone}</strong></div>
+                                                )}
+                                                <label className="block w-full py-2.5 px-3 rounded-xl bg-blue-500/25 hover:bg-blue-500/35 border border-dashed border-blue-300/60 text-center font-bold text-white cursor-pointer">
+                                                    📸 {merchantPaymentProof ? 'تم إرفاق سكرين شوت التحويل ✅ (اضغط للتغيير)' : 'ارفع سكرين شوت التحويل *'}
+                                                    <input
+                                                        type="file"
+                                                        accept="image/*"
+                                                        className="hidden"
+                                                        onChange={(e) => {
+                                                            const f = e.target.files?.[0];
+                                                            if (f) handleCompressProofImage(f);
+                                                        }}
+                                                    />
+                                                </label>
+                                                {merchantPaymentProof && (
+                                                    <div className="rounded-xl overflow-hidden border border-blue-400/40">
+                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                        <img src={merchantPaymentProof} alt="معاينة التحويل" className="max-h-36 mx-auto object-contain" />
+                                                    </div>
+                                                )}
+                                                <input
+                                                    value={merchantPaymentRef}
+                                                    onChange={(e) => setMerchantPaymentRef(e.target.value)}
+                                                    placeholder="رقم المرجع (اختياري مع السكرين شوت)"
+                                                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-blue-400/40 text-xs"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    disabled={busyOrderId === order._id}
+                                                    onClick={() => handleSubmitOrderPaymentProof(order._id)}
+                                                    className="w-full py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-xs"
+                                                >
+                                                    {busyOrderId === order._id ? 'جاري الإرسال...' : '✅ إرسال إثبات التحويل للمطعم'}
+                                                </button>
+                                            </div>
+                                        )}
 
                                         {order.status === 'pending' && nowMs - new Date(order.createdAt).getTime() >= 5 * 60 * 1000 && (
                                             <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold animate-pulse">
