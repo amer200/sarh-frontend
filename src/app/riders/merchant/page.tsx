@@ -57,7 +57,7 @@ interface MerchantOrder {
     paymentMethod?: string;
     paymentReference?: string;
     paymentProofImage?: string;
-    merchantStatus: 'none' | 'pending_merchant' | 'preparing' | 'ready' | 'rejected';
+    merchantStatus: 'none' | 'pending_merchant' | 'awaiting_payment' | 'payment_submitted' | 'preparing' | 'ready' | 'rejected';
     status: string;
     prepMinutes?: number;
     riderArrivedAt?: string | null;
@@ -241,7 +241,7 @@ export default function SarhGoMerchantPage() {
                 if (o.status === 'delivered' && new Date(o.createdAt).toDateString() === todayStr) {
                     rev += Number(o.orderAmount || 0);
                 }
-            } else if (o.merchantStatus === 'pending_merchant') {
+            } else if (o.merchantStatus === 'pending_merchant' || o.merchantStatus === 'payment_submitted') {
                 n.push(o);
             } else {
                 a.push(o);
@@ -271,7 +271,7 @@ export default function SarhGoMerchantPage() {
 
     const handleAction = async (
         orderId: string,
-        action: 'accept_prepare' | 'ready_for_rider' | 'reject' | 'self_deliver' | 'self_delivered',
+        action: 'accept_prepare' | 'request_payment' | 'confirm_payment_prepare' | 'ready_for_rider' | 'reject' | 'self_deliver' | 'self_delivered',
         prepMinutes?: number
     ) => {
         setBusyId(orderId);
@@ -285,15 +285,19 @@ export default function SarhGoMerchantPage() {
             setSuccessMsg(
                 action === 'ready_for_rider'
                     ? 'تم طرح الطلب لكل طيّاري أسوان بشارة «جاهز للاستلام فوراً»! 🏍️'
-                    : action === 'accept_prepare'
-                        ? `تم قبول الطلب (${prepMinutes || 15} د) وسينزل للطيّارين قبل الجاهزية بـ 5 دقائق ✅`
-                        : action === 'self_deliver'
-                            ? 'تم تحويل الطلب لـ «في الطريق بدليفري المطعم الخاص» وسحبه من قائمة الكباتن 🏍️'
-                            : action === 'self_delivered'
-                                ? 'تم تأكيد تسليم الطلب للعميل بنجاح ✅'
-                                : 'تم رفض الطلب'
+                    : action === 'request_payment'
+                        ? 'تم إرسال طلب التحويل للعميل — سيصلك السكرين شوت خلال دقائق 💳'
+                        : action === 'confirm_payment_prepare'
+                            ? 'تم تأكيد وصول التحويل وبدء التجهيز ✅'
+                            : action === 'accept_prepare'
+                                ? `تم قبول الطلب (${prepMinutes || 15} د) وسينزل للطيّارين قبل الجاهزية بـ 5 دقائق ✅`
+                                : action === 'self_deliver'
+                                    ? 'تم تحويل الطلب لـ «في الطريق بدليفري المطعم الخاص» وسحبه من قائمة الكباتن 🏍️'
+                                    : action === 'self_delivered'
+                                        ? 'تم تأكيد تسليم الطلب للعميل بنجاح ✅'
+                                        : 'تم رفض الطلب'
             );
-            if (action === 'accept_prepare') setTab('active');
+            if (action === 'accept_prepare' || action === 'confirm_payment_prepare') setTab('active');
             if (token) await loadOrders(token);
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث الطلب');
@@ -615,15 +619,17 @@ export default function SarhGoMerchantPage() {
                     <div className="space-y-2 pt-1">
                         <div className="text-xs text-slate-300 font-bold flex items-center gap-1">
                             <Clock className="w-3.5 h-3.5 text-emerald-400" />
-                            اختر وقت التجهيز للقبول (ينزل للكابتن قبل الجاهزية بـ 5 دقائق):
+                            {o.paymentMethod === 'prepaid'
+                                ? 'طلب دفع مسبق — اختر وقت التجهيز ليقوم العميل بالتحويل أولاً:'
+                                : 'اختر وقت التجهيز للقبول (ينزل للكابتن قبل الجاهزية بـ 5 دقائق):'}
                         </div>
                         <div className="grid grid-cols-4 gap-2">
                             {[10, 15, 20, 30].map((mins) => (
                                 <button
                                     key={mins}
                                     disabled={busyId === o._id}
-                                    onClick={() => handleAction(o._id, 'accept_prepare', mins)}
-                                    className="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-sm transition active:scale-95"
+                                    onClick={() => handleAction(o._id, o.paymentMethod === 'prepaid' ? 'request_payment' : 'accept_prepare', mins)}
+                                    className={`py-3 rounded-xl disabled:opacity-50 font-black text-sm transition active:scale-95 ${o.paymentMethod === 'prepaid' ? 'bg-blue-500 hover:bg-blue-400 text-white' : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'}`}
                                 >
                                     {mins} د
                                 </button>
@@ -635,6 +641,31 @@ export default function SarhGoMerchantPage() {
                             className="w-full py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 font-bold text-xs flex items-center justify-center gap-1.5"
                         >
                             <XCircle className="w-4 h-4" /> رفض الطلب
+                        </button>
+                    </div>
+                )}
+
+                {o.merchantStatus === 'awaiting_payment' && o.status === 'pending' && (
+                    <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-400/30 text-xs text-blue-200 text-center font-bold">
+                        ⏳ بانتظار العميل يحوّل ويرفع سكرين شوت التحويل...
+                    </div>
+                )}
+
+                {o.merchantStatus === 'payment_submitted' && o.status === 'pending' && (
+                    <div className="space-y-2 pt-1">
+                        <button
+                            disabled={busyId === o._id}
+                            onClick={() => handleAction(o._id, 'confirm_payment_prepare', o.prepMinutes || 15)}
+                            className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm flex items-center justify-center gap-1.5"
+                        >
+                            <CheckCircle2 className="w-5 h-5" /> ✅ وصل التحويل — بدأ التجهيز الآن
+                        </button>
+                        <button
+                            disabled={busyId === o._id}
+                            onClick={() => handleAction(o._id, 'reject')}
+                            className="w-full py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 font-bold text-xs"
+                        >
+                            ❌ لم يصل التحويل — رفض الطلب
                         </button>
                     </div>
                 )}
