@@ -339,6 +339,19 @@ export default function SarhRidersAdminPage() {
         }
     };
 
+    const handleAssignOrder = async (orderId: string, riderId: string) => {
+        if (!riderId) return;
+        try {
+            await adminFetch(`/orders/${orderId}/assign`, {
+                method: 'PATCH',
+                body: JSON.stringify({ riderId })
+            });
+            await loadOverview();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر توجيه الأوردر');
+        }
+    };
+
     const handleResetPin = async (targetType: 'rider' | 'merchant', targetId: string, label: string) => {
         const newPin = window.prompt(`أدخل الرقم السري الجديد (PIN من 4 إلى 6 أرقام) لـ ${label}:`);
         if (!newPin || !/^\d{4,6}$/.test(newPin.trim())) {
@@ -644,6 +657,21 @@ export default function SarhRidersAdminPage() {
                                             >
                                                 🔓 فك وإعادة طرح الأوردر
                                             </button>
+                                        )}
+                                        {order.status === 'pending' && riders.some((r) => r.status === 'active') && (
+                                            <div className="flex flex-wrap items-center gap-1.5 w-full pt-1">
+                                                {riders.filter((r) => r.status === 'active' && r.isOnline).slice(0, 4).map((r) => (
+                                                    <div key={r._id} className="inline-flex items-center gap-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px]">
+                                                        <button
+                                                            onClick={() => handleAssignOrder(order._id, r._id)}
+                                                            className="text-emerald-400 hover:text-emerald-300 font-bold"
+                                                        >
+                                                            📌 توجيه لـ {r.name}
+                                                        </button>
+                                                        <a href={`tel:${r.phone}`} className="text-blue-400" title="اتصال بالكابتن">📞</a>
+                                                    </div>
+                                                ))}
+                                            </div>
                                         )}
                                         <button
                                             onClick={() => handleBlockPhone(order.customerPhone)}

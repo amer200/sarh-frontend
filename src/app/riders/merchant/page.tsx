@@ -60,6 +60,7 @@ interface MerchantOrder {
     status: string;
     prepMinutes?: number;
     riderArrivedAt?: string | null;
+    selfDeliveredByMerchant?: boolean;
     riderId?: { name: string; phone: string } | null;
     createdAt: string;
 }
@@ -268,7 +269,7 @@ export default function SarhGoMerchantPage() {
 
     const handleAction = async (
         orderId: string,
-        action: 'accept_prepare' | 'ready_for_rider' | 'reject',
+        action: 'accept_prepare' | 'ready_for_rider' | 'reject' | 'self_deliver' | 'self_delivered',
         prepMinutes?: number
     ) => {
         setBusyId(orderId);
@@ -284,7 +285,11 @@ export default function SarhGoMerchantPage() {
                     ? 'تم طرح الطلب لكل طيّاري أسوان بشارة «جاهز للاستلام فوراً»! 🏍️'
                     : action === 'accept_prepare'
                         ? `تم قبول الطلب (${prepMinutes || 15} د) وسينزل للطيّارين قبل الجاهزية بـ 5 دقائق ✅`
-                        : 'تم رفض الطلب'
+                        : action === 'self_deliver'
+                            ? 'تم تحويل الطلب لـ «في الطريق بدليفري المطعم الخاص» وسحبه من قائمة الكباتن 🏍️'
+                            : action === 'self_delivered'
+                                ? 'تم تأكيد تسليم الطلب للعميل بنجاح ✅'
+                                : 'تم رفض الطلب'
             );
             if (action === 'accept_prepare') setTab('active');
             if (token) await loadOrders(token);
@@ -613,6 +618,26 @@ export default function SarhGoMerchantPage() {
                         className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-sm flex items-center justify-center gap-2 transition active:scale-95"
                     >
                         <CheckCircle2 className="w-5 h-5" /> الأوردر جاهز للاستلام الآن 🏍️
+                    </button>
+                )}
+
+                {o.merchantStatus === 'ready' && o.status === 'pending' && !o.riderId && (
+                    <button
+                        disabled={busyId === o._id}
+                        onClick={() => handleAction(o._id, 'self_deliver')}
+                        className="w-full py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-400/40 text-blue-200 font-bold text-xs flex items-center justify-center gap-1.5"
+                    >
+                        <Bike className="w-4 h-4" /> 🏍️ توصيل بدليفري المطعم الخاص (سحب من الكباتن)
+                    </button>
+                )}
+
+                {o.selfDeliveredByMerchant && o.status === 'picked_up' && (
+                    <button
+                        disabled={busyId === o._id}
+                        onClick={() => handleAction(o._id, 'self_delivered')}
+                        className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm flex items-center justify-center gap-1.5"
+                    >
+                        <CheckCircle2 className="w-4 h-4" /> ✅ تأكيد تسليم الطلب للعميل
                     </button>
                 )}
             </div>
