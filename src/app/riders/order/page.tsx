@@ -1597,15 +1597,49 @@ export default function SarhRidersOrderPage() {
                                         </div>
 
                                         {order.merchantStatus === 'awaiting_payment' && order.status === 'pending' && (
-                                            <div className="p-3 rounded-xl bg-blue-500/15 border border-blue-400/40 space-y-2.5 text-xs">
-                                                <div className="font-bold text-blue-200">
-                                                    حوّل <strong>{order.orderAmount} ج.م</strong> للمطعم (والتوصيل {order.deliveryFee} ج.م كاش للكابتن):
+                                            <div className="p-3.5 rounded-xl bg-blue-500/15 border-2 border-blue-400/50 space-y-2.5 text-xs">
+                                                <div className="p-2.5 rounded-xl bg-slate-950 border border-blue-400/40 flex items-center justify-between">
+                                                    <span className="text-blue-200 font-bold">المبلغ المطلوب تحويله للمطعم:</span>
+                                                    <span className="text-base font-black text-emerald-400">{order.orderAmount} ج.م</span>
+                                                </div>
+                                                <div className="text-[11px] text-slate-300">
+                                                    (أجر التوصيل <strong>{order.deliveryFee} ج.م</strong> يُدفع كاش للكابتن عند الاستلام)
                                                 </div>
                                                 {order.merchantId?.instapayHandle && (
-                                                    <div className="text-blue-100">InstaPay: <strong className="font-mono text-white">{order.merchantId.instapayHandle}</strong></div>
+                                                    <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            <div className="text-[10px] text-slate-400">عنوان InstaPay</div>
+                                                            <div className="font-mono text-sm font-black text-white truncate">{order.merchantId.instapayHandle}</div>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                navigator.clipboard?.writeText(order.merchantId?.instapayHandle || '');
+                                                                setSuccessMsg('تم نسخ عنوان InstaPay ✅');
+                                                            }}
+                                                            className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-500/25 hover:bg-blue-500/35 text-blue-200 font-bold"
+                                                        >
+                                                            📋 نسخ
+                                                        </button>
+                                                    </div>
                                                 )}
                                                 {order.merchantId?.walletPhone && (
-                                                    <div className="text-blue-100">محفظة إلكترونية: <strong className="font-mono text-white">{order.merchantId.walletPhone}</strong></div>
+                                                    <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            <div className="text-[10px] text-slate-400">رقم المحفظة الإلكترونية</div>
+                                                            <div className="font-mono text-sm font-black text-white truncate">{order.merchantId.walletPhone}</div>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                navigator.clipboard?.writeText(order.merchantId?.walletPhone || '');
+                                                                setSuccessMsg('تم نسخ رقم المحفظة ✅');
+                                                            }}
+                                                            className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-500/25 hover:bg-blue-500/35 text-blue-200 font-bold"
+                                                        >
+                                                            📋 نسخ
+                                                        </button>
+                                                    </div>
                                                 )}
                                                 <label className="block w-full py-2.5 px-3 rounded-xl bg-blue-500/25 hover:bg-blue-500/35 border border-dashed border-blue-300/60 text-center font-bold text-white cursor-pointer">
                                                     📸 {merchantPaymentProof ? 'تم إرفاق سكرين شوت التحويل ✅ (اضغط للتغيير)' : 'ارفع سكرين شوت التحويل *'}
