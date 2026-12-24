@@ -115,7 +115,7 @@ export default function SarhRidersOrderPage() {
     const [merchantDropoff, setMerchantDropoff] = useState('');
     const [merchantDropoffCoords, setMerchantDropoffCoords] = useState<LatLng | null>(null);
     const [merchantDropoffSuggestions, setMerchantDropoffSuggestions] = useState<AswanPlace[]>([]);
-    const [merchantDeliveryFee, setMerchantDeliveryFee] = useState<number>(35);
+    const [merchantDeliveryFee, setMerchantDeliveryFee] = useState<number>(30);
     const [merchantPaymentMethod, setMerchantPaymentMethod] = useState<'cash_on_delivery' | 'prepaid'>('cash_on_delivery');
     const [merchantPaymentRef, setMerchantPaymentRef] = useState('');
     const [merchantPaymentProof, setMerchantPaymentProof] = useState('');
@@ -162,7 +162,7 @@ export default function SarhRidersOrderPage() {
     const [activeMapPin, setActiveMapPin] = useState<'pickup' | 'dropoff'>('pickup');
     const [showExtras, setShowExtras] = useState(false);
     const [orderAmount, setOrderAmount] = useState('0');
-    const [deliveryFee, setDeliveryFee] = useState('35');
+    const [deliveryFee, setDeliveryFee] = useState('30');
     const [notes, setNotes] = useState('');
     const [newAddressLabel, setNewAddressLabel] = useState('');
 
@@ -341,12 +341,12 @@ export default function SarhRidersOrderPage() {
         const dLng = toRad(dropoffCoords.lng - pickupCoords.lng);
         const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(pickupCoords.lat)) * Math.cos(toRad(dropoffCoords.lat)) * Math.sin(dLng / 2) ** 2;
         const approxKm = Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.25 * 10) / 10;
-        const instantMin = Math.ceil(Math.max(35, approxKm * 10) / 5) * 5;
+        const instantMin = Math.ceil(Math.max(30, approxKm * 10) / 5) * 5;
         setEstimate({
             distanceKm: approxKm,
             distanceSource: 'instant',
             pricePerKm: 10,
-            baseMinDeliveryFee: 35,
+            baseMinDeliveryFee: 30,
             surchargeAmount: 0,
             surchargeZoneName: '',
             minDeliveryFee: instantMin
@@ -519,7 +519,7 @@ export default function SarhRidersOrderPage() {
         const dLng = toRad(merchantDropoffCoords.lng - m.coords.lng);
         const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(m.coords.lat)) * Math.cos(toRad(merchantDropoffCoords.lat)) * Math.sin(dLng / 2) ** 2;
         const approxKm = Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.25 * 10) / 10;
-        const instantMin = Math.ceil(Math.max(35, approxKm * 10) / 5) * 5;
+        const instantMin = Math.ceil(Math.max(30, approxKm * 10) / 5) * 5;
         setMerchantDeliveryFee(instantMin);
 
         let cancelled = false;
@@ -594,7 +594,7 @@ export default function SarhRidersOrderPage() {
                     dropoffAddress,
                     dropoffCoords,
                     orderAmount: Number(orderAmount) || 0,
-                    deliveryFee: Number(deliveryFee) || 35,
+                    deliveryFee: Number(deliveryFee) || 30,
                     notes
                 })
             });
@@ -607,7 +607,7 @@ export default function SarhRidersOrderPage() {
             setPickupCoords(null);
             setDropoffCoords(null);
             setEstimate(null);
-            setDeliveryFee('35');
+            setDeliveryFee('30');
             setNotes('');
             setActiveTab('orders');
             if (token) await loadCustomerData(token);
@@ -729,7 +729,7 @@ export default function SarhRidersOrderPage() {
         setPickupAddress(order.pickupAddress);
         setDropoffAddress(order.dropoffAddress);
         setServiceType(order.serviceType === 'ride' ? 'ride' : 'delivery');
-        setDeliveryFee(String(order.minDeliveryFee || 35));
+        setDeliveryFee(String(order.minDeliveryFee || 30));
         setActiveTab('new');
         setSuccessMsg('تم نسخ بيانات الطلب السابق — راجعها واضغط اطلب طيّار الآن!');
     };
@@ -948,7 +948,7 @@ export default function SarhRidersOrderPage() {
         );
     }
 
-    const minAllowed = estimate?.minDeliveryFee ?? 35;
+    const minAllowed = estimate?.minDeliveryFee ?? 30;
     const statusLabels: Record<string, { label: string; cls: string }> = {
         pending: { label: 'جاري البحث عن طيّار...', cls: 'bg-amber-500/20 text-amber-300' },
         accepted: { label: 'الطيّار في الطريق للاستلام 🏍️', cls: 'bg-blue-500/20 text-blue-300' },
