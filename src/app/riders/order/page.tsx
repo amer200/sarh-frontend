@@ -22,7 +22,13 @@ import {
     XCircle
 } from 'lucide-react';
 import AswanMapPicker, { type LatLng } from '@/components/AswanMapPicker';
-import { searchLocalAswanPlaces, searchNominatimAswan, type AswanPlace } from '@/lib/aswanPlaces';
+import {
+    POPULAR_ASWAN_CHIPS,
+    parseCoordsFromMapLink,
+    searchLocalAswanPlaces,
+    searchPhotonAswan,
+    type AswanPlace
+} from '@/lib/aswanPlaces';
 import { playGoSfx, triggerMiniConfetti } from '@/lib/sarhGoFeedback';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
@@ -103,6 +109,8 @@ export default function SarhRidersOrderPage() {
     const [dropoffAddress, setDropoffAddress] = useState('');
     const [pickupCoords, setPickupCoords] = useState<LatLng | null>(null);
     const [dropoffCoords, setDropoffCoords] = useState<LatLng | null>(null);
+    const [activeMapPin, setActiveMapPin] = useState<'pickup' | 'dropoff'>('pickup');
+    const [showExtras, setShowExtras] = useState(false);
     const [orderAmount, setOrderAmount] = useState('0');
     const [deliveryFee, setDeliveryFee] = useState('35');
     const [notes, setNotes] = useState('');
@@ -132,10 +140,19 @@ export default function SarhRidersOrderPage() {
         return () => clearInterval(tick);
     }, []);
 
-    // Debounced search for pickup
+    // Debounced search for pickup (Local 150+ -> Photon + Google Maps/WhatsApp link parser)
     useEffect(() => {
         if (suppressPickupSuggestRef.current) {
             suppressPickupSuggestRef.current = false;
+            setPickupSuggestions([]);
+            return;
+        }
+        const parsedLink = parseCoordsFromMapLink(pickupAddress);
+        if (parsedLink) {
+            suppressPickupSuggestRef.current = true;
+            setPickupAddress(parsedLink.label);
+            setPickupCoords({ lat: parsedLink.lat, lng: parsedLink.lng });
+            setActiveMapPin('dropoff');
             setPickupSuggestions([]);
             return;
         }
@@ -143,16 +160,24 @@ export default function SarhRidersOrderPage() {
         setPickupSuggestions(local);
         if (pickupAddress.trim().length < 3 || local.length >= 3) return;
         const t = setTimeout(async () => {
-            const remote = await searchNominatimAswan(pickupAddress);
+            const remote = await searchPhotonAswan(pickupAddress);
             if (remote.length > 0) setPickupSuggestions([...local, ...remote].slice(0, 6));
-        }, 500);
+        }, 350);
         return () => clearTimeout(t);
     }, [pickupAddress]);
 
-    // Debounced search for dropoff
+    // Debounced search for dropoff (Local 150+ -> Photon + Google Maps/WhatsApp link parser)
     useEffect(() => {
         if (suppressDropoffSuggestRef.current) {
             suppressDropoffSuggestRef.current = false;
+            setDropoffSuggestions([]);
+            return;
+        }
+        const parsedLink = parseCoordsFromMapLink(dropoffAddress);
+        if (parsedLink) {
+            suppressDropoffSuggestRef.current = true;
+            setDropoffAddress(parsedLink.label);
+            setDropoffCoords({ lat: parsedLink.lat, lng: parsedLink.lng });
             setDropoffSuggestions([]);
             return;
         }
@@ -160,9 +185,9 @@ export default function SarhRidersOrderPage() {
         setDropoffSuggestions(local);
         if (dropoffAddress.trim().length < 3 || local.length >= 3) return;
         const t = setTimeout(async () => {
-            const remote = await searchNominatimAswan(dropoffAddress);
+            const remote = await searchPhotonAswan(dropoffAddress);
             if (remote.length > 0) setDropoffSuggestions([...local, ...remote].slice(0, 6));
-        }, 500);
+        }, 350);
         return () => clearTimeout(t);
     }, [dropoffAddress]);
 
@@ -839,222 +864,261 @@ export default function SarhRidersOrderPage() {
                 </div>
 
                 {activeTab === 'new' && (
-                    <form onSubmit={handleSubmitOrder} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
-                        <div className="grid grid-cols-2 gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setServiceType('delivery')}
-                                className={`py-2 rounded-xl text-xs font-bold ${serviceType === 'delivery' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
-                            >
-                                📦 توصيل طلب / أكل / دواء
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setServiceType('ride')}
-                                className={`py-2 rounded-xl text-xs font-bold ${serviceType === 'ride' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
-                            >
-                                🏍️ مشوار راكب موتوسيكل
-                            </button>
-                        </div>
-
-                        {/* Saved Addresses Quick Pick */}
-                        {customer.savedAddresses && customer.savedAddresses.length > 0 && (
-                            <div className="space-y-1.5">
-                                <div className="text-xs text-slate-400 flex items-center gap-1">
-                                    <Bookmark className="w-3.5 h-3.5 text-amber-400" /> عناوينك المحفوظة (اضغط للاستلام أو التوصيل):
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                    {customer.savedAddresses.map((addr, idx) => (
-                                        <div key={idx} className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs">
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setPickupAddress(addr.address);
-                                                    if (addr.coords?.lat && addr.coords?.lng) {
-                                                        setPickupCoords({ lat: addr.coords.lat, lng: addr.coords.lng });
-                                                    }
-                                                }}
-                                                className="text-amber-400 font-bold hover:underline"
-                                                title="استخدام كعنوان استلام"
-                                            >
-                                                {addr.label} (استلام)
-                                            </button>
-                                            <span className="text-slate-600">|</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setDropoffAddress(addr.address);
-                                                    if (addr.coords?.lat && addr.coords?.lng) {
-                                                        setDropoffCoords({ lat: addr.coords.lat, lng: addr.coords.lng });
-                                                    }
-                                                }}
-                                                className="text-emerald-400 font-bold hover:underline"
-                                                title="استخدام كعنوان توصيل"
-                                            >
-                                                توصيل
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteAddress(idx)}
-                                                className="text-slate-500 hover:text-red-400 mr-1"
-                                            >
-                                                <Trash2 className="w-3 h-3" />
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Pickup & Dropoff Inputs ABOVE Map (Uber/InDrive UX) */}
-                        <div className="relative">
-                            <input
-                                required
-                                value={pickupAddress}
-                                onChange={(e) => setPickupAddress(e.target.value)}
-                                placeholder="📍 من فين؟ (مثال: أطلس / مستشفى الصداقة) *"
-                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                            />
-                            {pickupSuggestions.length > 0 && (
-                                <div className="mt-1 bg-slate-950 border border-amber-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
-                                    {pickupSuggestions.map((p, i) => (
-                                        <button
-                                            key={i}
-                                            type="button"
-                                            onClick={() => {
-                                                suppressPickupSuggestRef.current = true;
-                                                setPickupAddress(p.name);
-                                                setPickupCoords({ lat: p.lat, lng: p.lng });
-                                                setPickupSuggestions([]);
-                                            }}
-                                            className="w-full text-right px-3 py-2 text-xs text-amber-300 hover:bg-slate-800"
-                                        >
-                                            📍 {p.name}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="relative">
-                            <input
-                                required
-                                value={dropoffAddress}
-                                onChange={(e) => setDropoffAddress(e.target.value)}
-                                placeholder="🏁 لفين؟ (مثال: السيل / العقاد / صحاري) *"
-                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                            />
-                            {dropoffSuggestions.length > 0 && (
-                                <div className="mt-1 bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
-                                    {dropoffSuggestions.map((p, i) => (
-                                        <button
-                                            key={i}
-                                            type="button"
-                                            onClick={() => {
-                                                suppressDropoffSuggestRef.current = true;
-                                                setDropoffAddress(p.name);
-                                                setDropoffCoords({ lat: p.lat, lng: p.lng });
-                                                setDropoffSuggestions([]);
-                                            }}
-                                            className="w-full text-right px-3 py-2 text-xs text-emerald-300 hover:bg-slate-800"
-                                        >
-                                            🏁 {p.name}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
+                    <form onSubmit={handleSubmitOrder} className="space-y-3">
+                        {/* Full-width Interactive Center-Pin Map */}
                         <AswanMapPicker
                             pickupCoords={pickupCoords}
                             dropoffCoords={dropoffCoords}
-                            onChangePickup={setPickupCoords}
-                            onChangeDropoff={setDropoffCoords}
+                            activePin={activeMapPin}
+                            onChangeActivePin={setActiveMapPin}
+                            onChangePickup={(coords, autoLabel) => {
+                                setPickupCoords(coords);
+                                if (autoLabel) {
+                                    suppressPickupSuggestRef.current = true;
+                                    setPickupAddress(autoLabel);
+                                }
+                            }}
+                            onChangeDropoff={(coords, autoLabel) => {
+                                setDropoffCoords(coords);
+                                if (autoLabel) {
+                                    suppressDropoffSuggestRef.current = true;
+                                    setDropoffAddress(autoLabel);
+                                }
+                            }}
                         />
 
-                        {/* Price Summary (Hide km & formula from customer) */}
-                        <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-                            <div>
-                                <div className="text-xs text-slate-300 font-bold">
-                                    {estimating ? 'جاري حساب السعر...' : 'الحد الأدنى المقترح للمشوار'}
+                        {/* Clean Uber/InDrive Bottom Card (2 Steps) */}
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3.5 shadow-xl">
+                            {/* Service Type */}
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => { playGoSfx('tap'); setServiceType('delivery'); }}
+                                    className={`py-2 rounded-xl text-xs font-bold active:scale-95 transition ${serviceType === 'delivery' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                                >
+                                    📦 توصيل طلب / أكل / دواء
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => { playGoSfx('tap'); setServiceType('ride'); }}
+                                    className={`py-2 rounded-xl text-xs font-bold active:scale-95 transition ${serviceType === 'ride' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                                >
+                                    🏍️ مشوار راكب موتوسيكل
+                                </button>
+                            </div>
+
+                            {/* Step 1: From -> To */}
+                            <div className="space-y-2.5">
+                                <div className="relative">
+                                    <input
+                                        required
+                                        value={pickupAddress}
+                                        onFocus={() => setActiveMapPin('pickup')}
+                                        onChange={(e) => setPickupAddress(e.target.value)}
+                                        placeholder="📍 من فين؟ (اكتب المكان أو الصق رابط خريطة) *"
+                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm focus:border-amber-500/60 focus:outline-none"
+                                    />
+                                    {pickupSuggestions.length > 0 && (
+                                        <div className="mt-1 bg-slate-950 border border-amber-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                            {pickupSuggestions.map((p, i) => (
+                                                <button
+                                                    key={i}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        playGoSfx('tap');
+                                                        suppressPickupSuggestRef.current = true;
+                                                        setPickupAddress(p.name);
+                                                        setPickupCoords({ lat: p.lat, lng: p.lng });
+                                                        setActiveMapPin('dropoff');
+                                                        setPickupSuggestions([]);
+                                                    }}
+                                                    className="w-full text-right px-3 py-2 text-xs text-amber-300 hover:bg-slate-800"
+                                                >
+                                                    📍 {p.name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
-                                <div className="text-[11px] text-slate-400 mt-0.5">
-                                    اكتب المكان أو حدده على الخريطة لتحديث السعر تلقائياً
+
+                                <div className="relative">
+                                    <input
+                                        required
+                                        value={dropoffAddress}
+                                        onFocus={() => setActiveMapPin('dropoff')}
+                                        onChange={(e) => setDropoffAddress(e.target.value)}
+                                        placeholder="🏁 رايح فين؟ (اكتب المكان أو الصق رابط خريطة) *"
+                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm focus:border-emerald-500/60 focus:outline-none"
+                                    />
+                                    {dropoffSuggestions.length > 0 && (
+                                        <div className="mt-1 bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                            {dropoffSuggestions.map((p, i) => (
+                                                <button
+                                                    key={i}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        playGoSfx('tap');
+                                                        suppressDropoffSuggestRef.current = true;
+                                                        setDropoffAddress(p.name);
+                                                        setDropoffCoords({ lat: p.lat, lng: p.lng });
+                                                        setDropoffSuggestions([]);
+                                                    }}
+                                                    className="w-full text-right px-3 py-2 text-xs text-emerald-300 hover:bg-slate-800"
+                                                >
+                                                    🏁 {p.name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Popular Aswan Quick-Pick Chips */}
+                                <div className="flex flex-wrap gap-1.5">
+                                    {POPULAR_ASWAN_CHIPS.map((chip) => (
+                                        <button
+                                            key={chip.name}
+                                            type="button"
+                                            onClick={() => {
+                                                playGoSfx('tap');
+                                                if (activeMapPin === 'pickup' && !pickupAddress) {
+                                                    suppressPickupSuggestRef.current = true;
+                                                    setPickupAddress(chip.name);
+                                                    setPickupCoords({ lat: chip.lat, lng: chip.lng });
+                                                    setActiveMapPin('dropoff');
+                                                } else {
+                                                    suppressDropoffSuggestRef.current = true;
+                                                    setDropoffAddress(chip.name);
+                                                    setDropoffCoords({ lat: chip.lat, lng: chip.lng });
+                                                }
+                                            }}
+                                            className="px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 hover:border-amber-500/50 text-[11px] text-slate-300 font-bold active:scale-95 transition"
+                                        >
+                                            {chip.name}
+                                        </button>
+                                    ))}
                                 </div>
                             </div>
-                            <div className="text-left">
-                                <div className="text-lg font-bold text-emerald-400">{minAllowed} ج.م</div>
+
+                            {/* Step 2: Suggested Fare + Big CTA */}
+                            <div className="p-3 rounded-xl bg-slate-950 border border-emerald-500/30 flex items-center justify-between gap-3">
+                                <div>
+                                    <div className="text-xs font-bold text-slate-200">
+                                        {estimating ? 'جاري ضبط السعر...' : `سعرك للتوصيل (الحد الأدنى ${minAllowed} ج.م)`}
+                                    </div>
+                                    <div className="text-[11px] text-slate-400">تقدر تزوّد السعر لو مستعجل</div>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <input
+                                        required
+                                        type="number"
+                                        min={minAllowed}
+                                        max={1000}
+                                        value={deliveryFee}
+                                        onChange={(e) => setDeliveryFee(e.target.value)}
+                                        className="w-20 px-2.5 py-2 rounded-xl bg-slate-900 border border-emerald-500/50 text-emerald-400 font-black text-base text-center"
+                                    />
+                                    <span className="text-xs text-slate-400 font-bold">ج.م</span>
+                                </div>
                             </div>
-                        </div>
 
-                        {customer.accountType === 'merchant' && (
-                            <input
-                                value={merchantName}
-                                onChange={(e) => setMerchantName(e.target.value)}
-                                placeholder="اسم المحل / المطعم"
-                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                            />
-                        )}
-
-                        {/* Quick Save Address */}
-                        <div className="flex gap-2">
-                            <input
-                                value={newAddressLabel}
-                                onChange={(e) => setNewAddressLabel(e.target.value)}
-                                placeholder="احفظ العنوان باسم (مثال: البيت / المحل)"
-                                className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
-                            />
+                            {/* Collapsible Optional Details (Notes, Cash-on-Delivery, Saved Addresses) */}
                             <button
                                 type="button"
-                                onClick={() => handleSaveAddress('pickup')}
-                                className="px-3 py-2 rounded-xl bg-slate-800 text-amber-400 text-xs font-bold"
+                                onClick={() => setShowExtras((v) => !v)}
+                                className="w-full text-right text-xs text-slate-400 hover:text-amber-400 font-bold py-1"
                             >
-                                حفظ الاستلام
+                                {showExtras ? '▲ إخفاء التفاصيل الإضافية' : '▼ + ملاحظات / تحصيل طلب / عناوين محفوظة (اختياري)'}
                             </button>
-                        </div>
 
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-[11px] text-slate-400 mb-1">سعرك للتوصيل (الحد الأدنى {minAllowed} ج.م)</label>
-                                <input
-                                    required
-                                    type="number"
-                                    min={minAllowed}
-                                    max={1000}
-                                    value={deliveryFee}
-                                    onChange={(e) => setDeliveryFee(e.target.value)}
-                                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-400 font-bold text-base"
-                                />
-                            </div>
-                            {serviceType === 'delivery' && (
-                                <div>
-                                    <label className="block text-[11px] text-slate-400 mb-1">قيمة الطلب للتحصيل (اختياري)</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        value={orderAmount}
-                                        onChange={(e) => setOrderAmount(e.target.value)}
-                                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            {showExtras && (
+                                <div className="space-y-3 pt-1 border-t border-slate-800">
+                                    {customer.accountType === 'merchant' && (
+                                        <input
+                                            value={merchantName}
+                                            onChange={(e) => setMerchantName(e.target.value)}
+                                            placeholder="اسم المحل / المطعم"
+                                            className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                        />
+                                    )}
+                                    {serviceType === 'delivery' && (
+                                        <div>
+                                            <label className="block text-[11px] text-slate-400 mb-1">قيمة الطلب للتحصيل من العميل (ج.م)</label>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                value={orderAmount}
+                                                onChange={(e) => setOrderAmount(e.target.value)}
+                                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                            />
+                                        </div>
+                                    )}
+                                    <textarea
+                                        value={notes}
+                                        onChange={(e) => setNotes(e.target.value)}
+                                        placeholder="ملاحظات أو علامة مميزة للطيّار..."
+                                        rows={2}
+                                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
                                     />
+                                    {customer.savedAddresses && customer.savedAddresses.length > 0 && (
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {customer.savedAddresses.map((addr, idx) => (
+                                                <div key={idx} className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px]">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            suppressPickupSuggestRef.current = true;
+                                                            setPickupAddress(addr.address);
+                                                            if (addr.coords?.lat && addr.coords?.lng) setPickupCoords({ lat: addr.coords.lat, lng: addr.coords.lng });
+                                                        }}
+                                                        className="text-amber-400 font-bold"
+                                                    >
+                                                        {addr.label} (استلام)
+                                                    </button>
+                                                    <span className="text-slate-600">|</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            suppressDropoffSuggestRef.current = true;
+                                                            setDropoffAddress(addr.address);
+                                                            if (addr.coords?.lat && addr.coords?.lng) setDropoffCoords({ lat: addr.coords.lat, lng: addr.coords.lng });
+                                                        }}
+                                                        className="text-emerald-400 font-bold"
+                                                    >
+                                                        توصيل
+                                                    </button>
+                                                    <button type="button" onClick={() => handleDeleteAddress(idx)} className="text-slate-500 hover:text-red-400 mr-1">
+                                                        <Trash2 className="w-3 h-3" />
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <div className="flex gap-2">
+                                        <input
+                                            value={newAddressLabel}
+                                            onChange={(e) => setNewAddressLabel(e.target.value)}
+                                            placeholder="احفظ عنوان الاستلام باسم (البيت / المحل)"
+                                            className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSaveAddress('pickup')}
+                                            className="px-3 py-2 rounded-xl bg-slate-800 text-amber-400 text-xs font-bold flex items-center gap-1"
+                                        >
+                                            <Bookmark className="w-3 h-3" /> حفظ
+                                        </button>
+                                    </div>
                                 </div>
                             )}
+
+                            <button
+                                type="submit"
+                                disabled={submitting}
+                                className="w-full py-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-base active:scale-95 transition-transform shadow-lg shadow-amber-500/20"
+                            >
+                                {submitting ? 'جاري إرسال الطلب...' : `اطلب طيّار الآن (${deliveryFee} ج.م) 🏍️`}
+                            </button>
                         </div>
-
-                        <textarea
-                            value={notes}
-                            onChange={(e) => setNotes(e.target.value)}
-                            placeholder="ملاحظات للطيّار..."
-                            rows={2}
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                        />
-
-                        <button
-                            type="submit"
-                            disabled={submitting}
-                            className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-base"
-                        >
-                            {submitting ? 'جاري إرسال الطلب...' : `اطلب طيّار الآن (${deliveryFee} ج.م)`}
-                        </button>
                     </form>
                 )}
 

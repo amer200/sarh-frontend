@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Crosshair, MapPin, Navigation } from 'lucide-react';
+import { findNearestAswanPlace } from '@/lib/aswanPlaces';
 
 export interface LatLng {
     lat: number;
@@ -11,8 +12,10 @@ export interface LatLng {
 interface AswanMapPickerProps {
     pickupCoords: LatLng | null;
     dropoffCoords: LatLng | null;
-    onChangePickup: (coords: LatLng) => void;
-    onChangeDropoff: (coords: LatLng) => void;
+    activePin: 'pickup' | 'dropoff';
+    onChangeActivePin: (pin: 'pickup' | 'dropoff') => void;
+    onChangePickup: (coords: LatLng, autoLabel?: string) => void;
+    onChangeDropoff: (coords: LatLng, autoLabel?: string) => void;
 }
 
 declare global {
@@ -26,7 +29,8 @@ declare global {
 }
 
 interface LeafletMap {
-    on: (event: string, cb: (e: { latlng: { lat: number; lng: number } }) => void) => void;
+    on: (event: string, cb: () => void) => void;
+    getCenter: () => { lat: number; lng: number };
     setView: (latlng: [number, number], zoom: number) => void;
     flyTo?: (latlng: [number, number], zoom: number, opts?: Record<string, unknown>) => void;
     remove: () => void;
@@ -43,6 +47,8 @@ const ASWAN_CENTER: [number, number] = [24.0889, 32.8998];
 export default function AswanMapPicker({
     pickupCoords,
     dropoffCoords,
+    activePin,
+    onChangeActivePin,
     onChangePickup,
     onChangeDropoff
 }: AswanMapPickerProps) {
@@ -50,9 +56,9 @@ export default function AswanMapPicker({
     const mapRef = useRef<LeafletMap | null>(null);
     const pickupMarkerRef = useRef<LeafletMarker | null>(null);
     const dropoffMarkerRef = useRef<LeafletMarker | null>(null);
-    const activePinRef = useRef<'pickup' | 'dropoff'>('pickup');
+    const activePinRef = useRef<'pickup' | 'dropoff'>(activePin);
+    const isProgrammaticMoveRef = useRef(false);
 
-    const [activePin, setActivePin] = useState<'pickup' | 'dropoff'>('pickup');
     const [mapReady, setMapReady] = useState(false);
     const [locating, setLocating] = useState(false);
 
@@ -63,7 +69,6 @@ export default function AswanMapPicker({
     useEffect(() => {
         if (typeof window === 'undefined') return;
 
-        // Inject Leaflet CSS once
         if (!document.getElementById('leaflet-css-cdn')) {
             const link = document.createElement('link');
             link.id = 'leaflet-css-cdn';
@@ -77,23 +82,31 @@ export default function AswanMapPicker({
             const L = window.L;
             const map = L.map(mapContainerRef.current, {
                 center: ASWAN_CENTER,
-                zoom: 13
+                zoom: 14,
+                zoomControl: false
             });
 
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 attribution: '&copy; OpenStreetMap'
             }).addTo(map);
 
-            map.on('click', (e) => {
+            // Center Pin Drag: update active pin whenever user finishes dragging map
+            map.on('moveend', () => {
+                if (isProgrammaticMoveRef.current) {
+                    isProgrammaticMoveRef.current = false;
+                    return;
+                }
+                const c = map.getCenter();
                 const coords = {
-                    lat: Math.round(e.latlng.lat * 100000) / 100000,
-                    lng: Math.round(e.latlng.lng * 100000) / 100000
+                    lat: Math.round(c.lat * 100000) / 100000,
+                    lng: Math.round(c.lng * 100000) / 100000
                 };
+                const nearest = findNearestAswanPlace(coords.lat, coords.lng);
+                const label = nearest ? `قرب ${nearest.name}` : undefined;
                 if (activePinRef.current === 'pickup') {
-                    onChangePickup(coords);
-                    setActivePin('dropoff');
+                    onChangePickup(coords, label);
                 } else {
-                    onChangeDropoff(coords);
+                    onChangeDropoff(coords, label);
                 }
             });
 
@@ -117,7 +130,7 @@ export default function AswanMapPicker({
                     script.onload = initMap;
                     document.body.appendChild(script);
                 }
-            }, 180);
+            }, 120);
         }
 
         return () => {
@@ -138,16 +151,16 @@ export default function AswanMapPicker({
         const pos: [number, number] = [pickupCoords.lat, pickupCoords.lng];
         if (!pickupMarkerRef.current) {
             pickupMarkerRef.current = window.L
-                .circleMarker(pos, { radius: 10, color: '#f59e0b', fillColor: '#f59e0b', fillOpacity: 0.85, weight: 3 })
+                .circleMarker(pos, { radius: 9, color: '#f59e0b', fillColor: '#f59e0b', fillOpacity: 0.9, weight: 3 })
                 .addTo(mapRef.current)
                 .bindTooltip('الاستلام', { permanent: true, direction: 'top' });
         } else {
             pickupMarkerRef.current.setLatLng(pos);
         }
-        if (mapRef.current.flyTo) {
-            mapRef.current.flyTo(pos, 14, { duration: 0.6 });
-        } else {
-            mapRef.current.setView(pos, 14);
+        if (activePinRef.current === 'pickup') {
+            isProgrammaticMoveRef.current = true;
+            if (mapRef.current.flyTo) mapRef.current.flyTo(pos, 15, { duration: 0.5 });
+            else mapRef.current.setView(pos, 15);
         }
     }, [mapReady, pickupCoords]);
 
@@ -157,16 +170,16 @@ export default function AswanMapPicker({
         const pos: [number, number] = [dropoffCoords.lat, dropoffCoords.lng];
         if (!dropoffMarkerRef.current) {
             dropoffMarkerRef.current = window.L
-                .circleMarker(pos, { radius: 10, color: '#10b981', fillColor: '#10b981', fillOpacity: 0.85, weight: 3 })
+                .circleMarker(pos, { radius: 9, color: '#10b981', fillColor: '#10b981', fillOpacity: 0.9, weight: 3 })
                 .addTo(mapRef.current)
                 .bindTooltip('التوصيل', { permanent: true, direction: 'top' });
         } else {
             dropoffMarkerRef.current.setLatLng(pos);
         }
-        if (mapRef.current.flyTo) {
-            mapRef.current.flyTo(pos, 14, { duration: 0.6 });
-        } else {
-            mapRef.current.setView(pos, 14);
+        if (activePinRef.current === 'dropoff') {
+            isProgrammaticMoveRef.current = true;
+            if (mapRef.current.flyTo) mapRef.current.flyTo(pos, 15, { duration: 0.5 });
+            else mapRef.current.setView(pos, 15);
         }
     }, [mapReady, dropoffCoords]);
 
@@ -179,12 +192,15 @@ export default function AswanMapPicker({
                     lat: Math.round(pos.coords.latitude * 100000) / 100000,
                     lng: Math.round(pos.coords.longitude * 100000) / 100000
                 };
+                const nearest = findNearestAswanPlace(coords.lat, coords.lng);
+                const label = nearest ? `موقعي (قرب ${nearest.name})` : 'موقعي الحالي';
                 if (activePin === 'pickup') {
-                    onChangePickup(coords);
-                    setActivePin('dropoff');
+                    onChangePickup(coords, label);
+                    onChangeActivePin('dropoff');
                 } else {
-                    onChangeDropoff(coords);
+                    onChangeDropoff(coords, label);
                 }
+                isProgrammaticMoveRef.current = true;
                 mapRef.current?.setView([coords.lat, coords.lng], 15);
                 setLocating(false);
             },
@@ -194,52 +210,65 @@ export default function AswanMapPicker({
     };
 
     return (
-        <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex gap-1.5">
+        <div className="relative w-full h-64 sm:h-72 rounded-2xl overflow-hidden border border-slate-800 bg-slate-900">
+            <div ref={mapContainerRef} className="w-full h-full z-0" />
+
+            {/* Fixed Center Pin (Uber/InDrive Style) */}
+            <div className="pointer-events-none absolute inset-0 z-[400] flex items-center justify-center">
+                <div className="flex flex-col items-center -translate-y-4">
+                    <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black shadow-lg mb-1 ${
+                            activePin === 'pickup' ? 'bg-amber-500 text-slate-950' : 'bg-emerald-500 text-slate-950'
+                        }`}
+                    >
+                        {activePin === 'pickup' ? 'حرّك لتحديد الاستلام' : 'حرّك لتحديد التوصيل'}
+                    </span>
+                    <div
+                        className={`w-5 h-5 rounded-full border-4 border-white shadow-xl ${
+                            activePin === 'pickup' ? 'bg-amber-500' : 'bg-emerald-500'
+                        }`}
+                    />
+                    <div className="w-0.5 h-3 bg-white/90 shadow" />
+                </div>
+            </div>
+
+            {/* Floating Top Controls */}
+            <div className="absolute top-2.5 right-2.5 left-2.5 z-[400] flex items-center justify-between gap-2 pointer-events-none">
+                <div className="flex gap-1.5 pointer-events-auto">
                     <button
                         type="button"
-                        onClick={() => setActivePin('pickup')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition ${
+                        onClick={() => onChangeActivePin('pickup')}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-lg flex items-center gap-1 active:scale-95 transition ${
                             activePin === 'pickup'
                                 ? 'bg-amber-500 text-slate-950'
-                                : 'bg-slate-800 text-slate-300'
+                                : 'bg-slate-950/90 text-slate-200 border border-slate-700'
                         }`}
                     >
-                        <MapPin className="w-3.5 h-3.5" />
-                        1. حدد الاستلام {pickupCoords ? '✓' : ''}
+                        <MapPin className="w-3.5 h-3.5" /> الاستلام {pickupCoords ? '✓' : ''}
                     </button>
                     <button
                         type="button"
-                        onClick={() => setActivePin('dropoff')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition ${
+                        onClick={() => onChangeActivePin('dropoff')}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-lg flex items-center gap-1 active:scale-95 transition ${
                             activePin === 'dropoff'
                                 ? 'bg-emerald-500 text-slate-950'
-                                : 'bg-slate-800 text-slate-300'
+                                : 'bg-slate-950/90 text-slate-200 border border-slate-700'
                         }`}
                     >
-                        <Navigation className="w-3.5 h-3.5" />
-                        2. حدد التوصيل {dropoffCoords ? '✓' : ''}
+                        <Navigation className="w-3.5 h-3.5" /> التوصيل {dropoffCoords ? '✓' : ''}
                     </button>
                 </div>
+
                 <button
                     type="button"
                     onClick={handleUseMyLocation}
                     disabled={locating}
-                    className="px-3 py-1.5 rounded-lg bg-blue-500/20 text-blue-300 text-xs font-bold flex items-center gap-1 hover:bg-blue-500/30"
+                    className="pointer-events-auto px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-blue-500/40 text-blue-300 text-xs font-bold shadow-lg flex items-center gap-1 active:scale-95"
                 >
                     <Crosshair className="w-3.5 h-3.5" />
-                    {locating ? 'جاري التحديد...' : '📍 موقعي الحالي'}
+                    {locating ? '...' : 'موقعي'}
                 </button>
             </div>
-
-            <div
-                ref={mapContainerRef}
-                className="w-full h-56 rounded-xl overflow-hidden border border-slate-700 bg-slate-900 z-0"
-            />
-            <p className="text-[11px] text-slate-400">
-                اضغط على الخريطة لتحديد نقطة الاستلام ثم نقطة التوصيل لحساب المسافة والحد الأدنى أوتوماتيك.
-            </p>
         </div>
     );
 }
