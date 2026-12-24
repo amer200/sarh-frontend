@@ -100,6 +100,7 @@ export default function SarhRidersOrderPage() {
         menu: Array<{ name: string; price: number; category: string; isAvailable: boolean }>;
     }>>([]);
     const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>(null);
+    const [freeOnlineRiders, setFreeOnlineRiders] = useState<number | null>(null);
     const [cart, setCart] = useState<Record<string, { name: string; price: number; qty: number }>>({});
     const [freeTextOrder, setFreeTextOrder] = useState('');
     const [merchantDropoff, setMerchantDropoff] = useState('');
@@ -462,7 +463,10 @@ export default function SarhRidersOrderPage() {
     useEffect(() => {
         if (activeTab !== 'merchants') return;
         customerFetch('/public/merchants', {}, null)
-            .then((d) => setMerchants(d.merchants || []))
+            .then((d) => {
+                setMerchants(d.merchants || []);
+                if (typeof d.freeOnlineRiders === 'number') setFreeOnlineRiders(d.freeOnlineRiders);
+            })
             .catch(() => {});
     }, [activeTab, customerFetch]);
 
@@ -923,6 +927,11 @@ export default function SarhRidersOrderPage() {
                 {/* Merchants Directory Tab */}
                 {activeTab === 'merchants' && (
                     <div className="space-y-3">
+                        {freeOnlineRiders === 0 && (
+                            <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold text-center">
+                                ⏳ كل الكباتن في مشاوير حالياً — جرّب بعد دقائق قليلة لطلب المطاعم.
+                            </div>
+                        )}
                         {selectedMerchantId ? (() => {
                             const m = merchants.find((x) => x._id === selectedMerchantId);
                             if (!m) return null;
@@ -996,10 +1005,14 @@ export default function SarhRidersOrderPage() {
 
                                     <button
                                         type="submit"
-                                        disabled={submitting}
-                                        className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm"
+                                        disabled={submitting || freeOnlineRiders === 0}
+                                        className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-sm"
                                     >
-                                        {submitting ? 'جاري الإرسال...' : `إرسال الطلب لـ ${m.name}${cartTotal > 0 ? ` (${cartTotal} ج.م)` : ''}`}
+                                        {freeOnlineRiders === 0
+                                            ? 'كل الكباتن في مشاوير حالياً'
+                                            : submitting
+                                                ? 'جاري الإرسال...'
+                                                : `إرسال الطلب لـ ${m.name}${cartTotal > 0 ? ` (${cartTotal} ج.م)` : ''}`}
                                     </button>
                                 </form>
                             );

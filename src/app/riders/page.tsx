@@ -54,6 +54,8 @@ interface DeliveryOrder {
     platformFee: number;
     distanceKm?: number;
     boostCount?: number;
+    merchantStatus?: string;
+    riderArrivedAt?: string | null;
     customerId?: { ratingAvg?: number; ratingCount?: number } | string | null;
     riderRatingToCustomer?: { stars?: number | null; comment?: string; ratedAt?: string | null };
     paymentMethod: 'cash_on_delivery' | 'prepaid';
@@ -436,6 +438,49 @@ export default function SarhRidersAppPage() {
         }
     };
 
+    const handleRiderArrived = async (orderId: string) => {
+        setBusyOrderId(orderId);
+        setErrorMsg(null);
+        const sendArrived = async (coords?: { lat: number; lng: number }) => {
+            try {
+                playGoSfx('tap');
+                await riderFetch(`/orders/${orderId}/arrived`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(coords || {})
+                });
+                setSuccessMsg('تم تسجيل وصولك للمطعم — بدأ عدّاد الحماية (10 دقائق) ✅');
+                if (token) await loadRiderData(token);
+            } catch (err: unknown) {
+                setErrorMsg(err instanceof Error ? err.message : 'تعذر تسجيل الوصول');
+            } finally {
+                setBusyOrderId(null);
+            }
+        };
+        if (typeof navigator !== 'undefined' && navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (pos) => sendArrived({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+                () => sendArrived(),
+                { timeout: 4000 }
+            );
+        } else {
+            await sendArrived();
+        }
+    };
+
+    const handleMerchantDelayRelease = async (orderId: string) => {
+        setBusyOrderId(orderId);
+        setErrorMsg(null);
+        try {
+            const data = await riderFetch(`/orders/${orderId}/merchant-delay`, { method: 'PATCH' });
+            setSuccessMsg(data.message || 'تم الاعتذار بدون ضرر');
+            if (token) await loadRiderData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تنفيذ الاعتذار');
+        } finally {
+            setBusyOrderId(null);
+        }
+    };
+
     const handleRateCustomer = async (orderId: string) => {
         const draft = custRatingDrafts[orderId] || { stars: 5, comment: '' };
         setBusyOrderId(orderId);
@@ -721,6 +766,11 @@ export default function SarhRidersAppPage() {
                                             🔥 العميل زوّد السعر إلى {order.deliveryFee} ج.م!
                                         </div>
                                     )}
+                                    {order.merchantStatus === 'ready' && (
+                                        <div className="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-bold">
+                                            ✅ الأوردر جاهز للاستلام فوراً من المطعم
+                                        </div>
+                                    )}
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2">
                                             <span className="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-800 text-amber-400 font-bold">
@@ -850,13 +900,40 @@ export default function SarhRidersAppPage() {
                                 )}
 
                                 {order.status === 'accepted' ? (
-                                    <button
-                                        onClick={() => handleUpdateStatus(order._id, 'picked_up')}
-                                        disabled={busyOrderId === order._id}
-                                        className="w-full py-3 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-bold text-sm"
-                                    >
-                                        تأكيد استلام الأوردر من المحل
-                                    </button>
+                                    <div className="space-y-2">
+                                        {!order.riderArrivedAt ? (
+                                            <button
+                                                onClick={() => handleRiderArrived(order._id)}
+                                                disabled={busyOrderId === order._id}
+                                                className="w-full py-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold text-xs"
+                                            >
+                                                📍 وصلت المطعم (بدء عدّاد الانتظار)
+                                            </button>
+                                        ) : (() => {
+                                            const waitedMins = Math.floor((Date.now() - new Date(order.riderArrivedAt).getTime()) / 60000);
+                                            return (
+                                                <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs">
+                                                    <span className="text-slate-300">⏱️ مدة الانتظار: <strong>{waitedMins} د</strong></span>
+                                                    {waitedMins >= 10 && (
+                                                        <button
+                                                            onClick={() => handleMerchantDelayRelease(order._id)}
+                                                            disabled={busyOrderId === order._id}
+                                                            className="px-2.5 py-1 rounded-lg bg-red-500/20 text-red-300 font-bold"
+                                                        >
+                                                            ⚠️ تأخير المطعم — اعتذار بدون ضرر
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            );
+                                        })()}
+                                        <button
+                                            onClick={() => handleUpdateStatus(order._id, 'picked_up')}
+                                            disabled={busyOrderId === order._id}
+                                            className="w-full py-3 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-bold text-sm"
+                                        >
+                                            تأكيد استلام الأوردر من المحل
+                                        </button>
+                                    </div>
                                 ) : (
                                     <button
                                         onClick={() => handleUpdateStatus(order._id, 'delivered')}
