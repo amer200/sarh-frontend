@@ -60,6 +60,7 @@ interface MerchantOrder {
     merchantStatus: 'none' | 'pending_merchant' | 'awaiting_payment' | 'payment_submitted' | 'preparing' | 'ready' | 'rejected';
     status: string;
     prepMinutes?: number;
+    dispatchAt?: string | null;
     riderArrivedAt?: string | null;
     selfDeliveredByMerchant?: boolean;
     riderId?: { name: string; phone: string } | null;
@@ -147,12 +148,14 @@ export default function SarhGoMerchantPage() {
         };
     }, []);
 
-    // Live 1s ticker when any active order has a waiting rider
+    // Live 1s ticker when any active order has a waiting rider or is waiting for rider dispatch
     useEffect(() => {
-        const hasArrived = orders.some(
-            (o) => Boolean(o.riderArrivedAt) && !['delivered', 'cancelled'].includes(o.status)
+        const needsTick = orders.some(
+            (o) =>
+                (Boolean(o.riderArrivedAt) && !['delivered', 'cancelled'].includes(o.status)) ||
+                (o.merchantStatus === 'ready' && o.status === 'pending' && !o.riderId)
         );
-        if (!hasArrived) return;
+        if (!needsTick) return;
         const t = setInterval(() => setNowTick(Date.now()), 1000);
         return () => clearInterval(t);
     }, [orders]);
@@ -680,15 +683,28 @@ export default function SarhGoMerchantPage() {
                     </button>
                 )}
 
-                {o.merchantStatus === 'ready' && o.status === 'pending' && !o.riderId && (
-                    <button
-                        disabled={busyId === o._id}
-                        onClick={() => handleAction(o._id, 'self_deliver')}
-                        className="w-full py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-400/40 text-blue-200 font-bold text-xs flex items-center justify-center gap-1.5"
-                    >
-                        <Bike className="w-4 h-4" /> 🏍️ توصيل بدليفري المطعم الخاص (سحب من الكباتن)
-                    </button>
-                )}
+                {o.merchantStatus === 'ready' && o.status === 'pending' && !o.riderId && (() => {
+                    const dispatchedMs = o.dispatchAt ? new Date(o.dispatchAt).getTime() : 0;
+                    const elapsedSecs = dispatchedMs ? Math.max(0, Math.floor((nowTick - dispatchedMs) / 1000)) : 0;
+                    const canSelfDeliver = dispatchedMs > 0 && elapsedSecs >= 600;
+                    if (!canSelfDeliver) {
+                        const remMins = Math.max(1, Math.ceil((600 - elapsedSecs) / 60));
+                        return (
+                            <div className="p-2 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-400 text-center">
+                                🏍️ معروض الآن على كباتن صَرْح — خيار دليفري المطعم الخاص يفتح بعد {remMins} د لو لم يقبل كابتن
+                            </div>
+                        );
+                    }
+                    return (
+                        <button
+                            disabled={busyId === o._id}
+                            onClick={() => handleAction(o._id, 'self_deliver')}
+                            className="w-full py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-400/40 text-blue-200 font-bold text-xs flex items-center justify-center gap-1.5"
+                        >
+                            <Bike className="w-4 h-4" /> 🏍️ توصيل بدليفري المطعم الخاص (سحب من الكباتن)
+                        </button>
+                    );
+                })()}
 
                 {o.selfDeliveredByMerchant && o.status === 'picked_up' && (
                     <button
