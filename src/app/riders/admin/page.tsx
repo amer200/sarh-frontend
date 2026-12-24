@@ -45,6 +45,8 @@ interface OrderItem {
     deliveryFee: number;
     platformFee: number;
     paymentMethod: 'cash_on_delivery' | 'prepaid';
+    paymentReference?: string;
+    paymentProofImage?: string;
     status: string;
     riderId?: { _id: string; name: string; phone: string } | null;
     createdAt: string;
@@ -117,6 +119,7 @@ export default function SarhRidersAdminPage() {
     const [pricePerKm, setPricePerKm] = useState('10');
     const [minDeliveryFee, setMinDeliveryFee] = useState('35');
     const [savingConfig, setSavingConfig] = useState(false);
+    const [zoomImage, setZoomImage] = useState<string | null>(null);
     const [surveyCopied, setSurveyCopied] = useState(false);
     const [exportingSurvey, setExportingSurvey] = useState(false);
 
@@ -673,6 +676,15 @@ export default function SarhRidersAdminPage() {
                                                 ))}
                                             </div>
                                         )}
+                                        {order.paymentProofImage && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setZoomImage(order.paymentProofImage || null)}
+                                                className="text-xs text-blue-300 hover:text-blue-200 font-bold"
+                                            >
+                                                📸 عرض سكرين شوت التحويل
+                                            </button>
+                                        )}
                                         <button
                                             onClick={() => handleBlockPhone(order.customerPhone)}
                                             className="text-xs text-amber-400 hover:text-amber-300"
@@ -910,6 +922,15 @@ export default function SarhRidersAdminPage() {
                     </div>
                 )}
             </div>
+            {zoomImage && (
+                <div
+                    onClick={() => setZoomImage(null)}
+                    className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+                >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={zoomImage} alt="سكرين شوت التحويل" className="max-w-full max-h-[90vh] rounded-2xl shadow-2xl" />
+                </div>
+            )}
         </div>
     );
 }

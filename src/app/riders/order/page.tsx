@@ -112,6 +112,29 @@ export default function SarhRidersOrderPage() {
     const [merchantDeliveryFee, setMerchantDeliveryFee] = useState<number>(35);
     const [merchantPaymentMethod, setMerchantPaymentMethod] = useState<'cash_on_delivery' | 'prepaid'>('cash_on_delivery');
     const [merchantPaymentRef, setMerchantPaymentRef] = useState('');
+    const [merchantPaymentProof, setMerchantPaymentProof] = useState('');
+    const [showMerchantMap, setShowMerchantMap] = useState(false);
+
+    const handleCompressProofImage = (file: File) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                const maxW = 900;
+                const scale = img.width > maxW ? maxW / img.width : 1;
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(img.width * scale);
+                canvas.height = Math.round(img.height * scale);
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return;
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                const compressed = canvas.toDataURL('image/jpeg', 0.7);
+                setMerchantPaymentProof(compressed);
+            };
+            img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+    };
     const suppressPickupSuggestRef = useRef(false);
     const suppressDropoffSuggestRef = useRef(false);
     const prevOrderStatusesRef = useRef<Map<string, string>>(new Map());
@@ -524,7 +547,8 @@ export default function SarhRidersOrderPage() {
                     dropoffCoords: merchantDropoffCoords,
                     deliveryFee: merchantDeliveryFee,
                     paymentMethod: merchantPaymentMethod,
-                    paymentReference: merchantPaymentMethod === 'prepaid' ? merchantPaymentRef : ''
+                    paymentReference: merchantPaymentMethod === 'prepaid' ? merchantPaymentRef : '',
+                    paymentProofImage: merchantPaymentMethod === 'prepaid' ? merchantPaymentProof : ''
                 })
             });
             playGoSfx('accept');
@@ -1067,11 +1091,37 @@ export default function SarhRidersOrderPage() {
                                                         });
                                                     }
                                                 }}
-                                                className="px-3 py-2 rounded-xl bg-blue-500/20 text-blue-300 text-xs font-bold shrink-0"
+                                                className="px-2.5 py-2 rounded-xl bg-blue-500/20 text-blue-300 text-xs font-bold shrink-0"
                                             >
                                                 📍 موقعي
                                             </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowMerchantMap((v) => !v)}
+                                                className={`px-2.5 py-2 rounded-xl text-xs font-bold shrink-0 ${showMerchantMap ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-emerald-300'}`}
+                                            >
+                                                🗺️ خريطة
+                                            </button>
                                         </div>
+                                        {showMerchantMap && (
+                                            <div className="rounded-xl overflow-hidden border border-emerald-500/40">
+                                                <AswanMapPicker
+                                                    pickupCoords={m.coords || null}
+                                                    dropoffCoords={merchantDropoffCoords}
+                                                    activePin="dropoff"
+                                                    onChangeActivePin={() => {}}
+                                                    onChangePickup={() => {}}
+                                                    onChangeDropoff={(coords, autoLabel) => {
+                                                        setMerchantDropoffCoords(coords);
+                                                        if (autoLabel) {
+                                                            setMerchantDropoff(autoLabel);
+                                                        } else if (!merchantDropoff || merchantDropoff.startsWith('موقع على الخريطة')) {
+                                                            setMerchantDropoff(`موقع على الخريطة (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`);
+                                                        }
+                                                    }}
+                                                />
+                                            </div>
+                                        )}
                                         {merchantDropoffSuggestions.length > 0 && (
                                             <div className="bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
                                                 {merchantDropoffSuggestions.map((p, i) => (
@@ -1128,11 +1178,29 @@ export default function SarhRidersOrderPage() {
                                                             {m.walletPhone && <div>محفظة إلكترونية: <strong className="text-white font-mono">{m.walletPhone}</strong></div>}
                                                             <div className="text-[11px] text-slate-300">حوّل <strong>{cartTotal} ج.م</strong> للمطعم (والتوصيل {merchantDeliveryFee} ج.م كاش للكابتن).</div>
                                                         </div>
+                                                        <label className="block w-full py-2.5 px-3 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-dashed border-blue-400/60 text-center text-xs font-bold text-blue-200 cursor-pointer">
+                                                            📸 {merchantPaymentProof ? 'تم إرفاق سكرين شوت التحويل ✅ (اضغط للتغيير)' : 'ارفع سكرين شوت التحويل (InstaPay / محفظة) *'}
+                                                            <input
+                                                                type="file"
+                                                                accept="image/*"
+                                                                className="hidden"
+                                                                onChange={(e) => {
+                                                                    const f = e.target.files?.[0];
+                                                                    if (f) handleCompressProofImage(f);
+                                                                }}
+                                                            />
+                                                        </label>
+                                                        {merchantPaymentProof && (
+                                                            <div className="relative rounded-xl overflow-hidden border border-blue-400/40">
+                                                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                                <img src={merchantPaymentProof} alt="معاينة التحويل" className="max-h-36 mx-auto object-contain" />
+                                                            </div>
+                                                        )}
                                                         <input
-                                                            required
+                                                            required={!merchantPaymentProof}
                                                             value={merchantPaymentRef}
                                                             onChange={(e) => setMerchantPaymentRef(e.target.value)}
-                                                            placeholder="أدخل رقم المرجع أو الرقم المحوّل منه *"
+                                                            placeholder="رقم المرجع أو الرقم المحوّل منه (اختياري مع السكرين شوت)"
                                                             className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-blue-500/40 text-xs"
                                                         />
                                                     </div>

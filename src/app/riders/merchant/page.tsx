@@ -56,6 +56,7 @@ interface MerchantOrder {
     deliveryFee: number;
     paymentMethod?: string;
     paymentReference?: string;
+    paymentProofImage?: string;
     merchantStatus: 'none' | 'pending_merchant' | 'preparing' | 'ready' | 'rejected';
     status: string;
     prepMinutes?: number;
@@ -88,6 +89,7 @@ export default function SarhGoMerchantPage() {
     const [itemCategory, setItemCategory] = useState('رئيسي');
     const [instapayInput, setInstapayInput] = useState('');
     const [walletInput, setWalletInput] = useState('');
+    const [zoomImage, setZoomImage] = useState<string | null>(null);
     const paymentInitRef = useRef(false);
 
     const seenPendingRef = useRef<Set<string>>(new Set());
@@ -396,7 +398,17 @@ export default function SarhGoMerchantPage() {
                             <p className="text-xs text-slate-400">استقبال طلبات أسوان بـ 0% عمولة</p>
                         </div>
                     </div>
-                    {errorMsg && (
+                    {zoomImage && (
+                <div
+                    onClick={() => setZoomImage(null)}
+                    className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+                >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={zoomImage} alt="سكرين شوت التحويل" className="max-w-full max-h-[90vh] rounded-2xl shadow-2xl" />
+                </div>
+            )}
+
+            {errorMsg && (
                         <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
                             <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
                         </div>
@@ -532,9 +544,25 @@ export default function SarhGoMerchantPage() {
 
                 {/* Prepaid Verification Banner */}
                 {o.paymentMethod === 'prepaid' && (
-                    <div className="p-3 rounded-xl bg-blue-500/15 border border-blue-400/40 text-xs text-blue-200 space-y-1">
+                    <div className="p-3 rounded-xl bg-blue-500/15 border border-blue-400/40 text-xs text-blue-200 space-y-2">
                         <div className="font-black text-blue-300">💳 مدفوع مسبقاً (InstaPay / محفظة)</div>
-                        <div>مرجع التحويل: <strong className="text-white font-mono">{o.paymentReference || '—'}</strong> — تأكد من وصول التحويل قبل بدء التجهيز.</div>
+                        {o.paymentReference && (
+                            <div>مرجع التحويل: <strong className="text-white font-mono">{o.paymentReference}</strong></div>
+                        )}
+                        {o.paymentProofImage && (
+                            <div>
+                                <button
+                                    type="button"
+                                    onClick={() => setZoomImage(o.paymentProofImage || null)}
+                                    className="block rounded-xl overflow-hidden border border-blue-400/40 hover:opacity-90"
+                                >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img src={o.paymentProofImage} alt="إثبات التحويل" className="max-h-36 object-cover rounded-xl" />
+                                </button>
+                                <div className="text-[11px] text-blue-300 mt-1">اضغط على الصورة لتكبير سكرين شوت التحويل 🔍</div>
+                            </div>
+                        )}
+                        <div className="text-[11px] text-slate-300">تأكد من وصول التحويل قبل بدء التجهيز.</div>
                     </div>
                 )}
 
@@ -708,7 +736,17 @@ export default function SarhGoMerchantPage() {
                     </div>
                 </div>
 
-                {errorMsg && (
+                {zoomImage && (
+                <div
+                    onClick={() => setZoomImage(null)}
+                    className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+                >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={zoomImage} alt="سكرين شوت التحويل" className="max-w-full max-h-[90vh] rounded-2xl shadow-2xl" />
+                </div>
+            )}
+
+            {errorMsg && (
                     <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
                         <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
                     </div>
@@ -871,6 +909,16 @@ export default function SarhGoMerchantPage() {
                     </div>
                 )}
             </main>
+
+            {zoomImage && (
+                <div
+                    onClick={() => setZoomImage(null)}
+                    className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+                >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={zoomImage} alt="سكرين شوت التحويل" className="max-w-full max-h-[90vh] rounded-2xl shadow-2xl" />
+                </div>
+            )}
 
             {errorMsg && (
                 <div className="fixed bottom-5 inset-x-4 max-w-md mx-auto z-50 p-3.5 rounded-2xl bg-red-600 text-white shadow-2xl border border-red-400/50 flex items-center justify-between gap-2 text-xs font-bold">
