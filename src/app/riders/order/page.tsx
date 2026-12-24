@@ -1230,8 +1230,24 @@ export default function SarhRidersOrderPage() {
                                 </form>
                             );
                         })() : merchants.length === 0 ? (
-                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400 text-sm">
-                                جاري إضافة أول مطاعم وصيدليات أسوان قريباً — يمكنك طلب أي مشوار الآن من تاب «اطلب طيّار»!
+                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4">
+                                <div className="text-slate-300 text-sm font-bold">
+                                    جاري إضافة منيوهات مطاعم وصيدليات أسوان قريباً!
+                                </div>
+                                <p className="text-xs text-slate-400">
+                                    تقدر دلوقتي تطلب من أي مطعم أو صيدلية أو سوبرماركت في أسوان وهنجيبهولك لحد باب البيت فوراً.
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        playGoSfx('tap');
+                                        setServiceType('delivery');
+                                        setActiveTab('new');
+                                    }}
+                                    className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm transition active:scale-95"
+                                >
+                                    🍔 اطلب من أي مطعم في أسوان الآن (طلب حر) ←
+                                </button>
                             </div>
                         ) : (
                             merchants.map((m) => (
