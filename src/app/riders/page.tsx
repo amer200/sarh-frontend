@@ -1139,6 +1139,16 @@ export default function SarhRidersAppPage() {
                     );
                 })()}
             </main>
+
+            {errorMsg && (
+                <div className="fixed bottom-5 inset-x-4 max-w-md mx-auto z-50 p-3.5 rounded-2xl bg-red-600 text-white shadow-2xl border border-red-400/50 flex items-center justify-between gap-2 text-xs font-bold">
+                    <div className="flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{errorMsg}</span>
+                    </div>
+                    <button type="button" onClick={() => setErrorMsg(null)} className="px-2 py-0.5 rounded bg-black/20">✕</button>
+                </div>
+            )}
         </div>
     );
 }
