@@ -1,18 +1,23 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Store,
     Power,
     RefreshCw,
     LogOut,
-    CheckCircle2,
     XCircle,
     Bike,
     Plus,
     Trash2,
     AlertCircle,
-    Phone
+    Phone,
+    Volume2,
+    Clock,
+    CheckCircle2,
+    UtensilsCrossed,
+    Banknote,
+    MapPin
 } from 'lucide-react';
 import { playGoSfx } from '@/lib/sarhGoFeedback';
 
@@ -49,20 +54,26 @@ interface MerchantOrder {
     deliveryFee: number;
     merchantStatus: 'none' | 'pending_merchant' | 'preparing' | 'ready' | 'rejected';
     status: string;
+    prepMinutes?: number;
+    riderArrivedAt?: string | null;
     riderId?: { name: string; phone: string } | null;
     createdAt: string;
 }
+
+type MerchantTab = 'new' | 'active' | 'history' | 'menu';
 
 export default function SarhGoMerchantPage() {
     const [token, setToken] = useState<string | null>(null);
     const [merchant, setMerchant] = useState<MerchantProfile | null>(null);
     const [orders, setOrders] = useState<MerchantOrder[]>([]);
     const [freeOnlineRiders, setFreeOnlineRiders] = useState<number>(0);
-    const [tab, setTab] = useState<'orders' | 'menu'>('orders');
+    const [tab, setTab] = useState<MerchantTab>('new');
+    const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
     const [phone, setPhone] = useState('');
     const [pin, setPin] = useState('');
     const [loading, setLoading] = useState(false);
+    const [busyId, setBusyId] = useState<string | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -72,7 +83,69 @@ export default function SarhGoMerchantPage() {
     const [itemCategory, setItemCategory] = useState('رئيسي');
 
     const seenPendingRef = useRef<Set<string>>(new Set());
+    const seenArrivedRef = useRef<Set<string>>(new Set());
     const initDoneRef = useRef(false);
+    const audioCtxRef = useRef<AudioContext | null>(null);
+
+    const playMerchantChime = useCallback((kind: 'new_order' | 'rider_arrived') => {
+        if (typeof window === 'undefined') return;
+        try {
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                navigator.vibrate(kind === 'new_order' ? [300, 120, 300, 120, 400] : [200, 100, 200]);
+            }
+            const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+            if (!AudioCtx) return;
+            if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
+            const ctx = audioCtxRef.current;
+            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+            const notes = kind === 'new_order'
+                ? [784, 1046, 1318, 0, 784, 1046, 1318]
+                : [587, 880, 1175];
+            notes.forEach((freq, idx) => {
+                if (freq === 0) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = kind === 'new_order' ? 'sawtooth' : 'triangle';
+                osc.frequency.value = freq;
+                const start = ctx.currentTime + idx * 0.13;
+                gain.gain.setValueAtTime(0.001, start);
+                gain.gain.exponentialRampToValueAtTime(0.55, start + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(start);
+                osc.stop(start + 0.13);
+            });
+        } catch {
+            // ignore audio errors
+        }
+    }, []);
+
+    // Unlock audio on first touch/click
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const unlock = () => {
+            const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+            if (AudioCtx && !audioCtxRef.current) audioCtxRef.current = new AudioCtx();
+            if (audioCtxRef.current?.state === 'suspended') audioCtxRef.current.resume().catch(() => {});
+        };
+        window.addEventListener('touchstart', unlock, { once: true, passive: true });
+        window.addEventListener('click', unlock, { once: true });
+        return () => {
+            window.removeEventListener('touchstart', unlock);
+            window.removeEventListener('click', unlock);
+        };
+    }, []);
+
+    // Live 1s ticker when any active order has a waiting rider
+    useEffect(() => {
+        const hasArrived = orders.some(
+            (o) => Boolean(o.riderArrivedAt) && !['delivered', 'cancelled'].includes(o.status)
+        );
+        if (!hasArrived) return;
+        const t = setInterval(() => setNowTick(Date.now()), 1000);
+        return () => clearInterval(t);
+    }, [orders]);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -103,11 +176,23 @@ export default function SarhGoMerchantPage() {
             const nextOrders: MerchantOrder[] = data.orders || [];
             if (initDoneRef.current) {
                 const hasNewPending = nextOrders.some(
-                    (o) => o.merchantStatus === 'pending_merchant' && !seenPendingRef.current.has(o._id)
+                    (o) => o.merchantStatus === 'pending_merchant' && o.status !== 'cancelled' && !seenPendingRef.current.has(o._id)
                 );
-                if (hasNewPending) playGoSfx('accept');
+                const hasNewArrived = nextOrders.some(
+                    (o) => Boolean(o.riderArrivedAt) && !['delivered', 'cancelled'].includes(o.status) && !seenArrivedRef.current.has(o._id)
+                );
+                if (hasNewPending) {
+                    playMerchantChime('new_order');
+                } else if (hasNewArrived) {
+                    playMerchantChime('rider_arrived');
+                }
             }
-            seenPendingRef.current = new Set(nextOrders.map((o) => o._id));
+            seenPendingRef.current = new Set(
+                nextOrders.filter((o) => o.merchantStatus === 'pending_merchant').map((o) => o._id)
+            );
+            seenArrivedRef.current = new Set(
+                nextOrders.filter((o) => Boolean(o.riderArrivedAt)).map((o) => o._id)
+            );
             initDoneRef.current = true;
             setOrders(nextOrders);
         } catch (err: unknown) {
@@ -118,14 +203,37 @@ export default function SarhGoMerchantPage() {
                 setMerchant(null);
             }
         }
-    }, [mFetch]);
+    }, [mFetch, playMerchantChime]);
 
     useEffect(() => {
         if (!token) return;
         loadOrders(token);
-        const timer = setInterval(() => loadOrders(token), 5000);
+        const timer = setInterval(() => loadOrders(token), 4000);
         return () => clearInterval(timer);
     }, [token, loadOrders]);
+
+    const { newOrders, activeOrders, historyOrders, todayRevenue } = useMemo(() => {
+        const n: MerchantOrder[] = [];
+        const a: MerchantOrder[] = [];
+        const h: MerchantOrder[] = [];
+        let rev = 0;
+        const todayStr = new Date().toDateString();
+
+        for (const o of orders) {
+            const isTerminal = ['delivered', 'cancelled'].includes(o.status) || o.merchantStatus === 'rejected';
+            if (isTerminal) {
+                h.push(o);
+                if (o.status === 'delivered' && new Date(o.createdAt).toDateString() === todayStr) {
+                    rev += Number(o.orderAmount || 0);
+                }
+            } else if (o.merchantStatus === 'pending_merchant') {
+                n.push(o);
+            } else {
+                a.push(o);
+            }
+        }
+        return { newOrders: n, activeOrders: a, historyOrders: h, todayRevenue: rev };
+    }, [orders]);
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -151,6 +259,7 @@ export default function SarhGoMerchantPage() {
         action: 'accept_prepare' | 'ready_for_rider' | 'reject',
         prepMinutes?: number
     ) => {
+        setBusyId(orderId);
         setErrorMsg(null);
         try {
             playGoSfx(action === 'reject' ? 'tap' : 'success');
@@ -165,15 +274,19 @@ export default function SarhGoMerchantPage() {
                         ? `تم قبول الطلب (${prepMinutes || 15} د) وسينزل للطيّارين قبل الجاهزية بـ 5 دقائق ✅`
                         : 'تم رفض الطلب'
             );
+            if (action === 'accept_prepare') setTab('active');
             if (token) await loadOrders(token);
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث الطلب');
+        } finally {
+            setBusyId(null);
         }
     };
 
     const handleToggleOpen = async () => {
         if (!merchant) return;
         try {
+            playGoSfx('tap');
             const data = await mFetch('/merchant/toggle-open', {
                 method: 'PATCH',
                 body: JSON.stringify({ isOpen: !merchant.isOpen })
@@ -192,6 +305,7 @@ export default function SarhGoMerchantPage() {
             { name: itemName.trim(), price: Number(itemPrice) || 0, category: itemCategory || 'عام', isAvailable: true }
         ];
         try {
+            playGoSfx('success');
             const data = await mFetch('/merchant/menu', {
                 method: 'PATCH',
                 body: JSON.stringify({ menu: nextMenu })
@@ -202,6 +316,23 @@ export default function SarhGoMerchantPage() {
             setSuccessMsg('تمت إضافة الصنف للمنيو ✅');
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ المنيو');
+        }
+    };
+
+    const handleToggleMenuItem = async (idx: number) => {
+        if (!merchant) return;
+        const nextMenu = (merchant.menu || []).map((m, i) =>
+            i === idx ? { ...m, isAvailable: m.isAvailable === false ? true : false } : m
+        );
+        try {
+            playGoSfx('tap');
+            const data = await mFetch('/merchant/menu', {
+                method: 'PATCH',
+                body: JSON.stringify({ menu: nextMenu })
+            });
+            setMerchant(data.merchant);
+        } catch {
+            // ignore
         }
     };
 
@@ -222,7 +353,7 @@ export default function SarhGoMerchantPage() {
     if (!token || !merchant) {
         return (
             <div dir="rtl" className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
-                <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+                <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl">
                     <div className="flex items-center justify-center gap-3">
                         <div className="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
                             <Store className="w-6 h-6 text-emerald-400" />
@@ -234,7 +365,7 @@ export default function SarhGoMerchantPage() {
                     </div>
                     {errorMsg && (
                         <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
-                            <AlertCircle className="w-4 h-4" /> {errorMsg}
+                            <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
                         </div>
                     )}
                     <form onSubmit={handleLogin} className="space-y-3.5">
@@ -244,7 +375,7 @@ export default function SarhGoMerchantPage() {
                             value={phone}
                             onChange={(e) => setPhone(e.target.value)}
                             placeholder="رقم موبايل المحل *"
-                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm focus:border-emerald-500 outline-none"
                         />
                         <input
                             required
@@ -253,12 +384,12 @@ export default function SarhGoMerchantPage() {
                             value={pin}
                             onChange={(e) => setPin(e.target.value)}
                             placeholder="الرقم السري (PIN) *"
-                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm tracking-widest"
+                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm tracking-widest focus:border-emerald-500 outline-none"
                         />
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm"
+                            className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm transition active:scale-95"
                         >
                             {loading ? 'جاري الدخول...' : 'دخول لشاشة المحل'}
                         </button>
@@ -268,29 +399,235 @@ export default function SarhGoMerchantPage() {
         );
     }
 
-    return (
-        <div dir="rtl" className="min-h-screen bg-slate-950 text-white pb-16">
-            <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                    <Store className="w-6 h-6 text-emerald-400" />
-                    <div>
-                        <div className="font-bold text-sm">{merchant.name}</div>
-                        <div className="text-[11px] text-slate-400">{merchant.address}</div>
+    const renderOrderCard = (o: MerchantOrder) => {
+        const isPending = o.merchantStatus === 'pending_merchant' && o.status !== 'cancelled';
+        const isArrived = Boolean(o.riderArrivedAt) && !['delivered', 'cancelled'].includes(o.status);
+        const waitedSecs = isArrived
+            ? Math.max(0, Math.floor((nowTick - new Date(o.riderArrivedAt as string).getTime()) / 1000))
+            : 0;
+        const wMins = String(Math.floor(waitedSecs / 60)).padStart(2, '0');
+        const wSecs = String(waitedSecs % 60).padStart(2, '0');
+
+        return (
+            <div
+                key={o._id}
+                className={`bg-slate-900 rounded-2xl p-4 space-y-3.5 transition ${
+                    isPending
+                        ? 'border-2 border-red-500 shadow-lg shadow-red-500/15'
+                        : isArrived
+                            ? 'border-2 border-amber-400 shadow-lg shadow-amber-500/10'
+                            : 'border border-slate-800'
+                }`}
+            >
+                {/* Top Row: Big Order Code + Status Badge */}
+                <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                        <span className="font-mono text-base px-3 py-1 rounded-xl bg-slate-950 border border-slate-700 text-amber-400 font-black tracking-wider">
+                            {o.orderCode}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                            {new Date(o.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                    </div>
+                    <span
+                        className={`text-xs px-3 py-1 rounded-full font-black ${
+                            isPending
+                                ? 'bg-red-500/20 text-red-300 animate-pulse'
+                                : o.merchantStatus === 'preparing'
+                                    ? 'bg-amber-500/20 text-amber-300'
+                                    : o.merchantStatus === 'ready' && o.status !== 'delivered'
+                                        ? 'bg-blue-500/20 text-blue-300'
+                                        : o.status === 'delivered'
+                                            ? 'bg-emerald-500/20 text-emerald-300'
+                                            : 'bg-slate-800 text-slate-400'
+                        }`}
+                    >
+                        {isPending
+                            ? '🔔 طلب جديد'
+                            : o.status === 'delivered'
+                                ? '✅ تم التسليم'
+                                : o.status === 'cancelled' || o.merchantStatus === 'rejected'
+                                    ? '❌ ملغي / مرفوض'
+                                    : o.merchantStatus === 'preparing'
+                                        ? `👨‍🍳 تجهيز (${o.prepMinutes || 15} د)`
+                                        : '🏍️ جاهز للاستلام'}
+                    </span>
+                </div>
+
+                {/* Rider Arrived Alert Banner */}
+                {isArrived && (
+                    <div className="p-3 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-amber-200 font-black text-xs">
+                            <MapPin className="w-4 h-4 text-amber-400 shrink-0 animate-bounce" />
+                            <span>📍 الكابتن وصل المطعم ومنتظر الطلب!</span>
+                        </div>
+                        <span className="font-mono text-sm font-black text-white bg-slate-950 px-2.5 py-1 rounded-lg border border-amber-400/40">
+                            ⏱️ {wMins}:{wSecs}
+                        </span>
+                    </div>
+                )}
+
+                {/* Items List — Large & Clear for Kitchen/Cashier */}
+                {o.items && o.items.length > 0 && (
+                    <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2">
+                        {o.items.map((it, idx) => (
+                            <div key={idx} className="flex items-center justify-between text-sm">
+                                <span className="font-bold text-white">
+                                    <span className="inline-block min-w-[26px] text-center px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black ml-2">
+                                        {it.qty}×
+                                    </span>
+                                    {it.name}
+                                </span>
+                                <span className="text-emerald-400 font-black">{it.price * it.qty} ج.م</span>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {o.freeTextOrder && (
+                    <div className="bg-slate-950 border border-amber-500/30 rounded-xl p-3.5 text-sm text-amber-200 font-medium">
+                        <span className="text-xs text-amber-400 font-bold block mb-1">📝 طلب مكتوب:</span>
+                        {o.freeTextOrder}
+                    </div>
+                )}
+
+                {o.notes && (
+                    <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 px-3 py-2 rounded-xl">
+                        ملاحظات العميل: {o.notes}
+                    </div>
+                )}
+
+                {/* Money Box — Separated Food Cash vs Delivery */}
+                <div className="grid grid-cols-2 gap-2">
+                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                        <div className="text-[11px] text-emerald-300 flex items-center gap-1">
+                            <Banknote className="w-3.5 h-3.5" /> كاش المطعم (الأكل)
+                        </div>
+                        <div className="text-lg font-black text-emerald-400 mt-0.5">{o.orderAmount} ج.م</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                        <div className="text-[11px] text-slate-400">أجر التوصيل (للكابتن)</div>
+                        <div className="text-base font-bold text-slate-300 mt-0.5">{o.deliveryFee} ج.م</div>
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
+
+                {/* Customer & Rider Info */}
+                <div className="space-y-2 text-xs">
+                    <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                        <div className="text-slate-300 truncate">
+                            العميل: <strong className="text-white">{o.customerName}</strong> — {o.dropoffAddress}
+                        </div>
+                        <a
+                            href={`tel:${o.customerPhone}`}
+                            className="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-800 text-emerald-300 font-bold flex items-center gap-1"
+                        >
+                            <Phone className="w-3.5 h-3.5" /> اتصال
+                        </a>
+                    </div>
+
+                    {o.riderId && (
+                        <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-2 text-blue-200">
+                            <div className="flex items-center gap-1.5">
+                                <Bike className="w-4 h-4 text-blue-400 shrink-0" />
+                                <span>الكابتن: <strong className="text-white">{o.riderId.name}</strong></span>
+                            </div>
+                            <a
+                                href={`tel:${o.riderId.phone}`}
+                                className="shrink-0 px-2.5 py-1.5 rounded-lg bg-blue-500/20 text-blue-200 font-bold flex items-center gap-1"
+                            >
+                                <Phone className="w-3.5 h-3.5" /> اتصال بالكابتن
+                            </a>
+                        </div>
+                    )}
+                </div>
+
+                {/* Actions */}
+                {isPending && (
+                    <div className="space-y-2 pt-1">
+                        <div className="text-xs text-slate-300 font-bold flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                            اختر وقت التجهيز للقبول (ينزل للكابتن قبل الجاهزية بـ 5 دقائق):
+                        </div>
+                        <div className="grid grid-cols-4 gap-2">
+                            {[10, 15, 20, 30].map((mins) => (
+                                <button
+                                    key={mins}
+                                    disabled={busyId === o._id}
+                                    onClick={() => handleAction(o._id, 'accept_prepare', mins)}
+                                    className="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-sm transition active:scale-95"
+                                >
+                                    {mins} د
+                                </button>
+                            ))}
+                        </div>
+                        <button
+                            disabled={busyId === o._id}
+                            onClick={() => handleAction(o._id, 'reject')}
+                            className="w-full py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 font-bold text-xs flex items-center justify-center gap-1.5"
+                        >
+                            <XCircle className="w-4 h-4" /> رفض الطلب
+                        </button>
+                    </div>
+                )}
+
+                {o.merchantStatus === 'preparing' && !['delivered', 'cancelled'].includes(o.status) && (
+                    <button
+                        disabled={busyId === o._id}
+                        onClick={() => handleAction(o._id, 'ready_for_rider')}
+                        className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-sm flex items-center justify-center gap-2 transition active:scale-95"
+                    >
+                        <CheckCircle2 className="w-5 h-5" /> الأوردر جاهز للاستلام الآن 🏍️
+                    </button>
+                )}
+            </div>
+        );
+    };
+
+    return (
+        <div dir="rtl" className="min-h-screen bg-slate-950 text-white pb-20">
+            {/* Sticky Tablet Header */}
+            <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                        <Store className="w-5 h-5 text-emerald-400" />
+                    </div>
+                    <div className="min-w-0">
+                        <div className="font-black text-sm truncate">{merchant.name}</div>
+                        <div className="text-[11px] text-slate-400 truncate">{merchant.address}</div>
+                    </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
                     <button
                         onClick={handleToggleOpen}
-                        className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 ${merchant.isOpen ? 'bg-emerald-500 text-slate-950' : 'bg-red-500/20 text-red-300'}`}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition active:scale-95 ${
+                            merchant.isOpen
+                                ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                                : 'bg-red-500/20 border border-red-500/40 text-red-300'
+                        }`}
                     >
-                        <Power className="w-3.5 h-3.5" /> {merchant.isOpen ? 'مفتوح' : 'مغلق'}
+                        <Power className="w-4 h-4" /> {merchant.isOpen ? 'مفتوح' : 'مغلق'}
                     </button>
-                    <button onClick={() => token && loadOrders(token)} className="p-2 rounded-xl bg-slate-800 text-slate-300">
+                    <button
+                        onClick={() => {
+                            playMerchantChime('new_order');
+                            setSuccessMsg('🔊 تم تفعيل واختبار رنة الطلبات الجديدة');
+                        }}
+                        title="اختبار الصوت"
+                        className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400"
+                    >
+                        <Volume2 className="w-4 h-4" />
+                    </button>
+                    <button
+                        onClick={() => token && loadOrders(token)}
+                        title="تحديث"
+                        className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+                    >
                         <RefreshCw className="w-4 h-4" />
                     </button>
                     <button
                         onClick={() => { localStorage.removeItem(MERCHANT_TOKEN_KEY); setToken(null); setMerchant(null); }}
-                        className="p-2 rounded-xl bg-slate-800 text-red-400"
+                        title="خروج"
+                        className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-red-400"
                     >
                         <LogOut className="w-4 h-4" />
                     </button>
@@ -298,100 +635,110 @@ export default function SarhGoMerchantPage() {
             </header>
 
             <main className="max-w-2xl mx-auto p-4 space-y-4">
-                <div className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${freeOnlineRiders > 0 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/30 text-red-300'}`}>
-                    <span>{freeOnlineRiders > 0 ? `🟢 متاح الآن ${freeOnlineRiders} كباتن في أسوان` : '🔴 لا يوجد كباتن متاحون حالياً'}</span>
-                    <span className="text-[11px] opacity-80">تحديث لحظي</span>
-                </div>
-                {errorMsg && <div className="p-3 rounded-xl bg-red-500/15 text-red-300 text-xs">{errorMsg}</div>}
-                {successMsg && <div className="p-3 rounded-xl bg-emerald-500/15 text-emerald-300 text-xs">{successMsg}</div>}
-
-                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-900 border border-slate-800 rounded-xl">
-                    <button onClick={() => setTab('orders')} className={`py-2.5 rounded-lg text-sm font-bold ${tab === 'orders' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'}`}>
-                        الطلبات ({orders.length})
-                    </button>
-                    <button onClick={() => setTab('menu')} className={`py-2.5 rounded-lg text-sm font-bold ${tab === 'menu' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'}`}>
-                        المنيو ({merchant.menu?.length || 0})
-                    </button>
+                {/* Live Fleet + Today Sales Bar */}
+                <div className="grid grid-cols-2 gap-2.5">
+                    <div className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${freeOnlineRiders > 0 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/30 text-red-300'}`}>
+                        <span>{freeOnlineRiders > 0 ? `🟢 ${freeOnlineRiders} كباتن متاحين` : '🔴 لا يوجد كباتن'}</span>
+                        <Bike className="w-4 h-4 opacity-80" />
+                    </div>
+                    <div className="p-3 rounded-xl border border-slate-800 bg-slate-900 text-xs font-bold flex items-center justify-between">
+                        <span className="text-slate-400">مبيعات اليوم:</span>
+                        <span className="text-emerald-400 font-black text-sm">{todayRevenue} ج.م</span>
+                    </div>
                 </div>
 
-                {tab === 'orders' && (
-                    <div className="space-y-3">
-                        {orders.length === 0 ? (
-                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400 text-sm">
-                                لا توجد طلبات بعد — ستصلك رنة فورية مع أول طلب جديد!
-                            </div>
-                        ) : orders.map((o) => (
-                            <div key={o._id} className={`bg-slate-900 rounded-2xl p-4 space-y-3 ${o.merchantStatus === 'pending_merchant' ? 'border-2 border-amber-500' : 'border border-slate-800'}`}>
-                                <div className="flex items-center justify-between">
-                                    <span className="font-mono text-xs px-2 py-1 rounded bg-slate-800 text-amber-400 font-bold">{o.orderCode}</span>
-                                    <span className="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-emerald-300 font-bold">
-                                        {o.merchantStatus === 'pending_merchant' ? '🔔 طلب جديد بانتظارك' : o.merchantStatus === 'preparing' ? 'جاري التجهيز' : o.merchantStatus === 'ready' ? 'تم طلب طيّار 🏍️' : 'مرفوض'}
-                                    </span>
-                                </div>
-
-                                {o.items && o.items.length > 0 && (
-                                    <div className="bg-slate-950 rounded-xl p-3 space-y-1 text-xs">
-                                        {o.items.map((it, idx) => (
-                                            <div key={idx} className="flex justify-between">
-                                                <span>{it.qty} × {it.name}</span>
-                                                <span className="text-emerald-400 font-bold">{it.price * it.qty} ج.م</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-
-                                {o.freeTextOrder && (
-                                    <div className="bg-slate-950 rounded-xl p-3 text-xs text-amber-200">
-                                        <strong>طلب مكتوب:</strong> {o.freeTextOrder}
-                                    </div>
-                                )}
-
-                                <div className="text-xs text-slate-300 flex items-center justify-between">
-                                    <div>
-                                        <div>العميل: <strong>{o.customerName}</strong> — {o.dropoffAddress}</div>
-                                        <div className="text-emerald-400 font-bold">قيمة الطلب: {o.orderAmount} ج.م</div>
-                                    </div>
-                                    <a href={`tel:${o.customerPhone}`} className="px-3 py-1.5 rounded-lg bg-slate-800 text-emerald-300 flex items-center gap-1">
-                                        <Phone className="w-3.5 h-3.5" /> اتصال
-                                    </a>
-                                </div>
-
-                                {o.riderId && (
-                                    <div className="text-xs text-blue-300 bg-blue-500/10 p-2 rounded-lg">
-                                        🏍️ الطيّار في الطريق: <strong>{o.riderId.name}</strong> ({o.riderId.phone})
-                                    </div>
-                                )}
-
-                                {o.merchantStatus === 'pending_merchant' && (
-                                    <div className="space-y-2 pt-1">
-                                        <div className="text-[11px] text-slate-400 font-bold">اختر وقت التجهيز للقبول (ينزل للطيّار قبل الجاهزية بـ 5 دقائق):</div>
-                                        <div className="grid grid-cols-4 gap-1.5">
-                                            {[10, 15, 20, 30].map((mins) => (
-                                                <button
-                                                    key={mins}
-                                                    onClick={() => handleAction(o._id, 'accept_prepare', mins)}
-                                                    className="py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs"
-                                                >
-                                                    {mins} د
-                                                </button>
-                                            ))}
-                                        </div>
-                                        <button onClick={() => handleAction(o._id, 'reject')} className="w-full py-2 rounded-xl bg-red-500/20 text-red-300 font-bold text-xs flex items-center justify-center gap-1">
-                                            <XCircle className="w-4 h-4" /> رفض الطلب
-                                        </button>
-                                    </div>
-                                )}
-
-                                {o.merchantStatus === 'preparing' && (
-                                    <button onClick={() => handleAction(o._id, 'ready_for_rider')} className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1">
-                                        <Bike className="w-4 h-4" /> ✅ الأوردر جاهز للاستلام الآن
-                                    </button>
-                                )}
-                            </div>
-                        ))}
+                {errorMsg && (
+                    <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
+                    </div>
+                )}
+                {successMsg && (
+                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs">
+                        {successMsg}
                     </div>
                 )}
 
+                {/* 4 Clear Tabs */}
+                <div className="grid grid-cols-4 gap-1.5 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl">
+                    <button
+                        onClick={() => setTab('new')}
+                        className={`py-2.5 px-1 rounded-xl text-xs font-black transition ${
+                            tab === 'new'
+                                ? 'bg-red-500 text-white shadow'
+                                : newOrders.length > 0
+                                    ? 'text-red-300 bg-red-500/10 animate-pulse'
+                                    : 'text-slate-400'
+                        }`}
+                    >
+                        🔴 جديد ({newOrders.length})
+                    </button>
+                    <button
+                        onClick={() => setTab('active')}
+                        className={`py-2.5 px-1 rounded-xl text-xs font-black transition ${
+                            tab === 'active' ? 'bg-amber-500 text-slate-950 shadow' : 'text-slate-400'
+                        }`}
+                    >
+                        🟠 التجهيز ({activeOrders.length})
+                    </button>
+                    <button
+                        onClick={() => setTab('history')}
+                        className={`py-2.5 px-1 rounded-xl text-xs font-black transition ${
+                            tab === 'history' ? 'bg-emerald-500 text-slate-950 shadow' : 'text-slate-400'
+                        }`}
+                    >
+                        ✅ السجل ({historyOrders.length})
+                    </button>
+                    <button
+                        onClick={() => setTab('menu')}
+                        className={`py-2.5 px-1 rounded-xl text-xs font-black transition ${
+                            tab === 'menu' ? 'bg-blue-500 text-white shadow' : 'text-slate-400'
+                        }`}
+                    >
+                        📋 المنيو ({merchant.menu?.length || 0})
+                    </button>
+                </div>
+
+                {/* Tab: New Orders */}
+                {tab === 'new' && (
+                    <div className="space-y-3">
+                        {newOrders.length === 0 ? (
+                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-400 text-sm">
+                                <UtensilsCrossed className="w-10 h-10 mx-auto mb-2 opacity-30" />
+                                لا توجد طلبات جديدة حالياً — ستصلك رنة قوية فور وصول أي طلب!
+                            </div>
+                        ) : (
+                            newOrders.map(renderOrderCard)
+                        )}
+                    </div>
+                )}
+
+                {/* Tab: Active / Preparing / Captain */}
+                {tab === 'active' && (
+                    <div className="space-y-3">
+                        {activeOrders.length === 0 ? (
+                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-400 text-sm">
+                                لا توجد طلبات قيد التجهيز حالياً.
+                            </div>
+                        ) : (
+                            activeOrders.map(renderOrderCard)
+                        )}
+                    </div>
+                )}
+
+                {/* Tab: History */}
+                {tab === 'history' && (
+                    <div className="space-y-3">
+                        {historyOrders.length === 0 ? (
+                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-400 text-sm">
+                                لا توجد طلبات سابقة بعد.
+                            </div>
+                        ) : (
+                            historyOrders.map(renderOrderCard)
+                        )}
+                    </div>
+                )}
+
+                {/* Tab: Smart Menu with Instant Toggle */}
                 {tab === 'menu' && (
                     <div className="space-y-4">
                         <form onSubmit={handleAddMenuItem} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
@@ -401,24 +748,52 @@ export default function SarhGoMerchantPage() {
                                 <input required type="number" min="0" value={itemPrice} onChange={(e) => setItemPrice(e.target.value)} placeholder="السعر (ج.م) *" className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
                             </div>
                             <input value={itemCategory} onChange={(e) => setItemCategory(e.target.value)} placeholder="القسم (مثال: ساندوتشات / مشروبات)" className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
-                            <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1">
+                            <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1">
                                 <Plus className="w-4 h-4" /> إضافة للمنيو
                             </button>
                         </form>
 
                         <div className="space-y-2">
-                            {(merchant.menu || []).map((m, idx) => (
-                                <div key={idx} className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex items-center justify-between text-xs">
-                                    <div>
-                                        <span className="font-bold text-white">{m.name}</span>
-                                        <span className="text-slate-400 mx-2">({m.category})</span>
+                            {(merchant.menu || []).map((m, idx) => {
+                                const avail = m.isAvailable !== false;
+                                return (
+                                    <div
+                                        key={idx}
+                                        className={`bg-slate-900 border rounded-xl p-3 flex items-center justify-between gap-2 text-xs ${
+                                            avail ? 'border-slate-800' : 'border-red-500/30 opacity-70'
+                                        }`}
+                                    >
+                                        <div className="min-w-0">
+                                            <div className={`font-bold text-sm truncate ${avail ? 'text-white' : 'line-through text-slate-400'}`}>
+                                                {m.name}
+                                            </div>
+                                            <div className="text-[11px] text-slate-400">
+                                                {m.category} • <span className="text-emerald-400 font-bold">{m.price} ج.م</span>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleToggleMenuItem(idx)}
+                                                className={`px-3 py-1.5 rounded-lg font-black text-[11px] transition ${
+                                                    avail
+                                                        ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
+                                                        : 'bg-red-500/20 border border-red-500/40 text-red-300'
+                                                }`}
+                                            >
+                                                {avail ? 'متاح ✅' : 'خلصان ❌'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteMenuItem(idx)}
+                                                className="p-1.5 rounded-lg bg-slate-800 text-red-400"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        </div>
                                     </div>
-                                    <div className="flex items-center gap-3">
-                                        <span className="text-emerald-400 font-bold">{m.price} ج.م</span>
-                                        <button onClick={() => handleDeleteMenuItem(idx)} className="text-red-400"><Trash2 className="w-4 h-4" /></button>
-                                    </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </div>
                 )}
