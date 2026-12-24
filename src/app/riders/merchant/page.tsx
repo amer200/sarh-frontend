@@ -57,6 +57,7 @@ export default function SarhGoMerchantPage() {
     const [token, setToken] = useState<string | null>(null);
     const [merchant, setMerchant] = useState<MerchantProfile | null>(null);
     const [orders, setOrders] = useState<MerchantOrder[]>([]);
+    const [freeOnlineRiders, setFreeOnlineRiders] = useState<number>(0);
     const [tab, setTab] = useState<'orders' | 'menu'>('orders');
 
     const [phone, setPhone] = useState('');
@@ -98,6 +99,7 @@ export default function SarhGoMerchantPage() {
         try {
             const data = await mFetch('/merchant/orders', {}, tk);
             setMerchant(data.merchant);
+            setFreeOnlineRiders(Number(data.freeOnlineRiders || 0));
             const nextOrders: MerchantOrder[] = data.orders || [];
             if (initDoneRef.current) {
                 const hasNewPending = nextOrders.some(
@@ -144,19 +146,23 @@ export default function SarhGoMerchantPage() {
         }
     };
 
-    const handleAction = async (orderId: string, action: 'accept_prepare' | 'accept_and_dispatch' | 'ready_for_rider' | 'reject') => {
+    const handleAction = async (
+        orderId: string,
+        action: 'accept_prepare' | 'ready_for_rider' | 'reject',
+        prepMinutes?: number
+    ) => {
         setErrorMsg(null);
         try {
             playGoSfx(action === 'reject' ? 'tap' : 'success');
             await mFetch(`/merchant/orders/${orderId}/action`, {
                 method: 'PATCH',
-                body: JSON.stringify({ action })
+                body: JSON.stringify({ action, ...(prepMinutes ? { prepMinutes } : {}) })
             });
             setSuccessMsg(
-                action === 'accept_and_dispatch' || action === 'ready_for_rider'
-                    ? 'تم طرح الطلب لكل طيّاري أسوان الآن! 🏍️'
+                action === 'ready_for_rider'
+                    ? 'تم طرح الطلب لكل طيّاري أسوان بشارة «جاهز للاستلام فوراً»! 🏍️'
                     : action === 'accept_prepare'
-                        ? 'تم قبول الطلب وبدأ التجهيز ✅'
+                        ? `تم قبول الطلب (${prepMinutes || 15} د) وسينزل للطيّارين قبل الجاهزية بـ 5 دقائق ✅`
                         : 'تم رفض الطلب'
             );
             if (token) await loadOrders(token);
@@ -292,6 +298,10 @@ export default function SarhGoMerchantPage() {
             </header>
 
             <main className="max-w-2xl mx-auto p-4 space-y-4">
+                <div className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${freeOnlineRiders > 0 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/30 text-red-300'}`}>
+                    <span>{freeOnlineRiders > 0 ? `🟢 متاح الآن ${freeOnlineRiders} كباتن في أسوان` : '🔴 لا يوجد كباتن متاحون حالياً'}</span>
+                    <span className="text-[11px] opacity-80">تحديث لحظي</span>
+                </div>
                 {errorMsg && <div className="p-3 rounded-xl bg-red-500/15 text-red-300 text-xs">{errorMsg}</div>}
                 {successMsg && <div className="p-3 rounded-xl bg-emerald-500/15 text-emerald-300 text-xs">{successMsg}</div>}
 
@@ -353,22 +363,28 @@ export default function SarhGoMerchantPage() {
                                 )}
 
                                 {o.merchantStatus === 'pending_merchant' && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                                        <button onClick={() => handleAction(o._id, 'accept_and_dispatch')} className="py-2.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1">
-                                            <Bike className="w-4 h-4" /> قبول + اطلب طيّار فوراً
-                                        </button>
-                                        <button onClick={() => handleAction(o._id, 'accept_prepare')} className="py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1">
-                                            <CheckCircle2 className="w-4 h-4" /> قبول وتجهيز
-                                        </button>
-                                        <button onClick={() => handleAction(o._id, 'reject')} className="py-2.5 rounded-xl bg-red-500/20 text-red-300 font-bold text-xs flex items-center justify-center gap-1">
-                                            <XCircle className="w-4 h-4" /> رفض
+                                    <div className="space-y-2 pt-1">
+                                        <div className="text-[11px] text-slate-400 font-bold">اختر وقت التجهيز للقبول (ينزل للطيّار قبل الجاهزية بـ 5 دقائق):</div>
+                                        <div className="grid grid-cols-4 gap-1.5">
+                                            {[10, 15, 20, 30].map((mins) => (
+                                                <button
+                                                    key={mins}
+                                                    onClick={() => handleAction(o._id, 'accept_prepare', mins)}
+                                                    className="py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs"
+                                                >
+                                                    {mins} د
+                                                </button>
+                                            ))}
+                                        </div>
+                                        <button onClick={() => handleAction(o._id, 'reject')} className="w-full py-2 rounded-xl bg-red-500/20 text-red-300 font-bold text-xs flex items-center justify-center gap-1">
+                                            <XCircle className="w-4 h-4" /> رفض الطلب
                                         </button>
                                     </div>
                                 )}
 
                                 {o.merchantStatus === 'preparing' && (
                                     <button onClick={() => handleAction(o._id, 'ready_for_rider')} className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1">
-                                        <Bike className="w-4 h-4" /> الطلب جاهز — اطلب طيّار الآن
+                                        <Bike className="w-4 h-4" /> ✅ الأوردر جاهز للاستلام الآن
                                     </button>
                                 )}
                             </div>

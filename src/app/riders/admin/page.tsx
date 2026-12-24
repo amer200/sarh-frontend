@@ -92,6 +92,7 @@ interface MerchantAdminItem {
     phone: string;
     address: string;
     isOpen: boolean;
+    delayStrikes?: number;
     menu?: Array<{ name: string; price: number }>;
 }
 
@@ -762,7 +763,14 @@ export default function SarhRidersAdminPage() {
                             {merchants.map((m) => (
                                 <div key={m._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
                                     <div>
-                                        <div className="font-bold text-sm">{m.name} <span className="text-xs text-slate-400">({m.category})</span></div>
+                                        <div className="font-bold text-sm flex items-center gap-2">
+                                            <span>{m.name} <span className="text-xs text-slate-400">({m.category})</span></span>
+                                            {(m.delayStrikes || 0) > 0 && (
+                                                <span className="text-[11px] px-2 py-0.5 rounded bg-red-500/20 text-red-300 font-bold">
+                                                    ⚠️ تأخيرات: {m.delayStrikes}
+                                                </span>
+                                            )}
+                                        </div>
                                         <div className="text-xs text-slate-400 mt-1">{m.phone} • {m.address} • {m.menu?.length || 0} صنف</div>
                                     </div>
                                     <Link href="/riders/merchant" className="px-3 py-1.5 rounded-xl bg-slate-800 text-emerald-400 text-xs font-bold">
