@@ -27,6 +27,7 @@ import {
     parseCoordsFromMapLink,
     searchLocalAswanPlaces,
     searchPhotonAswan,
+    setDynamicApprovedPlaces,
     type AswanPlace
 } from '@/lib/aswanPlaces';
 import { playGoSfx, triggerMiniConfetti } from '@/lib/sarhGoFeedback';
@@ -120,6 +121,71 @@ export default function SarhRidersOrderPage() {
     const [merchantPaymentRef, setMerchantPaymentRef] = useState('');
     const [merchantPaymentProof, setMerchantPaymentProof] = useState('');
     const [showMerchantMap, setShowMerchantMap] = useState(false);
+    const [showSuggestPlace, setShowSuggestPlace] = useState(false);
+    const [suggestName, setSuggestName] = useState('');
+    const [suggestNote, setSuggestNote] = useState('');
+    const [suggestBusy, setSuggestBusy] = useState(false);
+
+    // Load approved crowdsourced Aswan places on mount
+    useEffect(() => {
+        fetch(`${API_BASE}/riders/public/places?city=aswan`)
+            .then((r) => r.json())
+            .then((d) => {
+                if (Array.isArray(d?.places)) setDynamicApprovedPlaces(d.places);
+            })
+            .catch(() => {});
+    }, []);
+
+    const logSearchQuietly = (q: string, foundInLocal: boolean) => {
+        if (q.trim().length < 3) return;
+        fetch(`${API_BASE}/riders/public/places/search-log`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ city: 'aswan', query: q.trim(), foundInLocal })
+        }).catch(() => {});
+    };
+
+    const handleSuggestPlaceSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!suggestName.trim()) return;
+        setSuggestBusy(true);
+        try {
+            const sendReq = async (lat: number | null, lng: number | null) => {
+                const res = await fetch(`${API_BASE}/riders/public/places/suggest`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        city: 'aswan',
+                        name: suggestName.trim(),
+                        note: suggestNote.trim(),
+                        lat,
+                        lng,
+                        submittedByRole: 'customer',
+                        submittedByPhone: customer?.phone || ''
+                    })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(d.error || 'تعذر الإرسال');
+                setSuccessMsg(d.message || 'تم إرسال اقتراح المكان بنجاح ✅');
+                setSuggestName('');
+                setSuggestNote('');
+                setShowSuggestPlace(false);
+                setSuggestBusy(false);
+            };
+            if (typeof navigator !== 'undefined' && navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => sendReq(pos.coords.latitude, pos.coords.longitude),
+                    () => sendReq(pickupCoords?.lat ?? null, pickupCoords?.lng ?? null),
+                    { timeout: 3000 }
+                );
+            } else {
+                await sendReq(pickupCoords?.lat ?? null, pickupCoords?.lng ?? null);
+            }
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال الاقتراح');
+            setSuggestBusy(false);
+        }
+    };
 
     const handleCompressProofImage = (file: File) => {
         const reader = new FileReader();
@@ -210,6 +276,7 @@ export default function SarhRidersOrderPage() {
         setPickupSuggestions(local);
         if (pickupAddress.trim().length < 3 || local.length >= 3) return;
         const t = setTimeout(async () => {
+            logSearchQuietly(pickupAddress, local.length > 0);
             const remote = await searchPhotonAswan(pickupAddress);
             if (remote.length > 0) setPickupSuggestions([...local, ...remote].slice(0, 6));
         }, 350);
@@ -235,6 +302,7 @@ export default function SarhRidersOrderPage() {
         setDropoffSuggestions(local);
         if (dropoffAddress.trim().length < 3 || local.length >= 3) return;
         const t = setTimeout(async () => {
+            logSearchQuietly(dropoffAddress, local.length > 0);
             const remote = await searchPhotonAswan(dropoffAddress);
             if (remote.length > 0) setDropoffSuggestions([...local, ...remote].slice(0, 6));
         }, 350);
@@ -1902,6 +1970,40 @@ export default function SarhRidersOrderPage() {
                         )}
                     </div>
                 )}
+                <div className="pt-2 text-center">
+                    <button
+                        type="button"
+                        onClick={() => setShowSuggestPlace((v) => !v)}
+                        className="text-xs text-slate-400 hover:text-amber-300 underline"
+                    >
+                        📍 اقترح مكان جديد أو بلّغ عن موقع غلط على خريطة أسوان
+                    </button>
+                    {showSuggestPlace && (
+                        <form onSubmit={handleSuggestPlaceSubmit} className="mt-3 text-right bg-slate-900 border border-amber-500/30 rounded-2xl p-4 space-y-2.5">
+                            <div className="text-xs font-bold text-amber-300">📍 ساعدنا نطوّر خريطة أسوان:</div>
+                            <input
+                                required
+                                value={suggestName}
+                                onChange={(e) => setSuggestName(e.target.value)}
+                                placeholder="اسم المكان / الشارع / المحل *"
+                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                            />
+                            <input
+                                value={suggestNote}
+                                onChange={(e) => setSuggestNote(e.target.value)}
+                                placeholder="ملاحظة أو وصف قريب (أو الصق رابط خرائط)"
+                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                            />
+                            <button
+                                type="submit"
+                                disabled={suggestBusy}
+                                className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs"
+                            >
+                                {suggestBusy ? 'جاري الإرسال...' : 'إرسال الاقتراح / الملاحظة ✅'}
+                            </button>
+                        </form>
+                    )}
+                </div>
             </main>
 
             {errorMsg && (

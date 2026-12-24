@@ -247,10 +247,17 @@ export const findNearestAswanPlace = (lat: number, lng: number): AswanPlace | nu
     return best;
 };
 
+let dynamicApprovedPlaces: AswanPlace[] = [];
+
+export const setDynamicApprovedPlaces = (places: AswanPlace[]) => {
+    dynamicApprovedPlaces = Array.isArray(places) ? places : [];
+};
+
 export const searchLocalAswanPlaces = (query: string): AswanPlace[] => {
     const q = normalizeArabic(query);
     if (q.length < 2) return [];
-    return ASWAN_LANDMARKS.filter((place) => {
+    const pool = [...dynamicApprovedPlaces, ...ASWAN_LANDMARKS];
+    return pool.filter((place) => {
         if (normalizeArabic(place.name).includes(q)) return true;
         return (place.aliases || []).some((a) => normalizeArabic(a).includes(q));
     }).slice(0, 6);
