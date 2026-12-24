@@ -72,6 +72,11 @@ interface CustomerOrderItem {
     deliveryFee: number;
     orderAmount: number;
     boostCount: number;
+    merchantStatus?: 'none' | 'pending_merchant' | 'preparing' | 'ready' | 'rejected';
+    prepMinutes?: number;
+    riderArrivedAt?: string | null;
+    selfDeliveredByMerchant?: boolean;
+    cancelReason?: string;
     riderId?: { _id: string; name: string; phone: string; vehicleType?: string; ratingAvg?: number; ratingCount?: number } | null;
     customerRatingToRider?: { stars?: number | null; tags?: string[]; comment?: string; ratedAt?: string | null };
     createdAt: string;
@@ -1518,19 +1523,54 @@ export default function SarhRidersOrderPage() {
                         ) : (
                             orders.map((order) => {
                                 const st = statusLabels[order.status] || statusLabels.pending;
+                                const isMerchantOrder = Boolean(order.merchantStatus && order.merchantStatus !== 'none');
+                                const detailedBanner = (() => {
+                                    if (order.status === 'cancelled') {
+                                        return { text: `❌ تم إلغاء الطلب${order.cancelReason ? ` — ${order.cancelReason}` : ''}`, cls: 'bg-red-500/15 border-red-500/35 text-red-300' };
+                                    }
+                                    if (order.status === 'delivered') {
+                                        return { text: '✅ تم توصيل طلبك بنجاح — بالهنا والشفا!', cls: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' };
+                                    }
+                                    if (order.status === 'picked_up') {
+                                        return {
+                                            text: order.selfDeliveredByMerchant
+                                                ? '🚀 طلبك في الطريق إليك الآن بدليفري المطعم الخاص'
+                                                : `🚀 الكابتن ${order.riderId?.name || ''} استلم طلبك وفي الطريق إليك الآن`,
+                                            cls: 'bg-blue-500/15 border-blue-400/40 text-blue-200'
+                                        };
+                                    }
+                                    if (order.status === 'accepted') {
+                                        return {
+                                            text: order.riderArrivedAt
+                                                ? `📍 الكابتن ${order.riderId?.name || ''} وصل المطعم لاستلام طلبك`
+                                                : `🏍️ الكابتن ${order.riderId?.name || ''} في طريقه للاستلام`,
+                                            cls: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-200'
+                                        };
+                                    }
+                                    if (order.merchantStatus === 'pending_merchant') {
+                                        return { text: '⏳ بانتظار موافقة المطعم على طلبك...', cls: 'bg-amber-500/15 border-amber-500/35 text-amber-200' };
+                                    }
+                                    if (order.merchantStatus === 'preparing') {
+                                        return { text: `👨‍🍳 المطعم وافق وبيجهّز طلبك الآن (~${order.prepMinutes || 15} دقيقة)`, cls: 'bg-amber-500/15 border-amber-500/35 text-amber-200' };
+                                    }
+                                    if (order.merchantStatus === 'ready') {
+                                        return { text: '📦 طلبك جاهز في المطعم وبانتظار كابتن للاستلام...', cls: 'bg-blue-500/15 border-blue-500/35 text-blue-200' };
+                                    }
+                                    return { text: '🔍 جاري البحث عن أقرب طيّار في أسوان...', cls: 'bg-amber-500/10 border-amber-500/25 text-amber-200' };
+                                })();
                                 return (
                                     <div key={order._id} className="go-slide-up bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-                                        {order.status === 'pending' && (
-                                            <div className="flex items-center gap-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25">
-                                                <div className="relative w-8 h-8 flex items-center justify-center shrink-0">
+                                        <div className={`flex items-center gap-3 p-2.5 rounded-xl border ${detailedBanner.cls}`}>
+                                            {order.status === 'pending' && (
+                                                <div className="relative w-7 h-7 flex items-center justify-center shrink-0">
                                                     <span className="go-radar-ring absolute inset-0 rounded-full bg-amber-400/40" />
                                                     <Bike className="w-4 h-4 text-amber-400 relative z-10" />
                                                 </div>
-                                                <div className="text-xs text-amber-200 font-bold">
-                                                    جاري البحث عن أقرب طيّار في أسوان...
-                                                </div>
+                                            )}
+                                            <div className="text-xs font-bold leading-relaxed">
+                                                {detailedBanner.text}
                                             </div>
-                                        )}
+                                        </div>
                                         <div className="flex items-center justify-between">
                                             <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-amber-400 font-bold">
                                                 {order.orderCode}
@@ -1556,8 +1596,12 @@ export default function SarhRidersOrderPage() {
 
                                         {/* 4-Step Visual Progress Bar */}
                                         {order.status !== 'cancelled' && (() => {
-                                            const stepIdx = order.status === 'pending' ? 0 : order.status === 'accepted' ? 1 : order.status === 'picked_up' ? 2 : 3;
-                                            const steps = ['بحث', 'في الطريق', 'استلم', 'وصل'];
+                                            const stepIdx = isMerchantOrder
+                                                ? (order.status === 'delivered' ? 3 : order.status === 'picked_up' ? 2 : (order.merchantStatus === 'preparing' || order.merchantStatus === 'ready' || order.status === 'accepted') ? 1 : 0)
+                                                : (order.status === 'pending' ? 0 : order.status === 'accepted' ? 1 : order.status === 'picked_up' ? 2 : 3);
+                                            const steps = isMerchantOrder
+                                                ? ['بانتظار المطعم', 'تجهيز / كابتن', 'في الطريق إليك', 'وصل']
+                                                : ['بحث', 'في الطريق', 'استلم', 'وصل'];
                                             return (
                                                 <div className="grid grid-cols-4 gap-1 pt-1">
                                                     {steps.map((label, idx) => (
