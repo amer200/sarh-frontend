@@ -104,6 +104,52 @@ export default function SarhRidersAppPage() {
     const [loading, setLoading] = useState(false);
     const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
     const [mapPreviewOrderId, setMapPreviewOrderId] = useState<string | null>(null);
+    const [showSuggestPlace, setShowSuggestPlace] = useState(false);
+    const [suggestName, setSuggestName] = useState('');
+    const [suggestNote, setSuggestNote] = useState('');
+    const [suggestBusy, setSuggestBusy] = useState(false);
+
+    const handleSuggestPlaceSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!suggestName.trim()) return;
+        setSuggestBusy(true);
+        try {
+            const sendReq = async (lat: number | null, lng: number | null) => {
+                const res = await fetch(`${API_BASE}/riders/public/places/suggest`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        city: 'aswan',
+                        name: suggestName.trim(),
+                        note: suggestNote.trim(),
+                        lat,
+                        lng,
+                        submittedByRole: 'rider',
+                        submittedByPhone: rider?.phone || ''
+                    })
+                });
+                const d = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(d.error || 'تعذر الإرسال');
+                setSuccessMsg(d.message || 'تم إرسال ملاحظة المكان بنجاح ✅');
+                setSuggestName('');
+                setSuggestNote('');
+                setShowSuggestPlace(false);
+                setSuggestBusy(false);
+            };
+            if (typeof navigator !== 'undefined' && navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => sendReq(pos.coords.latitude, pos.coords.longitude),
+                    () => sendReq(null, null),
+                    { timeout: 3000 }
+                );
+            } else {
+                await sendReq(null, null);
+            }
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال الملاحظة');
+            setSuggestBusy(false);
+        }
+    };
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
     const audioCtxRef = useRef<AudioContext | null>(null);
@@ -1209,6 +1255,40 @@ export default function SarhRidersAppPage() {
                     </div>
                     );
                 })()}
+                <div className="pt-2 text-center">
+                    <button
+                        type="button"
+                        onClick={() => setShowSuggestPlace((v) => !v)}
+                        className="text-xs text-slate-400 hover:text-amber-300 underline"
+                    >
+                        📍 اقترح مكان جديد أو بلّغ عن موقع غلط على خريطة أسوان
+                    </button>
+                    {showSuggestPlace && (
+                        <form onSubmit={handleSuggestPlaceSubmit} className="mt-3 text-right bg-slate-900 border border-amber-500/30 rounded-2xl p-4 space-y-2.5">
+                            <div className="text-xs font-bold text-amber-300">📍 ملاحظة كابتن على خريطة أسوان:</div>
+                            <input
+                                required
+                                value={suggestName}
+                                onChange={(e) => setSuggestName(e.target.value)}
+                                placeholder="اسم المكان / الشارع / المعلم *"
+                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                            />
+                            <input
+                                value={suggestNote}
+                                onChange={(e) => setSuggestNote(e.target.value)}
+                                placeholder="ملاحظة التصحيح (سيتم التقاط موقعك الحالي GPS تلقائياً)"
+                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                            />
+                            <button
+                                type="submit"
+                                disabled={suggestBusy}
+                                className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs"
+                            >
+                                {suggestBusy ? 'جاري الإرسال...' : 'إرسال الملاحظة للإدارة ✅'}
+                            </button>
+                        </form>
+                    )}
+                </div>
             </main>
 
             {errorMsg && (

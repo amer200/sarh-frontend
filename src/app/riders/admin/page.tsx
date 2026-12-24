@@ -100,7 +100,9 @@ interface MerchantAdminItem {
 }
 
 export default function SarhRidersAdminPage() {
-    const [tab, setTab] = useState<'orders' | 'riders' | 'customers' | 'disputes' | 'merchants'>('orders');
+    const [tab, setTab] = useState<'orders' | 'riders' | 'customers' | 'disputes' | 'merchants' | 'places'>('orders');
+    const [placeSearchLogs, setPlaceSearchLogs] = useState<Array<{ _id: string; query: string; hitsCount: number; foundInLocal: boolean; lastSearchedAt: string }>>([]);
+    const [placeSuggestions, setPlaceSuggestions] = useState<Array<{ _id: string; name: string; note?: string; lat?: number | null; lng?: number | null; submittedByRole: string; submittedByPhone?: string; status: string }>>([]);
     const [stats, setStats] = useState<OverviewStats | null>(null);
     const [riders, setRiders] = useState<RiderItem[]>([]);
     const [orders, setOrders] = useState<OrderItem[]>([]);
@@ -342,6 +344,28 @@ export default function SarhRidersAdminPage() {
         }
     };
 
+    const handleLoadPlacesIntel = async () => {
+        try {
+            const data = await adminFetch('/places-intel?city=aswan');
+            setPlaceSearchLogs(data.searchLogs || []);
+            setPlaceSuggestions(data.suggestions || []);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تحميل بيانات الخريطة');
+        }
+    };
+
+    const handleUpdatePlaceStatus = async (placeId: string, status: 'approved' | 'rejected') => {
+        try {
+            await adminFetch(`/places/${placeId}/status`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status })
+            });
+            await handleLoadPlacesIntel();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث حالة المكان');
+        }
+    };
+
     const handleAssignOrder = async (orderId: string, riderId: string) => {
         if (!riderId) return;
         try {
@@ -531,6 +555,12 @@ export default function SarhRidersAdminPage() {
                         className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'merchants' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
                     >
                         🍔 المطاعم والمحلات ({merchants.length})
+                    </button>
+                    <button
+                        onClick={() => { setTab('places'); void handleLoadPlacesIntel(); }}
+                        className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'places' ? 'bg-blue-500 text-white' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
+                    >
+                        📍 الخريطة والبحث
                     </button>
                 </div>
 
@@ -922,6 +952,57 @@ export default function SarhRidersAdminPage() {
                     </div>
                 )}
             </div>
+            {!loading && tab === 'places' && (
+                <div className="max-w-5xl mx-auto mt-6 grid md:grid-cols-2 gap-6">
+                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                        <h2 className="font-bold text-sm text-amber-400">📍 اقتراحات وملاحظات العملاء والكباتن ({placeSuggestions.length})</h2>
+                        {placeSuggestions.length === 0 ? (
+                            <p className="text-xs text-slate-400">لا توجد اقتراحات أماكن بعد.</p>
+                        ) : placeSuggestions.map((p) => (
+                            <div key={p._id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-white">{p.name}</span>
+                                    <span className={`px-2 py-0.5 rounded font-bold ${p.status === 'approved' ? 'bg-emerald-500/20 text-emerald-300' : p.status === 'rejected' ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                                        {p.status === 'approved' ? 'معتمد ✅' : p.status === 'rejected' ? 'مرفوض' : 'بانتظار المراجعة'}
+                                    </span>
+                                </div>
+                                {p.note && <div className="text-slate-300">{p.note}</div>}
+                                <div className="text-[11px] text-slate-400">
+                                    {p.submittedByRole === 'rider' ? 'كابتن' : 'عميل'} {p.submittedByPhone ? `(${p.submittedByPhone})` : ''}
+                                    {p.lat && p.lng ? ` • (${p.lat.toFixed(4)}, ${p.lng.toFixed(4)})` : ''}
+                                </div>
+                                {p.status === 'pending' && (
+                                    <div className="flex gap-2 pt-1">
+                                        <button onClick={() => handleUpdatePlaceStatus(p._id, 'approved')} className="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-bold">
+                                            ✅ اعتماد وإضافة للخريطة
+                                        </button>
+                                        <button onClick={() => handleUpdatePlaceStatus(p._id, 'rejected')} className="px-3 py-1 rounded-lg bg-red-500/20 text-red-300 font-bold">
+                                            رفض
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                        <h2 className="font-bold text-sm text-blue-400">🔍 أكتر الأماكن اللي الناس بتبحث عنها ({placeSearchLogs.length})</h2>
+                        {placeSearchLogs.length === 0 ? (
+                            <p className="text-xs text-slate-400">لم تُسجّل عمليات بحث بعد.</p>
+                        ) : placeSearchLogs.map((l) => (
+                            <div key={l._id} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs">
+                                <div>
+                                    <span className="font-bold text-white">{l.query}</span>
+                                    <span className={`mx-2 text-[10px] px-2 py-0.5 rounded font-bold ${l.foundInLocal ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/20 text-red-300'}`}>
+                                        {l.foundInLocal ? 'موجود ✅' : 'مفقود ❌'}
+                                    </span>
+                                </div>
+                                <span className="font-mono text-amber-400 font-bold">×{l.hitsCount}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
             {zoomImage && (
                 <div
                     onClick={() => setZoomImage(null)}
