@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
     Bike,
     CheckCircle2,
@@ -20,6 +21,8 @@ import {
     Volume2
 } from 'lucide-react';
 import { playGoSfx, triggerMiniConfetti } from '@/lib/sarhGoFeedback';
+
+const AswanMapPicker = dynamic(() => import('@/components/AswanMapPicker'), { ssr: false });
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 const RIDER_TOKEN_KEY = 'sarh_rider_token';
@@ -45,8 +48,10 @@ interface DeliveryOrder {
     merchantName: string;
     pickupAddress: string;
     pickupMapsUrl?: string;
+    pickupCoords?: { lat: number | null; lng: number | null };
     dropoffAddress: string;
     dropoffMapsUrl?: string;
+    dropoffCoords?: { lat: number | null; lng: number | null };
     customerName?: string;
     customerPhone: string;
     notes?: string;
@@ -98,6 +103,7 @@ export default function SarhRidersAppPage() {
     const [custRatingDrafts, setCustRatingDrafts] = useState<Record<string, { stars: number; comment: string }>>({});
     const [loading, setLoading] = useState(false);
     const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+    const [mapPreviewOrderId, setMapPreviewOrderId] = useState<string | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
     const audioCtxRef = useRef<AudioContext | null>(null);
@@ -835,6 +841,47 @@ export default function SarhRidersAppPage() {
                                             </>
                                         )}
                                     </div>
+
+                                    <div className="flex items-center justify-between gap-2 pt-1">
+                                        {(order.pickupCoords?.lat || order.dropoffCoords?.lat) && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setMapPreviewOrderId((prev) => (prev === order._id ? null : order._id))}
+                                                className={`flex-1 py-2 rounded-xl text-xs font-bold border transition ${
+                                                    mapPreviewOrderId === order._id
+                                                        ? 'bg-blue-500 text-white border-blue-400'
+                                                        : 'bg-slate-950 border-slate-700 text-blue-300 hover:border-blue-400/50'
+                                                }`}
+                                            >
+                                                {mapPreviewOrderId === order._id ? 'إخفاء الخريطة ✕' : '🗺️ عرض المسار على الخريطة'}
+                                            </button>
+                                        )}
+                                        <a
+                                            href={
+                                                order.pickupCoords?.lat && order.dropoffCoords?.lat
+                                                    ? `https://www.google.com/maps/dir/${order.pickupCoords.lat},${order.pickupCoords.lng}/${order.dropoffCoords.lat},${order.dropoffCoords.lng}`
+                                                    : buildMapsUrl(order.pickupAddress, order.pickupMapsUrl)
+                                            }
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="px-3 py-2 rounded-xl bg-slate-800 text-amber-300 text-xs font-bold shrink-0"
+                                        >
+                                            Google Maps ↗
+                                        </a>
+                                    </div>
+
+                                    {mapPreviewOrderId === order._id && (
+                                        <div className="rounded-xl overflow-hidden border border-blue-500/40">
+                                            <AswanMapPicker
+                                                pickupCoords={order.pickupCoords?.lat && order.pickupCoords?.lng ? { lat: order.pickupCoords.lat, lng: order.pickupCoords.lng } : null}
+                                                dropoffCoords={order.dropoffCoords?.lat && order.dropoffCoords?.lng ? { lat: order.dropoffCoords.lat, lng: order.dropoffCoords.lng } : null}
+                                                activePin="pickup"
+                                                onChangeActivePin={() => {}}
+                                                onChangePickup={() => {}}
+                                                onChangeDropoff={() => {}}
+                                            />
+                                        </div>
+                                    )}
 
                                     <button
                                         onClick={() => handleClaimOrder(order._id)}
