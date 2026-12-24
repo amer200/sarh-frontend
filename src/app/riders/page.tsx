@@ -165,6 +165,15 @@ export default function SarhRidersAppPage() {
         }
     }, []);
 
+    const [nowTick, setNowTick] = useState<number>(() => Date.now());
+
+    useEffect(() => {
+        const hasArrivedActive = myOrders.some((o) => o.status === 'accepted' && Boolean(o.riderArrivedAt));
+        if (!hasArrivedActive) return;
+        const timer = setInterval(() => setNowTick(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, [myOrders]);
+
     useEffect(() => {
         if (typeof window === 'undefined') return;
         setIsOffline(!navigator.onLine);
@@ -441,29 +450,23 @@ export default function SarhRidersAppPage() {
     const handleRiderArrived = async (orderId: string) => {
         setBusyOrderId(orderId);
         setErrorMsg(null);
-        const sendArrived = async (coords?: { lat: number; lng: number }) => {
-            try {
-                playGoSfx('tap');
-                await riderFetch(`/orders/${orderId}/arrived`, {
-                    method: 'PATCH',
-                    body: JSON.stringify(coords || {})
-                });
-                setSuccessMsg('تم تسجيل وصولك للمطعم — بدأ عدّاد الحماية (10 دقائق) ✅');
-                if (token) await loadRiderData(token);
-            } catch (err: unknown) {
-                setErrorMsg(err instanceof Error ? err.message : 'تعذر تسجيل الوصول');
-            } finally {
-                setBusyOrderId(null);
-            }
-        };
-        if (typeof navigator !== 'undefined' && navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition(
-                (pos) => sendArrived({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-                () => sendArrived(),
-                { timeout: 4000 }
+        try {
+            playGoSfx('tap');
+            const data = await riderFetch(`/orders/${orderId}/arrived`, {
+                method: 'PATCH',
+                body: JSON.stringify({})
+            });
+            const arrivedIso = data?.order?.riderArrivedAt || new Date().toISOString();
+            setMyOrders((prev) =>
+                prev.map((o) => (o._id === orderId ? { ...o, riderArrivedAt: arrivedIso } : o))
             );
-        } else {
-            await sendArrived();
+            setNowTick(Date.now());
+            setSuccessMsg('تم تسجيل وصولك للمطعم — بدأ عدّاد الانتظار (10 دقائق) ✅');
+            if (token) void loadRiderData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تسجيل الوصول');
+        } finally {
+            setBusyOrderId(null);
         }
     };
 
@@ -910,18 +913,31 @@ export default function SarhRidersAppPage() {
                                                 📍 وصلت المطعم (بدء عدّاد الانتظار)
                                             </button>
                                         ) : (() => {
-                                            const waitedMins = Math.floor((Date.now() - new Date(order.riderArrivedAt).getTime()) / 60000);
+                                            const waitedSecs = Math.max(0, Math.floor((nowTick - new Date(order.riderArrivedAt).getTime()) / 1000));
+                                            const mins = String(Math.floor(waitedSecs / 60)).padStart(2, '0');
+                                            const secs = String(waitedSecs % 60).padStart(2, '0');
+                                            const remainingSecs = Math.max(0, 600 - waitedSecs);
+                                            const remMins = Math.ceil(remainingSecs / 60);
                                             return (
-                                                <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs">
-                                                    <span className="text-slate-300">⏱️ مدة الانتظار: <strong>{waitedMins} د</strong></span>
-                                                    {waitedMins >= 10 && (
+                                                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="text-amber-300 font-bold">⏱️ عدّاد الانتظار:</span>
+                                                        <span className="font-mono text-sm font-black text-white bg-slate-950 px-2 py-0.5 rounded-lg border border-amber-500/30">
+                                                            {mins}:{secs}
+                                                        </span>
+                                                    </div>
+                                                    {waitedSecs >= 600 ? (
                                                         <button
                                                             onClick={() => handleMerchantDelayRelease(order._id)}
                                                             disabled={busyOrderId === order._id}
-                                                            className="px-2.5 py-1 rounded-lg bg-red-500/20 text-red-300 font-bold"
+                                                            className="px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 text-red-300 font-bold"
                                                         >
                                                             ⚠️ تأخير المطعم — اعتذار بدون ضرر
                                                         </button>
+                                                    ) : (
+                                                        <span className="text-[11px] text-slate-400">
+                                                            الاعتذار بدون ضرر بعد {remMins} د
+                                                        </span>
                                                     )}
                                                 </div>
                                             );
