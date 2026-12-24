@@ -23,6 +23,10 @@ jobs:
             appId: com.sarh.gocaptain
             appName: "SARH Go Captain"
             startUrl: "https://sarh-eg.vercel.app/riders"
+          - artifact: SARH-Go-Admin
+            appId: com.sarh.goadmin
+            appName: "SARH Go Admin"
+            startUrl: "https://sarh-eg.vercel.app/riders/admin"
 
     steps:
       - name: Checkout repository
