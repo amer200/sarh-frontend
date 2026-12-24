@@ -15,6 +15,7 @@ import {
     Download
 } from 'lucide-react';
 import { buildTelegramSurveySummary, downloadSurveyCsv, type SurveyExportData } from '@/lib/riderSurveyExport';
+import { parseCoordsFromMapLink, searchLocalAswanPlaces, type AswanPlace } from '@/lib/aswanPlaces';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 
@@ -109,6 +110,8 @@ export default function SarhRidersAdminPage() {
     const [mPhone, setMPhone] = useState('');
     const [mPin, setMPin] = useState('1234');
     const [mAddress, setMAddress] = useState('');
+    const [mCoords, setMCoords] = useState<{ lat: number; lng: number } | null>(null);
+    const [mPlaceSuggestions, setMPlaceSuggestions] = useState<AswanPlace[]>([]);
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [pricePerKm, setPricePerKm] = useState('10');
@@ -307,11 +310,20 @@ export default function SarhRidersAdminPage() {
         try {
             await adminFetch('/merchants', {
                 method: 'POST',
-                body: JSON.stringify({ name: mName, category: mCategory, phone: mPhone, pin: mPin, address: mAddress })
+                body: JSON.stringify({
+                    name: mName,
+                    category: mCategory,
+                    phone: mPhone,
+                    pin: mPin,
+                    address: mAddress,
+                    ...(mCoords ? { coords: mCoords } : {})
+                })
             });
             setMName('');
             setMPhone('');
             setMAddress('');
+            setMCoords(null);
+            setMPlaceSuggestions([]);
             await loadOverview();
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر إضافة المحل');
@@ -756,7 +768,47 @@ export default function SarhRidersAdminPage() {
                             </select>
                             <input required value={mPhone} onChange={(e) => setMPhone(e.target.value)} placeholder="موبايل المحل (للدخول) *" className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
                             <input required value={mPin} onChange={(e) => setMPin(e.target.value)} placeholder="PIN المحل (مثال: 1234) *" className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
-                            <input required value={mAddress} onChange={(e) => setMAddress(e.target.value)} placeholder="عنوان المحل في أسوان *" className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
+                            <input
+                                required
+                                value={mAddress}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    const parsed = parseCoordsFromMapLink(val);
+                                    if (parsed) {
+                                        setMAddress(parsed.label);
+                                        setMCoords({ lat: parsed.lat, lng: parsed.lng });
+                                        setMPlaceSuggestions([]);
+                                    } else {
+                                        setMAddress(val);
+                                        setMPlaceSuggestions(searchLocalAswanPlaces(val));
+                                    }
+                                }}
+                                placeholder="عنوان المحل أو الصق رابط Google Maps *"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                            />
+                            {mPlaceSuggestions.length > 0 && (
+                                <div className="bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                    {mPlaceSuggestions.map((p, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                setMAddress(p.name);
+                                                setMCoords({ lat: p.lat, lng: p.lng });
+                                                setMPlaceSuggestions([]);
+                                            }}
+                                            className="w-full text-right px-3 py-1.5 text-xs text-emerald-300 hover:bg-slate-800"
+                                        >
+                                            📍 {p.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                            {mCoords && (
+                                <div className="text-[11px] text-emerald-400 font-mono">
+                                    ✅ لوكيشن المحل محدد بدقة ({mCoords.lat}, {mCoords.lng})
+                                </div>
+                            )}
                             <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs">حفظ وإضافة المحل</button>
                         </form>
                         <div className="md:col-span-2 space-y-3">

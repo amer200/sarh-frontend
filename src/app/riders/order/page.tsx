@@ -96,6 +96,7 @@ export default function SarhRidersOrderPage() {
         name: string;
         category: string;
         address: string;
+        coords?: { lat: number; lng: number };
         isOpen: boolean;
         menu: Array<{ name: string; price: number; category: string; isAvailable: boolean }>;
     }>>([]);
@@ -104,6 +105,9 @@ export default function SarhRidersOrderPage() {
     const [cart, setCart] = useState<Record<string, { name: string; price: number; qty: number }>>({});
     const [freeTextOrder, setFreeTextOrder] = useState('');
     const [merchantDropoff, setMerchantDropoff] = useState('');
+    const [merchantDropoffCoords, setMerchantDropoffCoords] = useState<LatLng | null>(null);
+    const [merchantDropoffSuggestions, setMerchantDropoffSuggestions] = useState<AswanPlace[]>([]);
+    const [merchantDeliveryFee, setMerchantDeliveryFee] = useState<number>(35);
     const suppressPickupSuggestRef = useRef(false);
     const suppressDropoffSuggestRef = useRef(false);
     const prevOrderStatusesRef = useRef<Map<string, string>>(new Map());
@@ -470,6 +474,35 @@ export default function SarhRidersOrderPage() {
             .catch(() => {});
     }, [activeTab, customerFetch]);
 
+    // Estimate delivery fee from selected merchant coords to customer dropoff coords
+    useEffect(() => {
+        if (!selectedMerchantId || !merchantDropoffCoords) return;
+        const m = merchants.find((x) => x._id === selectedMerchantId);
+        if (!m?.coords?.lat || !m?.coords?.lng) return;
+
+        // Instant 0ms local estimate
+        const toRad = (v: number) => (v * Math.PI) / 180;
+        const dLat = toRad(merchantDropoffCoords.lat - m.coords.lat);
+        const dLng = toRad(merchantDropoffCoords.lng - m.coords.lng);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(m.coords.lat)) * Math.cos(toRad(merchantDropoffCoords.lat)) * Math.sin(dLng / 2) ** 2;
+        const approxKm = Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.25 * 10) / 10;
+        const instantMin = Math.ceil(Math.max(35, approxKm * 10) / 5) * 5;
+        setMerchantDeliveryFee(instantMin);
+
+        let cancelled = false;
+        customerFetch('/public/estimate', {
+            method: 'POST',
+            body: JSON.stringify({ city: 'aswan', pickupCoords: m.coords, dropoffCoords: merchantDropoffCoords })
+        })
+            .then((d) => {
+                if (!cancelled && d.estimate?.minDeliveryFee) {
+                    setMerchantDeliveryFee(d.estimate.minDeliveryFee);
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [selectedMerchantId, merchantDropoffCoords, merchants, customerFetch]);
+
     const handleSubmitMerchantOrder = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedMerchantId) return;
@@ -483,7 +516,9 @@ export default function SarhRidersOrderPage() {
                     merchantId: selectedMerchantId,
                     items,
                     freeTextOrder,
-                    dropoffAddress: merchantDropoff
+                    dropoffAddress: merchantDropoff,
+                    dropoffCoords: merchantDropoffCoords,
+                    deliveryFee: merchantDeliveryFee
                 })
             });
             playGoSfx('accept');
@@ -491,6 +526,7 @@ export default function SarhRidersOrderPage() {
             setCart({});
             setFreeTextOrder('');
             setMerchantDropoff('');
+            setMerchantDropoffCoords(null);
             setSelectedMerchantId(null);
             setActiveTab('orders');
             if (token) await loadCustomerData(token);
@@ -995,13 +1031,66 @@ export default function SarhRidersOrderPage() {
                                         className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
                                     />
 
-                                    <input
-                                        required
-                                        value={merchantDropoff}
-                                        onChange={(e) => setMerchantDropoff(e.target.value)}
-                                        placeholder="عنوان التوصيل الخاص بك في أسوان *"
-                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
-                                    />
+                                    <div className="space-y-2">
+                                        <div className="flex gap-2">
+                                            <input
+                                                required
+                                                value={merchantDropoff}
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    const parsed = parseCoordsFromMapLink(val);
+                                                    if (parsed) {
+                                                        setMerchantDropoff(parsed.label);
+                                                        setMerchantDropoffCoords({ lat: parsed.lat, lng: parsed.lng });
+                                                        setMerchantDropoffSuggestions([]);
+                                                    } else {
+                                                        setMerchantDropoff(val);
+                                                        setMerchantDropoffSuggestions(searchLocalAswanPlaces(val));
+                                                    }
+                                                }}
+                                                placeholder="عنوانك أو الصق رابط خريطة لحساب التوصيل بدقة *"
+                                                className="flex-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+                                                        navigator.geolocation.getCurrentPosition((pos) => {
+                                                            setMerchantDropoffCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+                                                            if (!merchantDropoff) setMerchantDropoff('موقعي الحالي (GPS)');
+                                                        });
+                                                    }
+                                                }}
+                                                className="px-3 py-2 rounded-xl bg-blue-500/20 text-blue-300 text-xs font-bold shrink-0"
+                                            >
+                                                📍 موقعي
+                                            </button>
+                                        </div>
+                                        {merchantDropoffSuggestions.length > 0 && (
+                                            <div className="bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                                {merchantDropoffSuggestions.map((p, i) => (
+                                                    <button
+                                                        key={i}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setMerchantDropoff(p.name);
+                                                            setMerchantDropoffCoords({ lat: p.lat, lng: p.lng });
+                                                            setMerchantDropoffSuggestions([]);
+                                                        }}
+                                                        className="w-full text-right px-3 py-1.5 text-xs text-emerald-300 hover:bg-slate-800"
+                                                    >
+                                                        📍 {p.name}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                        <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs">
+                                            <span className="text-slate-400">
+                                                الأكل: <strong className="text-white">{cartTotal} ج.م</strong> + التوصيل: <strong className="text-emerald-400">{merchantDeliveryFee} ج.م</strong>
+                                            </span>
+                                            <strong className="text-amber-400">الإجمالي: {cartTotal + merchantDeliveryFee} ج.م</strong>
+                                        </div>
+                                    </div>
 
                                     <button
                                         type="submit"
@@ -1012,7 +1101,7 @@ export default function SarhRidersOrderPage() {
                                             ? 'كل الكباتن في مشاوير حالياً'
                                             : submitting
                                                 ? 'جاري الإرسال...'
-                                                : `إرسال الطلب لـ ${m.name}${cartTotal > 0 ? ` (${cartTotal} ج.م)` : ''}`}
+                                                : `إرسال الطلب لـ ${m.name} (${cartTotal + merchantDeliveryFee} ج.م)`}
                                     </button>
                                 </form>
                             );
