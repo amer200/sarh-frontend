@@ -812,10 +812,18 @@ export default function SarhRidersAppPage() {
                                     </div>
 
                                     <div className="flex items-center justify-between text-xs text-slate-400 pt-1 border-t border-slate-800">
-                                        <span>قيمة الطلب: <strong className="text-white">{order.orderAmount} ج.م</strong></span>
-                                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200">
-                                            {order.paymentMethod === 'prepaid' ? 'مدفوع مسبقاً' : 'تحصيل كاش عند التسليم'}
-                                        </span>
+                                        {order.paymentMethod === 'prepaid' ? (
+                                            <span className="px-2.5 py-1 rounded-lg bg-blue-500/15 border border-blue-400/30 text-blue-300 font-bold w-full text-center">
+                                                ✅ الأكل مدفوع مسبقاً — حصّل أجر التوصيل فقط ({order.deliveryFee} ج.م)
+                                            </span>
+                                        ) : (
+                                            <>
+                                                <span>قيمة الطلب: <strong className="text-white">{order.orderAmount} ج.م</strong></span>
+                                                <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200">
+                                                    تحصيل كاش عند التسليم
+                                                </span>
+                                            </>
+                                        )}
                                     </div>
 
                                     <button
@@ -883,10 +891,16 @@ export default function SarhRidersAppPage() {
                                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs">
                                     <div>
                                         <div className="text-slate-400">العميل: <strong className="text-white">{order.customerName || 'عميل'}</strong></div>
-                                        <div className="text-emerald-400 font-bold mt-0.5">
-                                            تحصيل: {order.paymentMethod === 'prepaid' ? order.deliveryFee : order.orderAmount + order.deliveryFee} ج.م
-                                            {' '}(توصيل {order.deliveryFee} + طلب {order.orderAmount})
-                                        </div>
+                                        {order.paymentMethod === 'prepaid' ? (
+                                            <div className="text-blue-300 font-bold mt-0.5">
+                                                ✅ الأكل مدفوع مسبقاً — حصّل أجر التوصيل فقط: {order.deliveryFee} ج.م
+                                            </div>
+                                        ) : (
+                                            <div className="text-emerald-400 font-bold mt-0.5">
+                                                تحصيل: {order.orderAmount + order.deliveryFee} ج.م
+                                                {' '}(توصيل {order.deliveryFee} + طلب {order.orderAmount})
+                                            </div>
+                                        )}
                                     </div>
                                     <a
                                         href={`tel:${order.customerPhone}`}
