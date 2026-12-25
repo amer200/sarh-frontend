@@ -62,6 +62,11 @@ jobs:
             },
             "android": {
               "backgroundColor": "#060B14"
+            },
+            "plugins": {
+              "PushNotifications": {
+                "presentationOptions": ["badge", "sound", "alert"]
+              }
             }
           }
           EOF
@@ -70,11 +75,51 @@ jobs:
         working-directory: mobile-apk
         run: npx cap add android
 
-      - name: Add GPS Location Permissions to AndroidManifest.xml
+      - name: Add Location and Push Notification Permissions to AndroidManifest.xml
         working-directory: mobile-apk
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i '/<uses-permission android:name="android.permission.INTERNET"/a \    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />' "$MANIFEST"
+          for PERM in \
+            "android.permission.ACCESS_FINE_LOCATION" \
+            "android.permission.ACCESS_COARSE_LOCATION" \
+            "android.permission.POST_NOTIFICATIONS" \
+            "android.permission.VIBRATE" \
+            "android.permission.WAKE_LOCK"; do
+            if ! grep -q "$PERM" "$MANIFEST"; then
+              sed -i "/<uses-permission android:name=\"android.permission.INTERNET\"/a \    <uses-permission android:name=\"$PERM\" />" "$MANIFEST"
+            fi
+          done
+
+      - name: Configure Loud Ringtone and Firebase FCM (Captain APK)
+        if: matrix.appId == 'com.sarh.gocaptain'
+        working-directory: mobile-apk
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON_B64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          mkdir -p android/app/src/main/res/raw
+          cp res/raw/sarh_order_ring.wav android/app/src/main/res/raw/sarh_order_ring.wav
+          echo "Copied sarh_order_ring.wav into Android raw resources."
+
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "com.google.firebase.messaging.default_notification_channel_id" "$MANIFEST"; then
+            sed -i '/<\/application>/i \        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="sarh_go_orders_loud" />' "$MANIFEST"
+          fi
+
+          if [ -n "$FIREBASE_GOOGLE_SERVICES_JSON_B64" ]; then
+            printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_B64" | tr -d '\r\n ' | base64 -d > android/app/google-services.json
+            node -e "JSON.parse(require('fs').readFileSync('android/app/google-services.json', 'utf8')); console.log('google-services.json decoded and validated.');"
+
+            if ! grep -q "com.google.gms:google-services" android/build.gradle; then
+              sed -i "/com.android.tools.build:gradle/a \        classpath 'com.google.gms:google-services:4.4.2'" android/build.gradle
+            fi
+
+            if ! grep -q "com.google.gms.google-services" android/app/build.gradle; then
+              printf "\napply plugin: 'com.google.gms.google-services'\n" >> android/app/build.gradle
+            fi
+            echo "Firebase google-services plugin verified for SARH-Go-Captain."
+          else
+            echo "FIREBASE_GOOGLE_SERVICES_JSON_B64 secret not set yet — skipping google-services.json safely."
+          fi
 
       - name: Generate App Icon and Splash Screen
         working-directory: mobile-apk
