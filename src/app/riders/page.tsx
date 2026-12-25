@@ -26,6 +26,36 @@ const AswanMapPicker = dynamic(() => import('@/components/AswanMapPicker'), { ss
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 const RIDER_TOKEN_KEY = 'sarh_rider_token';
+const RIDER_FCM_TOKEN_KEY = 'sarh_rider_fcm_token';
+const LOUD_PUSH_CHANNEL_ID = 'sarh_go_orders_loud';
+
+interface CapacitorPushPlugin {
+    requestPermissions: () => Promise<{ receive?: string }>;
+    register: () => Promise<void>;
+    createChannel?: (channel: {
+        id: string;
+        name: string;
+        description?: string;
+        importance: number;
+        sound?: string;
+        vibration?: boolean;
+        visibility?: number;
+    }) => Promise<void>;
+    addListener?: (
+        eventName: string,
+        listenerFunc: (payload: Record<string, unknown>) => void
+    ) => Promise<{ remove?: () => Promise<void> }>;
+}
+
+interface CapacitorWindow extends Window {
+    Capacitor?: {
+        isNativePlatform?: () => boolean;
+        getPlatform?: () => string;
+        Plugins?: {
+            PushNotifications?: CapacitorPushPlugin;
+        };
+    };
+}
 
 interface RiderProfile {
     _id: string;
@@ -152,9 +182,18 @@ export default function SarhRidersAppPage() {
     };
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
+    const [fcmToken, setFcmToken] = useState<string | null>(null);
+    const [pushReady, setPushReady] = useState<boolean>(false);
+    const [testingPush, setTestingPush] = useState<boolean>(false);
     const audioCtxRef = useRef<AudioContext | null>(null);
     const seenOrderMapRef = useRef<Map<string, number>>(new Map());
     const initialLoadDoneRef = useRef(false);
+    const lastSyncedFcmKeyRef = useRef<string | null>(null);
+    const tokenRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        tokenRef.current = token;
+    }, [token]);
 
     // Auto-unlock Web Audio on first touch/click anywhere in Android WebView
     useEffect(() => {
@@ -357,6 +396,147 @@ export default function SarhRidersAppPage() {
             .catch(() => {});
     }, [token, activeTab, riderFetch]);
 
+    // Capacitor Native Push Notifications (FCM + Loud Android Channel)
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const cap = (window as CapacitorWindow).Capacitor;
+        if (!cap?.isNativePlatform?.()) return;
+
+        const savedFcm = localStorage.getItem(RIDER_FCM_TOKEN_KEY);
+        if (savedFcm) {
+            setFcmToken(savedFcm);
+        }
+
+        const pushPlugin = cap.Plugins?.PushNotifications;
+        if (!pushPlugin) return;
+
+        let cancelled = false;
+        const listenerHandles: Array<{ remove?: () => Promise<void> }> = [];
+
+        const initNativePush = async () => {
+            try {
+                if (typeof pushPlugin.createChannel === 'function') {
+                    await pushPlugin.createChannel({
+                        id: LOUD_PUSH_CHANNEL_ID,
+                        name: 'أوردرات صَرْح Go العاجلة',
+                        description: 'تنبيهات الأوردرات الجديدة ورفع الأسعار بصوت عالٍ ومميز',
+                        importance: 5,
+                        sound: 'sarh_order_ring',
+                        vibration: true,
+                        visibility: 1
+                    }).catch(() => {});
+                }
+
+                if (typeof pushPlugin.addListener === 'function') {
+                    const regHandle = await pushPlugin.addListener('registration', (payload) => {
+                        const value = String(payload?.value || '').trim();
+                        if (!value || cancelled) return;
+                        try {
+                            localStorage.setItem(RIDER_FCM_TOKEN_KEY, value);
+                        } catch {
+                            // ignore storage quota
+                        }
+                        setFcmToken(value);
+                        setPushReady(true);
+                    });
+                    if (regHandle) listenerHandles.push(regHandle);
+
+                    const errHandle = await pushPlugin.addListener('registrationError', () => {
+                        if (!cancelled) setPushReady(false);
+                    });
+                    if (errHandle) listenerHandles.push(errHandle);
+
+                    const recvHandle = await pushPlugin.addListener('pushNotificationReceived', (payload) => {
+                        if (cancelled) return;
+                        const dataObj = (payload?.data && typeof payload.data === 'object'
+                            ? payload.data
+                            : {}) as Record<string, unknown>;
+                        playOrderAlertSound(dataObj.type === 'order_boost');
+                        if (tokenRef.current) {
+                            void loadRiderData(tokenRef.current);
+                        }
+                    });
+                    if (recvHandle) listenerHandles.push(recvHandle);
+
+                    const actHandle = await pushPlugin.addListener('pushNotificationActionPerformed', () => {
+                        if (cancelled) return;
+                        setActiveTab('available');
+                        if (tokenRef.current) {
+                            void loadRiderData(tokenRef.current);
+                        }
+                    });
+                    if (actHandle) listenerHandles.push(actHandle);
+                }
+
+                const perm = await pushPlugin.requestPermissions();
+                if (perm?.receive === 'granted') {
+                    await pushPlugin.register();
+                }
+            } catch {
+                // Safe fallback when FCM is not yet provisioned in APK
+            }
+        };
+
+        void initNativePush();
+
+        return () => {
+            cancelled = true;
+            for (const handle of listenerHandles) {
+                handle?.remove?.().catch(() => {});
+            }
+        };
+    }, [playOrderAlertSound, loadRiderData]);
+
+    // Sync FCM token to backend immediately after login and whenever token updates
+    useEffect(() => {
+        if (!token || !fcmToken) return;
+        const syncKey = `${token}:${fcmToken}`;
+        if (lastSyncedFcmKeyRef.current === syncKey) return;
+
+        let active = true;
+        riderFetch('/me/fcm-token', {
+            method: 'PATCH',
+            body: JSON.stringify({ fcmToken })
+        }, token)
+            .then(() => {
+                if (!active) return;
+                lastSyncedFcmKeyRef.current = syncKey;
+                setPushReady(true);
+            })
+            .catch(() => {
+                // will retry on next render/login if transient network error
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [token, fcmToken, riderFetch]);
+
+    const handleTestPushRing = async () => {
+        if (testingPush) return;
+        setTestingPush(true);
+        setErrorMsg(null);
+        setSuccessMsg(null);
+        try {
+            const res = await riderFetch('/me/test-push', { method: 'POST' });
+            if (res?.sent) {
+                setSuccessMsg(res.message || 'تم إرسال إشعار التجربة لجهازك بنجاح! 🔔');
+                const isNative = Boolean((window as CapacitorWindow).Capacitor?.isNativePlatform?.());
+                if (!isNative) {
+                    playOrderAlertSound(true);
+                }
+            } else {
+                playOrderAlertSound(true);
+                setSuccessMsg(res?.message || 'تم تشغيل الرنة المحلية 🔔');
+            }
+        } catch {
+            playOrderAlertSound(true);
+            setSuccessMsg('تم تشغيل الرنة المحلية 🔔');
+        } finally {
+            setTestingPush(false);
+        }
+    };
+
     const handleAuthSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setErrorMsg(null);
@@ -556,6 +736,7 @@ export default function SarhRidersAppPage() {
 
     const handleLogout = () => {
         localStorage.removeItem(RIDER_TOKEN_KEY);
+        lastSyncedFcmKeyRef.current = null;
         setToken(null);
         setRider(null);
         setAvailableOrders([]);
@@ -730,11 +911,13 @@ export default function SarhRidersAppPage() {
                         {rider.isOnline ? 'متاح للأوردرات' : 'غير متاح'}
                     </button>
                     <button
-                        onClick={() => playOrderAlertSound(true)}
-                        className="p-2 rounded-xl bg-slate-800 text-amber-400 hover:bg-amber-500/15"
-                        title="اختبار صوت التنبيه"
+                        onClick={handleTestPushRing}
+                        disabled={testingPush}
+                        className="px-2.5 py-2 rounded-xl bg-slate-800 border border-amber-500/35 text-amber-300 hover:bg-amber-500/15 disabled:opacity-50 text-[11px] font-bold flex items-center gap-1 whitespace-nowrap"
+                        title="اختبار رنة الإشعارات والصوت العالي"
                     >
-                        <Volume2 className="w-4 h-4" />
+                        <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>{testingPush ? 'جاري...' : '🔔 اختبار الرنة'}</span>
                     </button>
                     <button
                         onClick={() => token && loadRiderData(token)}
@@ -764,6 +947,11 @@ export default function SarhRidersAppPage() {
                     <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-sm flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 shrink-0" />
                         <span>{successMsg}</span>
+                    </div>
+                )}
+                {pushReady && (
+                    <div className="px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-[11px] font-medium flex items-center justify-between">
+                        <span>🔔 إشعارات الخلفية والرنة العالية مفعّلة على هذا الجهاز</span>
                     </div>
                 )}
 
