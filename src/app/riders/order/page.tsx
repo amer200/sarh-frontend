@@ -34,6 +34,7 @@ import { playGoSfx, triggerMiniConfetti } from '@/lib/sarhGoFeedback';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 const CUSTOMER_TOKEN_KEY = 'sarh_rider_customer_token';
+const SHOW_MERCHANTS_TAB = false;
 
 interface SavedAddress {
     label: string;
@@ -1100,7 +1101,7 @@ export default function SarhRidersOrderPage() {
                 {/* Native Bottom Navigation Bar (rendered at bottom of viewport) */}
 
                 {/* Merchants Directory Tab */}
-                {activeTab === 'merchants' && (
+                {SHOW_MERCHANTS_TAB && activeTab === 'merchants' && (
                     <div className="space-y-3">
                         {freeOnlineRiders === 0 && (
                             <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold text-center">
@@ -2058,7 +2059,7 @@ export default function SarhRidersOrderPage() {
 
             {/* Native Frosted-Glass Bottom Navigation Bar */}
             <nav className="fixed bottom-0 inset-x-0 z-40 go-glass border-t border-slate-800/90 px-3 py-2 shadow-2xl">
-                <div className="max-w-lg mx-auto grid grid-cols-3 gap-2">
+                <div className={`max-w-lg mx-auto grid ${SHOW_MERCHANTS_TAB ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
                     <button
                         type="button"
                         onClick={() => { playGoSfx('tap'); setActiveTab('new'); }}
@@ -2071,18 +2072,20 @@ export default function SarhRidersOrderPage() {
                         <PlusCircle className="w-5 h-5" />
                         <span className="text-[11px]">اطلب طيّار</span>
                     </button>
-                    <button
-                        type="button"
-                        onClick={() => { playGoSfx('tap'); setActiveTab('merchants'); }}
-                        className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
-                            activeTab === 'merchants'
-                                ? 'bg-emerald-500/15 text-emerald-400 font-black'
-                                : 'text-slate-400 hover:text-slate-200 font-medium'
-                        }`}
-                    >
-                        <Store className="w-5 h-5" />
-                        <span className="text-[11px]">المطاعم</span>
-                    </button>
+                    {SHOW_MERCHANTS_TAB && (
+                        <button
+                            type="button"
+                            onClick={() => { playGoSfx('tap'); setActiveTab('merchants'); }}
+                            className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
+                                activeTab === 'merchants'
+                                    ? 'bg-emerald-500/15 text-emerald-400 font-black'
+                                    : 'text-slate-400 hover:text-slate-200 font-medium'
+                            }`}
+                        >
+                            <Store className="w-5 h-5" />
+                            <span className="text-[11px]">المطاعم</span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={() => { playGoSfx('tap'); setActiveTab('orders'); }}
