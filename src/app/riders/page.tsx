@@ -67,6 +67,9 @@ interface RiderProfile {
     status: 'pending_approval' | 'active' | 'suspended';
     isOnline: boolean;
     completedOrdersCount?: number;
+    docsStatus?: 'missing' | 'submitted' | 'approved' | 'rejected';
+    docsDeadlineAt?: string | null;
+    docsExpired?: boolean;
 }
 
 interface DeliveryOrder {
@@ -138,6 +141,56 @@ export default function SarhRidersAppPage() {
     const [suggestName, setSuggestName] = useState('');
     const [suggestNote, setSuggestNote] = useState('');
     const [suggestBusy, setSuggestBusy] = useState(false);
+    const [showDocsModal, setShowDocsModal] = useState(false);
+    const [docIdImg, setDocIdImg] = useState('');
+    const [docVehicleImg, setDocVehicleImg] = useState('');
+    const [uploadingDocs, setUploadingDocs] = useState(false);
+
+    const compressDocImage = (file: File, setter: (v: string) => void) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                const maxW = 900;
+                const scale = img.width > maxW ? maxW / img.width : 1;
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(img.width * scale);
+                canvas.height = Math.round(img.height * scale);
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return;
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                setter(canvas.toDataURL('image/jpeg', 0.7));
+            };
+            img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const handleUploadDocs = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!docIdImg || !docVehicleImg) {
+            setErrorMsg('يرجى رفع الصورتين (البطاقة/رخصة القيادة + رخصة الموتوسيكل)');
+            return;
+        }
+        setUploadingDocs(true);
+        setErrorMsg(null);
+        try {
+            const data = await riderFetch('/me/documents', {
+                method: 'POST',
+                body: JSON.stringify({ idOrLicenseImage: docIdImg, vehicleLicenseImage: docVehicleImg })
+            });
+            if (data.rider) setRider(data.rider);
+            setSuccessMsg(data.message || 'تم رفع مستنداتك بنجاح ✅');
+            setShowDocsModal(false);
+            setDocIdImg('');
+            setDocVehicleImg('');
+            if (token) void loadRiderData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر رفع المستندات');
+        } finally {
+            setUploadingDocs(false);
+        }
+    };
 
     const handleSuggestPlaceSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -954,6 +1007,79 @@ export default function SarhRidersAppPage() {
                         <span>🔔 إشعارات الخلفية والرنة العالية مفعّلة على هذا الجهاز</span>
                     </div>
                 )}
+
+                {/* 24-Hour KYC Document Verification Banner / Mandatory Gate */}
+                {rider.status === 'active' && (!rider.docsStatus || rider.docsStatus === 'missing' || rider.docsStatus === 'rejected') && (() => {
+                    const deadlineMs = rider.docsDeadlineAt ? new Date(rider.docsDeadlineAt).getTime() : 0;
+                    const remHrs = deadlineMs ? Math.max(0, Math.ceil((deadlineMs - Date.now()) / 3600000)) : 24;
+                    const isLocked = Boolean(rider.docsExpired) || (deadlineMs > 0 && Date.now() > deadlineMs);
+                    return (
+                        <>
+                            <div className={`p-3.5 rounded-2xl border space-y-2 ${isLocked ? 'bg-red-500/15 border-red-500/50 text-red-200' : 'bg-amber-500/15 border-amber-500/40 text-amber-200'}`}>
+                                <div className="flex items-center justify-between gap-2 text-xs font-black">
+                                    <span>{isLocked ? '🔒 انتهت مهلة التوثيق (24 ساعة) — الحساب متوقف مؤقتاً' : `🪪 وثّق حسابك خلال ${remHrs} ساعة`}</span>
+                                    {!isLocked && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowDocsModal(true)}
+                                            className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs shrink-0"
+                                        >
+                                            رفع المستندات
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="text-[11px] opacity-90">
+                                    مطلوب صورة <strong>رخصة القيادة أو بطاقة الرقم القومي</strong> + صورة <strong>رخصة الموتوسيكل</strong>.
+                                </div>
+                            </div>
+
+                            {(isLocked || showDocsModal) && (
+                                <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+                                    <form onSubmit={handleUploadDocs} className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-3xl p-5 space-y-4 shadow-2xl">
+                                        <div className="flex items-center justify-between">
+                                            <h2 className="text-base font-black text-amber-400">🪪 توثيق حساب الكابتن</h2>
+                                            {!isLocked && (
+                                                <button type="button" onClick={() => setShowDocsModal(false)} className="text-xs text-slate-400 px-2 py-1 rounded bg-slate-800">
+                                                    لاحقاً
+                                                </button>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-slate-300 leading-relaxed">
+                                            {isLocked
+                                                ? 'انتهت مهلة الـ 24 ساعة — ارفع الصورتين الآن لإعادة فتح استقبال الأوردرات فوراً:'
+                                                : 'ارفع الصورتين الآن لتوثيق حسابك بشكل دائم (تُحفظ بسرية تامة للإدارة فقط):'}
+                                        </p>
+                                        <div className="space-y-3 text-xs">
+                                            <label className="block p-3 rounded-xl bg-slate-950 border border-dashed border-amber-500/50 text-center cursor-pointer font-bold text-amber-200">
+                                                📸 {docIdImg ? 'تم اختيار رخصة القيادة / البطاقة ✅' : '1) ارفع صورة رخصة القيادة أو البطاقة *'}
+                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) compressDocImage(f, setDocIdImg); }} />
+                                            </label>
+                                            {docIdImg && (
+                                                /* eslint-disable-next-line @next/next/no-img-element */
+                                                <img src={docIdImg} alt="البطاقة أو رخصة القيادة" className="max-h-28 mx-auto rounded-xl border border-slate-700" />
+                                            )}
+                                            <label className="block p-3 rounded-xl bg-slate-950 border border-dashed border-emerald-500/50 text-center cursor-pointer font-bold text-emerald-200">
+                                                🏍️ {docVehicleImg ? 'تم اختيار رخصة الموتوسيكل ✅' : '2) ارفع صورة رخصة الموتوسيكل *'}
+                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) compressDocImage(f, setDocVehicleImg); }} />
+                                            </label>
+                                            {docVehicleImg && (
+                                                /* eslint-disable-next-line @next/next/no-img-element */
+                                                <img src={docVehicleImg} alt="رخصة الموتوسيكل" className="max-h-28 mx-auto rounded-xl border border-slate-700" />
+                                            )}
+                                        </div>
+                                        <button
+                                            type="submit"
+                                            disabled={uploadingDocs || !docIdImg || !docVehicleImg}
+                                            className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-sm"
+                                        >
+                                            {uploadingDocs ? 'جاري الرفع...' : 'تأكيد ورفع المستندات ✅'}
+                                        </button>
+                                    </form>
+                                </div>
+                            )}
+                        </>
+                    );
+                })()}
 
                 {/* Native Bottom Navigation Bar (rendered at bottom of viewport) */}
 
