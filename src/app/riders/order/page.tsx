@@ -833,15 +833,19 @@ export default function SarhRidersOrderPage() {
         setOrders([]);
     };
 
-    // Loading Skeleton on slow 4G
+    // Branded SARH Go Loading Screen
     if (initializing) {
         return (
-            <div dir="rtl" className="min-h-screen bg-slate-950 text-white p-4 flex items-center justify-center">
-                <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 animate-pulse">
-                    <div className="h-10 bg-slate-800 rounded-xl w-2/3 mx-auto" />
-                    <div className="h-12 bg-slate-800 rounded-xl" />
-                    <div className="h-12 bg-slate-800 rounded-xl" />
-                    <div className="h-12 bg-amber-500/30 rounded-xl" />
+            <div dir="rtl" className="min-h-screen bg-slate-950 text-white p-6 flex flex-col items-center justify-center gap-4">
+                <div className="relative w-16 h-16 flex items-center justify-center">
+                    <span className="go-radar-ring absolute inset-0 rounded-2xl bg-amber-500/35" />
+                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-xl shadow-amber-500/30 relative z-10">
+                        <Bike className="w-9 h-9 text-slate-950" />
+                    </div>
+                </div>
+                <div className="text-center">
+                    <div className="text-lg font-black tracking-tight text-white">صَرْح جو — SARH Go</div>
+                    <div className="text-xs text-amber-400/90 mt-0.5">جاري تجهيز خريطة أسوان...</div>
                 </div>
             </div>
         );
@@ -1093,27 +1097,7 @@ export default function SarhRidersOrderPage() {
                     </div>
                 )}
 
-                {/* Tabs */}
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl">
-                    <button
-                        onClick={() => { playGoSfx('tap'); setActiveTab('new'); }}
-                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${activeTab === 'new' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
-                    >
-                        <PlusCircle className="w-4 h-4" /> اطلب طيّار
-                    </button>
-                    <button
-                        onClick={() => { playGoSfx('tap'); setActiveTab('merchants'); }}
-                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${activeTab === 'merchants' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'}`}
-                    >
-                        <Store className="w-4 h-4" /> المطاعم
-                    </button>
-                    <button
-                        onClick={() => { playGoSfx('tap'); setActiveTab('orders'); }}
-                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${activeTab === 'orders' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
-                    >
-                        <Clock className="w-4 h-4" /> طلباتي ({orders.length})
-                    </button>
-                </div>
+                {/* Native Bottom Navigation Bar (rendered at bottom of viewport) */}
 
                 {/* Merchants Directory Tab */}
                 {activeTab === 'merchants' && (
@@ -2072,8 +2056,55 @@ export default function SarhRidersOrderPage() {
                 </div>
             </main>
 
+            {/* Native Frosted-Glass Bottom Navigation Bar */}
+            <nav className="fixed bottom-0 inset-x-0 z-40 go-glass border-t border-slate-800/90 px-3 py-2 shadow-2xl">
+                <div className="max-w-lg mx-auto grid grid-cols-3 gap-2">
+                    <button
+                        type="button"
+                        onClick={() => { playGoSfx('tap'); setActiveTab('new'); }}
+                        className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
+                            activeTab === 'new'
+                                ? 'bg-amber-500/15 text-amber-400 font-black'
+                                : 'text-slate-400 hover:text-slate-200 font-medium'
+                        }`}
+                    >
+                        <PlusCircle className="w-5 h-5" />
+                        <span className="text-[11px]">اطلب طيّار</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => { playGoSfx('tap'); setActiveTab('merchants'); }}
+                        className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
+                            activeTab === 'merchants'
+                                ? 'bg-emerald-500/15 text-emerald-400 font-black'
+                                : 'text-slate-400 hover:text-slate-200 font-medium'
+                        }`}
+                    >
+                        <Store className="w-5 h-5" />
+                        <span className="text-[11px]">المطاعم</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => { playGoSfx('tap'); setActiveTab('orders'); }}
+                        className={`relative py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
+                            activeTab === 'orders'
+                                ? 'bg-amber-500/15 text-amber-400 font-black'
+                                : 'text-slate-400 hover:text-slate-200 font-medium'
+                        }`}
+                    >
+                        <Clock className="w-5 h-5" />
+                        <span className="text-[11px]">طلباتي</span>
+                        {orders.length > 0 && (
+                            <span className="absolute top-1 left-1/4 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black flex items-center justify-center">
+                                {orders.length}
+                            </span>
+                        )}
+                    </button>
+                </div>
+            </nav>
+
             {errorMsg && (
-                <div className="fixed bottom-5 inset-x-4 max-w-md mx-auto z-50 p-3.5 rounded-2xl bg-red-600 text-white shadow-2xl border border-red-400/50 flex items-center justify-between gap-2 text-xs font-bold">
+                <div className="fixed bottom-20 inset-x-4 max-w-md mx-auto z-50 p-3.5 rounded-2xl bg-red-600 text-white shadow-2xl border border-red-400/50 flex items-center justify-between gap-2 text-xs font-bold">
                     <div className="flex items-center gap-2">
                         <AlertCircle className="w-4 h-4 shrink-0" />
                         <span>{errorMsg}</span>
