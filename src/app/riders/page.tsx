@@ -901,14 +901,14 @@ export default function SarhRidersAppPage() {
                 <div className="flex items-center gap-2">
                     <button
                         onClick={handleToggleOnline}
-                        className={`px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition ${
+                        className={`px-4 py-2 rounded-full text-xs font-black flex items-center gap-1.5 transition active:scale-95 ${
                             rider.isOnline
-                                ? 'bg-emerald-500 text-slate-950'
+                                ? 'bg-emerald-500 text-slate-950 go-online-glow'
                                 : 'bg-slate-800 text-slate-300 border border-slate-700'
                         }`}
                     >
                         <Power className="w-3.5 h-3.5" />
-                        {rider.isOnline ? 'متاح للأوردرات' : 'غير متاح'}
+                        {rider.isOnline ? 'متاح الآن 🟢' : 'غير متاح'}
                     </button>
                     <button
                         onClick={handleTestPushRing}
@@ -955,36 +955,7 @@ export default function SarhRidersAppPage() {
                     </div>
                 )}
 
-                {/* Tabs */}
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl">
-                    <button
-                        onClick={() => { playGoSfx('tap'); setActiveTab('available'); }}
-                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${
-                            activeTab === 'available' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
-                        }`}
-                    >
-                        <Package className="w-4 h-4" />
-                        متاحة ({availableOrders.length})
-                    </button>
-                    <button
-                        onClick={() => { playGoSfx('tap'); setActiveTab('mine'); }}
-                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${
-                            activeTab === 'mine' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
-                        }`}
-                    >
-                        <Clock className="w-4 h-4" />
-                        أوردراتي ({activeMyOrders.length})
-                    </button>
-                    <button
-                        onClick={() => { playGoSfx('tap'); setActiveTab('wallet'); }}
-                        className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform ${
-                            activeTab === 'wallet' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
-                        }`}
-                    >
-                        <Banknote className="w-4 h-4" />
-                        المحفظة
-                    </button>
-                </div>
+                {/* Native Bottom Navigation Bar (rendered at bottom of viewport) */}
 
                 {/* Available Orders */}
                 {activeTab === 'available' && (
@@ -999,10 +970,10 @@ export default function SarhRidersAppPage() {
                             availableOrders.map((order) => (
                                 <div
                                     key={order._id}
-                                    className={`bg-slate-900 rounded-2xl p-4 space-y-3 ${
+                                    className={`go-card-in bg-slate-900 rounded-2xl p-4 space-y-3 transition ${
                                         (order.boostCount || 0) > 0
-                                            ? 'border-2 border-amber-500 shadow-lg shadow-amber-500/10'
-                                            : 'border border-slate-800'
+                                            ? 'border-2 border-amber-500 shadow-lg shadow-amber-500/15'
+                                            : 'border border-slate-800 hover:border-slate-700'
                                     }`}
                                 >
                                     {(order.boostCount || 0) > 0 && (
@@ -1031,9 +1002,9 @@ export default function SarhRidersAppPage() {
                                                 </span>
                                             )}
                                         </div>
-                                        <span className="text-sm font-bold text-emerald-400 flex items-center gap-1">
+                                        <span className="text-base font-black text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 rounded-xl flex items-center gap-1">
                                             <Banknote className="w-4 h-4" />
-                                            توصيل: {order.deliveryFee} ج.م
+                                            {order.deliveryFee} ج.م
                                         </span>
                                     </div>
 
@@ -1479,8 +1450,60 @@ export default function SarhRidersAppPage() {
                 </div>
             </main>
 
+            {/* Native Frosted-Glass Bottom Navigation Bar */}
+            <nav className="fixed bottom-0 inset-x-0 z-40 go-glass border-t border-slate-800/90 px-3 py-2 shadow-2xl">
+                <div className="max-w-lg mx-auto grid grid-cols-3 gap-2">
+                    <button
+                        type="button"
+                        onClick={() => { playGoSfx('tap'); setActiveTab('available'); }}
+                        className={`relative py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
+                            activeTab === 'available'
+                                ? 'bg-amber-500/15 text-amber-400 font-black'
+                                : 'text-slate-400 hover:text-slate-200 font-medium'
+                        }`}
+                    >
+                        <Package className="w-5 h-5" />
+                        <span className="text-[11px]">المتاحة</span>
+                        {availableOrders.length > 0 && (
+                            <span className="absolute top-1 left-1/4 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black flex items-center justify-center">
+                                {availableOrders.length}
+                            </span>
+                        )}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => { playGoSfx('tap'); setActiveTab('mine'); }}
+                        className={`relative py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
+                            activeTab === 'mine'
+                                ? 'bg-amber-500/15 text-amber-400 font-black'
+                                : 'text-slate-400 hover:text-slate-200 font-medium'
+                        }`}
+                    >
+                        <Clock className="w-5 h-5" />
+                        <span className="text-[11px]">أوردراتي</span>
+                        {activeMyOrders.length > 0 && (
+                            <span className="absolute top-1 left-1/4 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black flex items-center justify-center">
+                                {activeMyOrders.length}
+                            </span>
+                        )}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => { playGoSfx('tap'); setActiveTab('wallet'); }}
+                        className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
+                            activeTab === 'wallet'
+                                ? 'bg-emerald-500/15 text-emerald-400 font-black'
+                                : 'text-slate-400 hover:text-slate-200 font-medium'
+                        }`}
+                    >
+                        <Banknote className="w-5 h-5" />
+                        <span className="text-[11px]">المحفظة</span>
+                    </button>
+                </div>
+            </nav>
+
             {errorMsg && (
-                <div className="fixed bottom-5 inset-x-4 max-w-md mx-auto z-50 p-3.5 rounded-2xl bg-red-600 text-white shadow-2xl border border-red-400/50 flex items-center justify-between gap-2 text-xs font-bold">
+                <div className="fixed bottom-20 inset-x-4 max-w-md mx-auto z-50 p-3.5 rounded-2xl bg-red-600 text-white shadow-2xl border border-red-400/50 flex items-center justify-between gap-2 text-xs font-bold">
                     <div className="flex items-center gap-2">
                         <AlertCircle className="w-4 h-4 shrink-0" />
                         <span>{errorMsg}</span>

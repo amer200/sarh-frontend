@@ -86,3 +86,18 @@
 .go-radar-ring {
   animation: goRadarPing 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
+@keyframes goOnlineGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55), 0 4px 16px rgba(16, 185, 129, 0.3); }
+  50% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0), 0 6px 22px rgba(16, 185, 129, 0.45); }
+}
+.go-online-glow {
+  animation: goOnlineGlow 2s ease-in-out infinite;
+}
+.go-glass {
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.go-card-in {
+  animation: goSlideUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
