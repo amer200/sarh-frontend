@@ -9,12 +9,15 @@ import {
     MessageCircle,
     MapPin,
     ShieldCheck,
-    Wallet
+    Wallet,
+    Download
 } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
 
 const SUPPORT_PHONE = '01152306375';
 const WHATSAPP_GO_URL = `https://wa.me/201152306375?text=${encodeURIComponent('مرحباً، أرغب في الاستفسار عن SARH Go أسوان')}`;
+const CUSTOMER_APK_URL = 'https://github.com/amer200/sarh-frontend/releases/download/v1.0.0-sarh-go/SARH-Go.apk';
+const CAPTAIN_APK_URL = 'https://github.com/amer200/sarh-frontend/releases/download/v1.0.0-sarh-go/SARH-Go-Captain-FCM.apk';
 
 export default function SarhGoLandingPage() {
     return (
@@ -60,12 +63,20 @@ export default function SarhGoLandingPage() {
                             href="/riders/order"
                             className="px-6 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm flex items-center gap-2 transition"
                         >
-                            <span>اطلب طيّار الآن</span>
+                            <span>🌐 اطلب فوراً من المتصفح</span>
                             <ArrowLeft className="w-4 h-4" />
                         </Link>
+                        <a
+                            href={CUSTOMER_APK_URL}
+                            download="SARH-Go.apk"
+                            className="px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm flex items-center gap-2 transition"
+                        >
+                            <Download className="w-4 h-4" />
+                            <span>📲 تحميل تطبيق أندرويد (SARH Go)</span>
+                        </a>
                         <Link
                             href="/riders"
-                            className="px-6 py-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 hover:bg-emerald-500/25 text-emerald-300 font-bold text-sm transition"
+                            className="px-5 py-3.5 rounded-xl bg-slate-900 border border-slate-700 hover:border-amber-500/50 text-amber-300 font-bold text-sm transition"
                         >
                             سجّل كطيّار في أول دفعة
                         </Link>
@@ -90,12 +101,21 @@ export default function SarhGoLandingPage() {
                                 <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" /> حفظ عناوينك وإعادة الطلب بضغطة واحدة</li>
                             </ul>
                         </div>
-                        <Link
-                            href="/riders/order"
-                            className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm text-center transition"
-                        >
-                            اطلب طيّار الآن
-                        </Link>
+                        <div className="space-y-2">
+                            <Link
+                                href="/riders/order"
+                                className="block w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm text-center transition"
+                            >
+                                🌐 اطلب من المتصفح الآن
+                            </Link>
+                            <a
+                                href={CUSTOMER_APK_URL}
+                                download="SARH-Go.apk"
+                                className="flex items-center justify-center gap-1.5 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/30 text-amber-300 font-bold text-xs transition"
+                            >
+                                <Download className="w-3.5 h-3.5" /> تحميل تطبيق أندرويد (SARH Go APK)
+                            </a>
+                        </div>
                     </div>
 
                     {/* Card 2: Merchants */}
@@ -148,12 +168,21 @@ export default function SarhGoLandingPage() {
                                 <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" /> تسعيرة عادلة لأسوان + Boost فوري وقت الزحمة</li>
                             </ul>
                         </div>
-                        <Link
-                            href="/riders"
-                            className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-400 font-black text-sm text-center transition"
-                        >
-                            انضم كطيّار الآن
-                        </Link>
+                        <div className="space-y-2">
+                            <Link
+                                href="/riders"
+                                className="block w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-400 font-black text-sm text-center transition"
+                            >
+                                انضم كطيّار الآن
+                            </Link>
+                            <a
+                                href={CAPTAIN_APK_URL}
+                                download="SARH-Go-Captain-FCM.apk"
+                                className="flex items-center justify-center gap-1.5 w-full py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-xs transition"
+                            >
+                                <Download className="w-3.5 h-3.5" /> تحميل تطبيق الكابتن (APK بالرنة)
+                            </a>
+                        </div>
                     </div>
                 </section>
 
