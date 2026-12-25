@@ -96,6 +96,8 @@ interface MerchantAdminItem {
     address: string;
     isOpen: boolean;
     delayStrikes?: number;
+    ratingAvg?: number;
+    ratingCount?: number;
     menu?: Array<{ name: string; price: number }>;
 }
 
@@ -741,6 +743,11 @@ export default function SarhRidersAdminPage() {
                                             ⭐ {(r.ratingAvg ?? 5).toFixed(1)} ({r.ratingCount ?? 0})
                                             {(r.ratingCount || 0) > 0 && (r.ratingAvg ?? 5) < 3.5 ? ' ⚠️' : ''}
                                         </span>
+                                        {r.completedOrdersCount >= 5 && (r.ratingAvg ?? 5) >= 4.6 && (
+                                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 font-black">
+                                                🏆 كابتن مميز
+                                            </span>
+                                        )}
                                     </div>
                                     <div className="text-xs text-slate-400 mt-1">
                                         {r.phone} • مركز أسوان (صحاري – دراو) • {r.vehicleType} • مكتمل: {r.completedOrdersCount}
@@ -925,8 +932,11 @@ export default function SarhRidersAdminPage() {
                             {merchants.map((m) => (
                                 <div key={m._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
                                     <div>
-                                        <div className="font-bold text-sm flex items-center gap-2">
+                                        <div className="font-bold text-sm flex flex-wrap items-center gap-2">
                                             <span>{m.name} <span className="text-xs text-slate-400">({m.category})</span></span>
+                                            <span className="text-[11px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">
+                                                ⭐ {(m.ratingAvg ?? 5).toFixed(1)} ({m.ratingCount ?? 0})
+                                            </span>
                                             {(m.delayStrikes || 0) > 0 && (
                                                 <span className="text-[11px] px-2 py-0.5 rounded bg-red-500/20 text-red-300 font-bold">
                                                     ⚠️ تأخيرات: {m.delayStrikes}

@@ -79,7 +79,8 @@ interface CustomerOrderItem {
     selfDeliveredByMerchant?: boolean;
     cancelReason?: string;
     merchantId?: { _id?: string; name?: string; instapayHandle?: string; walletPhone?: string } | null;
-    riderId?: { _id: string; name: string; phone: string; vehicleType?: string; ratingAvg?: number; ratingCount?: number } | null;
+    customerRatingToMerchant?: { stars?: number | null; comment?: string; ratedAt?: string | null };
+    riderId?: { _id: string; name: string; phone: string; vehicleType?: string; ratingAvg?: number; ratingCount?: number; completedOrdersCount?: number } | null;
     customerRatingToRider?: { stars?: number | null; tags?: string[]; comment?: string; ratedAt?: string | null };
     createdAt: string;
 }
@@ -106,6 +107,8 @@ export default function SarhRidersOrderPage() {
         coords?: { lat: number; lng: number };
         instapayHandle?: string;
         walletPhone?: string;
+        ratingAvg?: number;
+        ratingCount?: number;
         isOpen: boolean;
         menu: Array<{ name: string; price: number; category: string; isAvailable: boolean }>;
     }>>([]);
@@ -249,6 +252,7 @@ export default function SarhRidersOrderPage() {
     const [disputeReason, setDisputeReason] = useState('');
     // Rating inline state
     const [ratingDrafts, setRatingDrafts] = useState<Record<string, { stars: number; tags: string[]; comment: string }>>({});
+    const [merchantRatingDrafts, setMerchantRatingDrafts] = useState<Record<string, { stars: number; comment: string }>>({});
     const [nowMs, setNowMs] = useState(() => Date.now());
 
     useEffect(() => {
@@ -786,6 +790,26 @@ export default function SarhRidersOrderPage() {
             if (token) await loadCustomerData(token);
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ التقييم');
+        } finally {
+            setBusyOrderId(null);
+        }
+    };
+
+    const handleRateMerchant = async (orderId: string) => {
+        const draft = merchantRatingDrafts[orderId] || { stars: 5, comment: '' };
+        setBusyOrderId(orderId);
+        setErrorMsg(null);
+        try {
+            const data = await customerFetch(`/customer/orders/${orderId}/rate-merchant`, {
+                method: 'POST',
+                body: JSON.stringify(draft)
+            });
+            setSuccessMsg(data.message || 'شكراً لتقييمك للمطعم! ⭐');
+            playGoSfx('success');
+            if (draft.stars === 5) triggerMiniConfetti();
+            if (token) await loadCustomerData(token);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر حفظ تقييم المطعم');
         } finally {
             setBusyOrderId(null);
         }
@@ -1800,13 +1824,55 @@ export default function SarhRidersOrderPage() {
                                             );
                                         })()}
 
+                                        {order.status === 'delivered' && order.merchantId && !order.customerRatingToMerchant?.ratedAt && (() => {
+                                            const mDraft = merchantRatingDrafts[order._id] || { stars: 5, comment: '' };
+                                            return (
+                                                <div className="p-3 rounded-xl bg-slate-950 border border-emerald-500/30 space-y-2 text-xs">
+                                                    <div className="font-bold text-emerald-300">🍔 قيّم جودة المطعم ({order.merchantId?.name || 'المطعم'}):</div>
+                                                    <div className="flex gap-1.5">
+                                                        {[1, 2, 3, 4, 5].map((s) => (
+                                                            <button
+                                                                key={s}
+                                                                type="button"
+                                                                onClick={() => setMerchantRatingDrafts((prev) => ({ ...prev, [order._id]: { ...mDraft, stars: s } }))}
+                                                                className={`px-2.5 py-1 rounded-lg font-bold ${mDraft.stars >= s ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-400'}`}
+                                                            >
+                                                                ⭐ {s}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                    <input
+                                                        value={mDraft.comment}
+                                                        onChange={(e) => setMerchantRatingDrafts((prev) => ({ ...prev, [order._id]: { ...mDraft, comment: e.target.value } }))}
+                                                        placeholder="تعليق اختياري على الأكل والتجهيز..."
+                                                        className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        disabled={busyOrderId === order._id}
+                                                        onClick={() => handleRateMerchant(order._id)}
+                                                        className="w-full py-2 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs"
+                                                    >
+                                                        حفظ تقييم المطعم ⭐
+                                                    </button>
+                                                </div>
+                                            );
+                                        })()}
+
                                         {order.riderId && ['accepted', 'picked_up', 'delivered'].includes(order.status) && (
                                             <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2">
                                                 <div>
-                                                    <div className="text-[11px] text-emerald-300">
-                                                        الطيّار • {(order.riderId.ratingCount ?? 0) === 0
-                                                            ? 'جديد ✨'
-                                                            : `⭐ ${(order.riderId.ratingAvg ?? 5).toFixed(1)} (${order.riderId.ratingCount})`}
+                                                    <div className="text-[11px] text-emerald-300 flex flex-wrap items-center gap-1.5">
+                                                        <span>
+                                                            الطيّار • {(order.riderId.ratingCount ?? 0) === 0
+                                                                ? 'جديد ✨'
+                                                                : `⭐ ${(order.riderId.ratingAvg ?? 5).toFixed(1)} (${order.riderId.ratingCount})`}
+                                                        </span>
+                                                        {(order.riderId.completedOrdersCount ?? 0) >= 5 && (order.riderId.ratingAvg ?? 5) >= 4.6 && (
+                                                            <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 font-black text-[10px]">
+                                                                🏆 كابتن مميز
+                                                            </span>
+                                                        )}
                                                     </div>
                                                     <div className="font-bold text-sm">{order.riderId.name}</div>
                                                     <div className="text-xs text-slate-300">{order.riderId.phone}</div>
