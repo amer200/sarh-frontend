@@ -3461,6 +3461,10 @@ export default function LoungePosPage() {
                             <span className="text-xs text-slate-400 font-mono">{activeShift.shiftNumber}</span>
                         </div>
 
+                        <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] leading-relaxed">
+                            💡 <strong>تنبيه مزامنة:</strong> لو الإنترنت كان فاصل في الصالة، تأكد من عودة النت ومزامنة جهاز الكاشير أولاً قبل إغلاق الوردية من الموبايل عشان كل المرتجعات والطلبات الأوفلاين تتحسب بدقة.
+                        </div>
+
                         <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800/80 space-y-2">
                             {Number(activeShift.openingCash || 0) > 0 && (
                                 <div className="flex justify-between text-slate-400">
