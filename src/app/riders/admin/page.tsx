@@ -31,6 +31,8 @@ interface RiderItem {
     completedOrdersCount: number;
     ratingAvg?: number;
     ratingCount?: number;
+    docsStatus?: 'missing' | 'submitted' | 'approved' | 'rejected';
+    docsDeadlineAt?: string | null;
 }
 
 interface OrderItem {
@@ -124,6 +126,7 @@ export default function SarhRidersAdminPage() {
     const [minDeliveryFee, setMinDeliveryFee] = useState('30');
     const [savingConfig, setSavingConfig] = useState(false);
     const [zoomImage, setZoomImage] = useState<string | null>(null);
+    const [riderDocsModal, setRiderDocsModal] = useState<{ name: string; phone: string; idOrLicenseImage?: string; vehicleLicenseImage?: string } | null>(null);
     const [surveyCopied, setSurveyCopied] = useState(false);
     const [exportingSurvey, setExportingSurvey] = useState(false);
 
@@ -384,6 +387,15 @@ export default function SarhRidersAdminPage() {
             await handleLoadPlacesIntel();
         } catch (err: unknown) {
             setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث حالة المكان');
+        }
+    };
+
+    const handleViewRiderDocs = async (riderId: string) => {
+        try {
+            const data = await adminFetch(`/riders/${riderId}/documents`);
+            if (data.rider) setRiderDocsModal(data.rider);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تحميل مستندات الكابتن');
         }
     };
 
@@ -766,6 +778,11 @@ export default function SarhRidersAdminPage() {
                                         <span className="font-bold">{r.name}</span>
                                         <span className={`w-2.5 h-2.5 rounded-full ${r.isOnline ? 'bg-emerald-400' : 'bg-slate-600'}`} />
                                         <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">{r.status}</span>
+                                        {r.docsStatus === 'submitted' || r.docsStatus === 'approved' ? (
+                                            <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">🪪 مستندات مرفوعة</span>
+                                        ) : r.status === 'active' ? (
+                                            <span className="text-[11px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">⏳ بانتظار المستندات</span>
+                                        ) : null}
                                         <span className={`text-xs px-2 py-0.5 rounded font-bold ${(r.ratingCount || 0) > 0 && (r.ratingAvg ?? 5) < 3.5 ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/15 text-amber-300'}`}>
                                             ⭐ {(r.ratingAvg ?? 5).toFixed(1)} ({r.ratingCount ?? 0})
                                             {(r.ratingCount || 0) > 0 && (r.ratingAvg ?? 5) < 3.5 ? ' ⚠️' : ''}
@@ -787,6 +804,14 @@ export default function SarhRidersAdminPage() {
                                             className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold flex items-center gap-1"
                                         >
                                             <CheckCircle2 className="w-4 h-4" /> تفعيل
+                                        </button>
+                                    )}
+                                    {(r.docsStatus === 'submitted' || r.docsStatus === 'approved') && (
+                                        <button
+                                            onClick={() => handleViewRiderDocs(r._id)}
+                                            className="px-3 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 text-xs font-bold"
+                                        >
+                                            🪪 عرض المستندات
                                         </button>
                                     )}
                                     <button
@@ -1037,6 +1062,35 @@ export default function SarhRidersAdminPage() {
                                 <span className="font-mono text-amber-400 font-bold">×{l.hitsCount}</span>
                             </div>
                         ))}
+                    </div>
+                </div>
+            )}
+            {riderDocsModal && (
+                <div
+                    onClick={() => setRiderDocsModal(null)}
+                    className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 overflow-y-auto"
+                >
+                    <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h3 className="font-black text-amber-400 text-sm">🪪 مستندات الكابتن: {riderDocsModal.name} ({riderDocsModal.phone})</h3>
+                            <button onClick={() => setRiderDocsModal(null)} className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs">✕</button>
+                        </div>
+                        <div className="space-y-3 text-xs">
+                            <div>
+                                <div className="text-slate-400 mb-1">1) رخصة القيادة / بطاقة الرقم القومي:</div>
+                                {riderDocsModal.idOrLicenseImage ? (
+                                    /* eslint-disable-next-line @next/next/no-img-element */
+                                    <img src={riderDocsModal.idOrLicenseImage} alt="البطاقة" className="w-full max-h-60 object-contain rounded-xl border border-slate-700 bg-slate-950" />
+                                ) : <div className="text-red-300">غير مرفوعة</div>}
+                            </div>
+                            <div>
+                                <div className="text-slate-400 mb-1">2) رخصة الموتوسيكل:</div>
+                                {riderDocsModal.vehicleLicenseImage ? (
+                                    /* eslint-disable-next-line @next/next/no-img-element */
+                                    <img src={riderDocsModal.vehicleLicenseImage} alt="رخصة الموتوسيكل" className="w-full max-h-60 object-contain rounded-xl border border-slate-700 bg-slate-950" />
+                                ) : <div className="text-red-300">غير مرفوعة</div>}
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}
