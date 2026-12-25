@@ -346,6 +346,25 @@ export default function SarhRidersAdminPage() {
         }
     };
 
+    const handlePurgeAllOrders = async () => {
+        const typed = window.prompt('⚠️ تحذير: سيتم مسح جميع الأوردرات والبلاغات نهائياً!\nاكتب كلمة «مسح» للتأكيد:');
+        if (typed === null) return;
+        if (typed.trim() !== 'مسح') {
+            setErrorMsg('تم إلغاء العملية — يجب كتابة كلمة «مسح» بالضبط للتأكيد');
+            return;
+        }
+        try {
+            const data = await adminFetch('/orders/purge', {
+                method: 'DELETE',
+                body: JSON.stringify({ confirmText: 'DELETE_ALL' })
+            });
+            alert(data.message || 'تم مسح جميع الأوردرات بنجاح ✅');
+            await loadOverview();
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر مسح الأوردرات');
+        }
+    };
+
     const handleLoadPlacesIntel = async () => {
         try {
             const data = await adminFetch('/places-intel?city=aswan');
@@ -564,6 +583,14 @@ export default function SarhRidersAdminPage() {
                     >
                         📍 الخريطة والبحث
                     </button>
+                    {orders.length > 0 && (
+                        <button
+                            onClick={handlePurgeAllOrders}
+                            className="px-3.5 py-2.5 rounded-xl text-xs font-black bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300"
+                        >
+                            🗑️ مسح كل الأوردرات
+                        </button>
+                    )}
                 </div>
 
                 {!loading && tab === 'orders' && (
