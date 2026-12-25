@@ -180,7 +180,7 @@ export default function SarhGoLandingPage() {
                                 download="SARH-Go-Captain-FCM.apk"
                                 className="flex items-center justify-center gap-1.5 w-full py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-xs transition"
                             >
-                                <Download className="w-3.5 h-3.5" /> تحميل تطبيق الكابتن (APK بالرنة)
+                                <Download className="w-3.5 h-3.5" /> تحميل تطبيق الكابتن (APK)
                             </a>
                         </div>
                     </div>
