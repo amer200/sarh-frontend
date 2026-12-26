@@ -57,7 +57,11 @@ export default function AswanMapPicker({
     const pickupMarkerRef = useRef<LeafletMarker | null>(null);
     const dropoffMarkerRef = useRef<LeafletMarker | null>(null);
     const activePinRef = useRef<'pickup' | 'dropoff'>(activePin);
+    const onChangePickupRef = useRef(onChangePickup);
+    const onChangeDropoffRef = useRef(onChangeDropoff);
     const isProgrammaticMoveRef = useRef(false);
+    const lastDraggedCoordsRef = useRef<LatLng | null>(null);
+    const reverseAbortRef = useRef<AbortController | null>(null);
 
     const [mapReady, setMapReady] = useState(false);
     const [locating, setLocating] = useState(false);
@@ -65,6 +69,14 @@ export default function AswanMapPicker({
     useEffect(() => {
         activePinRef.current = activePin;
     }, [activePin]);
+
+    useEffect(() => {
+        onChangePickupRef.current = onChangePickup;
+    }, [onChangePickup]);
+
+    useEffect(() => {
+        onChangeDropoffRef.current = onChangeDropoff;
+    }, [onChangeDropoff]);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -101,12 +113,45 @@ export default function AswanMapPicker({
                     lat: Math.round(c.lat * 100000) / 100000,
                     lng: Math.round(c.lng * 100000) / 100000
                 };
+                lastDraggedCoordsRef.current = coords;
+                const pin = activePinRef.current;
                 const nearest = findNearestAswanPlace(coords.lat, coords.lng);
-                const label = nearest ? `قرب ${nearest.name}` : undefined;
-                if (activePinRef.current === 'pickup') {
-                    onChangePickup(coords, label);
+                const immediateLabel = nearest
+                    ? `قرب ${nearest.name}`
+                    : `نقطة على الخريطة (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`;
+
+                if (pin === 'pickup') {
+                    onChangePickupRef.current(coords, immediateLabel);
                 } else {
-                    onChangeDropoff(coords, label);
+                    onChangeDropoffRef.current(coords, immediateLabel);
+                }
+
+                // If outside local landmark radius, enrich with fast Photon reverse geocoding
+                if (!nearest) {
+                    if (reverseAbortRef.current) reverseAbortRef.current.abort();
+                    const controller = new AbortController();
+                    reverseAbortRef.current = controller;
+                    fetch(`https://photon.komoot.io/reverse?lat=${coords.lat}&lon=${coords.lng}`, {
+                        signal: controller.signal
+                    })
+                        .then((r) => (r.ok ? r.json() : null))
+                        .then((data) => {
+                            const props = data?.features?.[0]?.properties;
+                            if (!props) return;
+                            const parts = [props.name, props.street, props.district, props.city]
+                                .filter((v: unknown): v is string => typeof v === 'string' && v.trim().length > 0);
+                            const uniqueParts = Array.from(new Set(parts)).slice(0, 2);
+                            if (uniqueParts.length === 0) return;
+                            const resolvedLabel = uniqueParts.join(' — ');
+                            if (pin === 'pickup') {
+                                onChangePickupRef.current(coords, resolvedLabel);
+                            } else {
+                                onChangeDropoffRef.current(coords, resolvedLabel);
+                            }
+                        })
+                        .catch(() => {
+                            // Keep immediate fallback label on network error/abort
+                        });
                 }
             });
 
@@ -157,7 +202,11 @@ export default function AswanMapPicker({
         } else {
             pickupMarkerRef.current.setLatLng(pos);
         }
-        if (activePinRef.current === 'pickup') {
+        const isFromDrag =
+            lastDraggedCoordsRef.current &&
+            lastDraggedCoordsRef.current.lat === pickupCoords.lat &&
+            lastDraggedCoordsRef.current.lng === pickupCoords.lng;
+        if (activePinRef.current === 'pickup' && !isFromDrag) {
             isProgrammaticMoveRef.current = true;
             if (mapRef.current.flyTo) mapRef.current.flyTo(pos, 15, { duration: 0.5 });
             else mapRef.current.setView(pos, 15);
@@ -176,7 +225,11 @@ export default function AswanMapPicker({
         } else {
             dropoffMarkerRef.current.setLatLng(pos);
         }
-        if (activePinRef.current === 'dropoff') {
+        const isFromDrag =
+            lastDraggedCoordsRef.current &&
+            lastDraggedCoordsRef.current.lat === dropoffCoords.lat &&
+            lastDraggedCoordsRef.current.lng === dropoffCoords.lng;
+        if (activePinRef.current === 'dropoff' && !isFromDrag) {
             isProgrammaticMoveRef.current = true;
             if (mapRef.current.flyTo) mapRef.current.flyTo(pos, 15, { duration: 0.5 });
             else mapRef.current.setView(pos, 15);
