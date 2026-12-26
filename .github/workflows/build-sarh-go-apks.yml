@@ -27,6 +27,10 @@ jobs:
             appId: com.sarh.goadmin
             appName: "SARH Go Admin"
             startUrl: "https://sarh-eg.vercel.app/riders/admin"
+          - artifact: SARH-Go-Merchant
+            appId: com.sarh.gomerchant
+            appName: "SARH Go Merchant"
+            startUrl: "https://sarh-eg.vercel.app/riders/merchant"
 
     steps:
       - name: Checkout repository
@@ -119,6 +123,37 @@ jobs:
             echo "Firebase google-services plugin verified for SARH-Go-Captain."
           else
             echo "FIREBASE_GOOGLE_SERVICES_JSON_B64 secret not set yet — skipping google-services.json safely."
+          fi
+
+      - name: Configure Loud Call Ringtone and Firebase FCM (Merchant APK)
+        if: matrix.appId == 'com.sarh.gomerchant'
+        working-directory: mobile-apk
+        env:
+          FIREBASE_MERCHANT_GOOGLE_SERVICES_JSON_B64: ${{ secrets.FIREBASE_MERCHANT_GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          mkdir -p android/app/src/main/res/raw
+          cp res/raw/sarh_merchant_call_ring.wav android/app/src/main/res/raw/sarh_merchant_call_ring.wav
+          echo "Copied 15s sarh_merchant_call_ring.wav into Android raw resources."
+
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "com.google.firebase.messaging.default_notification_channel_id" "$MANIFEST"; then
+            sed -i '/<\/application>/i \        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="sarh_merchant_call" />' "$MANIFEST"
+          fi
+
+          if [ -n "$FIREBASE_MERCHANT_GOOGLE_SERVICES_JSON_B64" ]; then
+            printf '%s' "$FIREBASE_MERCHANT_GOOGLE_SERVICES_JSON_B64" | tr -d '\r\n ' | base64 -d > android/app/google-services.json
+            node -e "JSON.parse(require('fs').readFileSync('android/app/google-services.json', 'utf8')); console.log('merchant google-services.json decoded and validated.');"
+
+            if ! grep -q "com.google.gms:google-services" android/build.gradle; then
+              sed -i "/com.android.tools.build:gradle/a \        classpath 'com.google.gms:google-services:4.4.2'" android/build.gradle
+            fi
+
+            if ! grep -q "com.google.gms.google-services" android/app/build.gradle; then
+              printf "\napply plugin: 'com.google.gms.google-services'\n" >> android/app/build.gradle
+            fi
+            echo "Firebase google-services plugin verified for SARH-Go-Merchant."
+          else
+            echo "FIREBASE_MERCHANT_GOOGLE_SERVICES_JSON_B64 secret not set yet — graceful fallback without google-services.json."
           fi
 
       - name: Generate App Icon and Splash Screen

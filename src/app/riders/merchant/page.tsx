@@ -91,6 +91,7 @@ export default function SarhGoMerchantPage() {
     const [instapayInput, setInstapayInput] = useState('');
     const [walletInput, setWalletInput] = useState('');
     const [zoomImage, setZoomImage] = useState<string | null>(null);
+    const [mutedCallIds, setMutedCallIds] = useState<string[]>([]);
     const paymentInitRef = useRef(false);
 
     const seenPendingRef = useRef<Set<string>>(new Set());
@@ -229,6 +230,79 @@ export default function SarhGoMerchantPage() {
         const timer = setInterval(() => loadOrders(token), 4000);
         return () => clearInterval(timer);
     }, [token, loadOrders]);
+
+    // Register Capacitor FCM Push + Call Channel when running inside SARH-Go-Merchant APK
+    useEffect(() => {
+        if (!token || typeof window === 'undefined') return;
+        const cap = (window as unknown as {
+            Capacitor?: {
+                isNativePlatform?: () => boolean;
+                Plugins?: {
+                    PushNotifications?: {
+                        requestPermissions?: () => Promise<{ receive?: string }>;
+                        register?: () => Promise<void>;
+                        createChannel?: (opts: Record<string, unknown>) => Promise<void>;
+                        addListener?: (event: string, cb: (data: { value?: string }) => void) => Promise<{ remove?: () => void }>;
+                    };
+                };
+            };
+        }).Capacitor;
+        const push = cap?.Plugins?.PushNotifications;
+        if (!cap?.isNativePlatform?.() || !push) return;
+
+        let regHandle: { remove?: () => void } | null = null;
+        (async () => {
+            try {
+                await push.createChannel?.({
+                    id: 'sarh_merchant_call',
+                    name: 'رنة طلبات مطاعم صَرْح Go',
+                    description: 'رنة مكالمة كاملة متواصلة عند وصول طلب جديد للمطعم',
+                    importance: 5,
+                    visibility: 1,
+                    vibration: true,
+                    sound: 'sarh_merchant_call_ring'
+                });
+                const perm = await push.requestPermissions?.();
+                if (perm?.receive !== 'granted') return;
+                regHandle = (await push.addListener?.('registration', (t) => {
+                    if (t?.value) {
+                        mFetch('/merchant/fcm-token', {
+                            method: 'PATCH',
+                            body: JSON.stringify({ fcmToken: t.value })
+                        }, token).catch(() => {});
+                    }
+                })) || null;
+                await push.register?.();
+            } catch {
+                // ignore push init errors
+            }
+        })();
+        return () => {
+            regHandle?.remove?.();
+        };
+    }, [token, mFetch]);
+
+    // Incoming Call Order: first pending_merchant order not muted
+    const incomingCallOrder = useMemo(
+        () =>
+            orders.find(
+                (o) =>
+                    o.merchantStatus === 'pending_merchant' &&
+                    !['delivered', 'cancelled'].includes(o.status) &&
+                    !mutedCallIds.includes(o._id)
+            ) || null,
+        [orders, mutedCallIds]
+    );
+
+    // Continuous phone-call Ring-Ring loop while incomingCallOrder is active
+    useEffect(() => {
+        if (!incomingCallOrder) return;
+        playMerchantChime('new_order');
+        const ringTimer = setInterval(() => {
+            playMerchantChime('new_order');
+        }, 2400);
+        return () => clearInterval(ringTimer);
+    }, [incomingCallOrder, playMerchantChime]);
 
     const { newOrders, activeOrders, historyOrders, todayRevenue } = useMemo(() => {
         const n: MerchantOrder[] = [];
@@ -405,7 +479,97 @@ export default function SarhGoMerchantPage() {
                             <p className="text-xs text-slate-400">استقبال طلبات أسوان بـ 0% عمولة</p>
                         </div>
                     </div>
-                    {zoomImage && (
+                    {incomingCallOrder && (
+                <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+                    <div className="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-emerald-500/70 shadow-2xl p-6 space-y-5 text-center">
+                        <div className="flex flex-col items-center gap-3">
+                            <div className="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center animate-bounce shadow-lg shadow-emerald-500/30">
+                                <Phone className="w-10 h-10 text-emerald-400" />
+                            </div>
+                            <div>
+                                <div className="text-xs font-black uppercase tracking-wider text-emerald-400 animate-pulse">
+                                    📞 مكالمة طلب جديد وارد الآن
+                                </div>
+                                <h2 className="text-2xl font-black text-white mt-1">
+                                    طلب #{incomingCallOrder.orderCode || incomingCallOrder._id.slice(-4).toUpperCase()}
+                                </h2>
+                                <p className="text-xs text-slate-400 mt-0.5">
+                                    {incomingCallOrder.customerName} • {incomingCallOrder.dropoffAddress}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 text-right space-y-1.5 max-h-40 overflow-y-auto">
+                            {incomingCallOrder.items?.map((it, i) => (
+                                <div key={i} className="flex items-center justify-between text-sm font-bold text-slate-100">
+                                    <span>{it.qty}× {it.name}</span>
+                                    <span className="text-emerald-400">{it.price * it.qty} ج.م</span>
+                                </div>
+                            ))}
+                            {incomingCallOrder.freeTextOrder && (
+                                <div className="text-sm font-bold text-amber-300">📝 {incomingCallOrder.freeTextOrder}</div>
+                            )}
+                            <div className="pt-2 mt-2 border-t border-slate-800 flex items-center justify-between text-sm font-black">
+                                <span className="text-slate-400">
+                                    {incomingCallOrder.paymentMethod === 'prepaid' ? '💳 دفع مسبق' : '💵 كاش المطعم'}
+                                </span>
+                                <span className="text-emerald-400 text-base">{incomingCallOrder.orderAmount} ج.م</span>
+                            </div>
+                        </div>
+
+                        <div className="space-y-2.5">
+                            {incomingCallOrder.paymentMethod === 'prepaid' ? (
+                                <button
+                                    type="button"
+                                    disabled={busyId === incomingCallOrder._id}
+                                    onClick={() => handleAction(incomingCallOrder._id, 'request_payment')}
+                                    className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base shadow-lg active:scale-95 transition"
+                                >
+                                    ✅ موافق — اطلب التحويل من العميل
+                                </button>
+                            ) : (
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    <button
+                                        type="button"
+                                        disabled={busyId === incomingCallOrder._id}
+                                        onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 15)}
+                                        className="py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                    >
+                                        ✅ قبول (15 د)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={busyId === incomingCallOrder._id}
+                                        onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 30)}
+                                        className="py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                    >
+                                        ✅ قبول (30 د)
+                                    </button>
+                                </div>
+                            )}
+                            <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                    type="button"
+                                    disabled={busyId === incomingCallOrder._id}
+                                    onClick={() => handleAction(incomingCallOrder._id, 'reject')}
+                                    className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-xs active:scale-95 transition"
+                                >
+                                    ❌ اعتذار
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setMutedCallIds((prev) => [...prev, incomingCallOrder._id])}
+                                    className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs active:scale-95 transition"
+                                >
+                                    🔇 كتم الرنة
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {zoomImage && (
                 <div
                     onClick={() => setZoomImage(null)}
                     className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
@@ -783,7 +947,97 @@ export default function SarhGoMerchantPage() {
                     </div>
                 </div>
 
-                {zoomImage && (
+                {incomingCallOrder && (
+                <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+                    <div className="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-emerald-500/70 shadow-2xl p-6 space-y-5 text-center">
+                        <div className="flex flex-col items-center gap-3">
+                            <div className="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center animate-bounce shadow-lg shadow-emerald-500/30">
+                                <Phone className="w-10 h-10 text-emerald-400" />
+                            </div>
+                            <div>
+                                <div className="text-xs font-black uppercase tracking-wider text-emerald-400 animate-pulse">
+                                    📞 مكالمة طلب جديد وارد الآن
+                                </div>
+                                <h2 className="text-2xl font-black text-white mt-1">
+                                    طلب #{incomingCallOrder.orderCode || incomingCallOrder._id.slice(-4).toUpperCase()}
+                                </h2>
+                                <p className="text-xs text-slate-400 mt-0.5">
+                                    {incomingCallOrder.customerName} • {incomingCallOrder.dropoffAddress}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 text-right space-y-1.5 max-h-40 overflow-y-auto">
+                            {incomingCallOrder.items?.map((it, i) => (
+                                <div key={i} className="flex items-center justify-between text-sm font-bold text-slate-100">
+                                    <span>{it.qty}× {it.name}</span>
+                                    <span className="text-emerald-400">{it.price * it.qty} ج.م</span>
+                                </div>
+                            ))}
+                            {incomingCallOrder.freeTextOrder && (
+                                <div className="text-sm font-bold text-amber-300">📝 {incomingCallOrder.freeTextOrder}</div>
+                            )}
+                            <div className="pt-2 mt-2 border-t border-slate-800 flex items-center justify-between text-sm font-black">
+                                <span className="text-slate-400">
+                                    {incomingCallOrder.paymentMethod === 'prepaid' ? '💳 دفع مسبق' : '💵 كاش المطعم'}
+                                </span>
+                                <span className="text-emerald-400 text-base">{incomingCallOrder.orderAmount} ج.م</span>
+                            </div>
+                        </div>
+
+                        <div className="space-y-2.5">
+                            {incomingCallOrder.paymentMethod === 'prepaid' ? (
+                                <button
+                                    type="button"
+                                    disabled={busyId === incomingCallOrder._id}
+                                    onClick={() => handleAction(incomingCallOrder._id, 'request_payment')}
+                                    className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base shadow-lg active:scale-95 transition"
+                                >
+                                    ✅ موافق — اطلب التحويل من العميل
+                                </button>
+                            ) : (
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    <button
+                                        type="button"
+                                        disabled={busyId === incomingCallOrder._id}
+                                        onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 15)}
+                                        className="py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                    >
+                                        ✅ قبول (15 د)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={busyId === incomingCallOrder._id}
+                                        onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 30)}
+                                        className="py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                    >
+                                        ✅ قبول (30 د)
+                                    </button>
+                                </div>
+                            )}
+                            <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                    type="button"
+                                    disabled={busyId === incomingCallOrder._id}
+                                    onClick={() => handleAction(incomingCallOrder._id, 'reject')}
+                                    className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-xs active:scale-95 transition"
+                                >
+                                    ❌ اعتذار
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setMutedCallIds((prev) => [...prev, incomingCallOrder._id])}
+                                    className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs active:scale-95 transition"
+                                >
+                                    🔇 كتم الرنة
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {zoomImage && (
                 <div
                     onClick={() => setZoomImage(null)}
                     className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
@@ -956,6 +1210,96 @@ export default function SarhGoMerchantPage() {
                     </div>
                 )}
             </main>
+
+            {incomingCallOrder && (
+                <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+                    <div className="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-emerald-500/70 shadow-2xl p-6 space-y-5 text-center">
+                        <div className="flex flex-col items-center gap-3">
+                            <div className="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center animate-bounce shadow-lg shadow-emerald-500/30">
+                                <Phone className="w-10 h-10 text-emerald-400" />
+                            </div>
+                            <div>
+                                <div className="text-xs font-black uppercase tracking-wider text-emerald-400 animate-pulse">
+                                    📞 مكالمة طلب جديد وارد الآن
+                                </div>
+                                <h2 className="text-2xl font-black text-white mt-1">
+                                    طلب #{incomingCallOrder.orderCode || incomingCallOrder._id.slice(-4).toUpperCase()}
+                                </h2>
+                                <p className="text-xs text-slate-400 mt-0.5">
+                                    {incomingCallOrder.customerName} • {incomingCallOrder.dropoffAddress}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 text-right space-y-1.5 max-h-40 overflow-y-auto">
+                            {incomingCallOrder.items?.map((it, i) => (
+                                <div key={i} className="flex items-center justify-between text-sm font-bold text-slate-100">
+                                    <span>{it.qty}× {it.name}</span>
+                                    <span className="text-emerald-400">{it.price * it.qty} ج.م</span>
+                                </div>
+                            ))}
+                            {incomingCallOrder.freeTextOrder && (
+                                <div className="text-sm font-bold text-amber-300">📝 {incomingCallOrder.freeTextOrder}</div>
+                            )}
+                            <div className="pt-2 mt-2 border-t border-slate-800 flex items-center justify-between text-sm font-black">
+                                <span className="text-slate-400">
+                                    {incomingCallOrder.paymentMethod === 'prepaid' ? '💳 دفع مسبق' : '💵 كاش المطعم'}
+                                </span>
+                                <span className="text-emerald-400 text-base">{incomingCallOrder.orderAmount} ج.م</span>
+                            </div>
+                        </div>
+
+                        <div className="space-y-2.5">
+                            {incomingCallOrder.paymentMethod === 'prepaid' ? (
+                                <button
+                                    type="button"
+                                    disabled={busyId === incomingCallOrder._id}
+                                    onClick={() => handleAction(incomingCallOrder._id, 'request_payment')}
+                                    className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base shadow-lg active:scale-95 transition"
+                                >
+                                    ✅ موافق — اطلب التحويل من العميل
+                                </button>
+                            ) : (
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    <button
+                                        type="button"
+                                        disabled={busyId === incomingCallOrder._id}
+                                        onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 15)}
+                                        className="py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                    >
+                                        ✅ قبول (15 د)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={busyId === incomingCallOrder._id}
+                                        onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 30)}
+                                        className="py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                    >
+                                        ✅ قبول (30 د)
+                                    </button>
+                                </div>
+                            )}
+                            <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                    type="button"
+                                    disabled={busyId === incomingCallOrder._id}
+                                    onClick={() => handleAction(incomingCallOrder._id, 'reject')}
+                                    className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-xs active:scale-95 transition"
+                                >
+                                    ❌ اعتذار
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setMutedCallIds((prev) => [...prev, incomingCallOrder._id])}
+                                    className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs active:scale-95 transition"
+                                >
+                                    🔇 كتم الرنة
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {zoomImage && (
                 <div
