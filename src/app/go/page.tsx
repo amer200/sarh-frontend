@@ -1,4 +1,5 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import {
     Bike,
@@ -13,6 +14,33 @@ import {
     Download
 } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
+
+export const metadata: Metadata = {
+    title: 'صَرْح جو — SARH Go | توصيل طلبات ومشاوير سريعة في أسوان',
+    description: 'اطلب طيّار لتوصيل طلباتك أو مشوار سريع في أي مكان في أسوان 24 ساعة — مباشرة من المتصفح أو تطبيق الأندرويد.',
+    openGraph: {
+        title: 'صَرْح جو — SARH Go | توصيل طلبات ومشاوير سريعة في أسوان',
+        description: 'اطلب طيّار لتوصيل طلباتك أو مشوار سريع في أي مكان في أسوان 24 ساعة — مباشرة من المتصفح أو تطبيق الأندرويد.',
+        url: '/go',
+        siteName: 'SARH Go — أسوان',
+        locale: 'ar_EG',
+        type: 'website',
+        images: [
+            {
+                url: '/sarh-go-og.png',
+                width: 1640,
+                height: 924,
+                alt: 'صَرْح جو — SARH Go | توصيل طلبات ومشاوير سريعة في أسوان',
+            },
+        ],
+    },
+    twitter: {
+        card: 'summary_large_image',
+        title: 'صَرْح جو — SARH Go | توصيل طلبات ومشاوير سريعة في أسوان',
+        description: 'اطلب طيّار لتوصيل طلباتك أو مشوار سريع في أي مكان في أسوان 24 ساعة.',
+        images: ['/sarh-go-og.png'],
+    },
+};
 
 const SUPPORT_PHONE = '01152306375';
 const WHATSAPP_GO_URL = `https://wa.me/201152306375?text=${encodeURIComponent('مرحباً، أرغب في الاستفسار عن SARH Go أسوان')}`;
