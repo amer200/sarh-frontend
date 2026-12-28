@@ -20,6 +20,13 @@ import {
     MapPin
 } from 'lucide-react';
 import { playGoSfx } from '@/lib/sarhGoFeedback';
+import AswanMapPicker, { type LatLng } from '@/components/AswanMapPicker';
+import {
+    POPULAR_ASWAN_CHIPS,
+    parseCoordsFromMapLink,
+    searchLocalAswanPlaces,
+    type AswanPlace
+} from '@/lib/aswanPlaces';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 const MERCHANT_TOKEN_KEY = 'sarh_rider_merchant_token';
@@ -37,6 +44,7 @@ interface MerchantProfile {
     category: string;
     phone: string;
     address: string;
+    coords?: { lat: number; lng: number };
     isOpen: boolean;
     instapayHandle?: string;
     walletPhone?: string;
@@ -106,11 +114,40 @@ export default function SarhGoMerchantPage() {
     const [rrCustomerName, setRrCustomerName] = useState('');
     const [rrCustomerPhone, setRrCustomerPhone] = useState('');
     const [rrDropoff, setRrDropoff] = useState('');
+    const [rrDropoffCoords, setRrDropoffCoords] = useState<LatLng | null>(null);
+    const [rrSuggestions, setRrSuggestions] = useState<AswanPlace[]>([]);
+    const [rrDistanceKm, setRrDistanceKm] = useState<number>(0);
+    const [rrMinFee, setRrMinFee] = useState<number>(30);
     const [rrOrderAmount, setRrOrderAmount] = useState('0');
     const [rrDeliveryFee, setRrDeliveryFee] = useState('30');
     const [rrNotes, setRrNotes] = useState('');
     const [rrSubmitting, setRrSubmitting] = useState(false);
     const paymentInitRef = useRef(false);
+
+    useEffect(() => {
+        if (!showRequestRiderModal || !merchant?.coords?.lat || !rrDropoffCoords) return;
+        let cancelled = false;
+        fetch(`${API_BASE}/riders/public/estimate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                city: 'aswan',
+                pickupCoords: merchant.coords,
+                dropoffCoords: rrDropoffCoords
+            })
+        })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (!cancelled && d?.estimate) {
+                    const estMin = Math.max(30, Number(d.estimate.minDeliveryFee || 30));
+                    setRrDistanceKm(Number(d.estimate.distanceKm || 0));
+                    setRrMinFee(estMin);
+                    setRrDeliveryFee(String(estMin));
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [showRequestRiderModal, merchant?.coords, rrDropoffCoords]);
 
     const seenPendingRef = useRef<Set<string>>(new Set());
     const seenArrivedRef = useRef<Set<string>>(new Set());
@@ -711,7 +748,7 @@ export default function SarhGoMerchantPage() {
             )}
 
             {showRequestRiderModal && (
-                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
                     <form
                         onSubmit={async (e) => {
                             e.preventDefault();
@@ -724,8 +761,9 @@ export default function SarhGoMerchantPage() {
                                         customerName: rrCustomerName,
                                         customerPhone: rrCustomerPhone,
                                         dropoffAddress: rrDropoff,
+                                        dropoffCoords: rrDropoffCoords,
                                         orderAmount: Number(rrOrderAmount) || 0,
-                                        deliveryFee: Number(rrDeliveryFee) || 30,
+                                        deliveryFee: Number(rrDeliveryFee) || rrMinFee,
                                         notes: rrNotes
                                     })
                                 });
@@ -733,6 +771,10 @@ export default function SarhGoMerchantPage() {
                                 setRrCustomerName('');
                                 setRrCustomerPhone('');
                                 setRrDropoff('');
+                                setRrDropoffCoords(null);
+                                setRrSuggestions([]);
+                                setRrDistanceKm(0);
+                                setRrMinFee(30);
                                 setRrOrderAmount('0');
                                 setRrDeliveryFee('30');
                                 setRrNotes('');
@@ -745,22 +787,90 @@ export default function SarhGoMerchantPage() {
                                 setRrSubmitting(false);
                             }
                         }}
-                        className="w-full max-w-md rounded-2xl bg-white border border-orange-200 shadow-2xl p-5 space-y-3"
+                        className="w-full max-w-md my-auto rounded-2xl bg-white border border-orange-200 shadow-2xl p-4 space-y-3 max-h-[92vh] overflow-y-auto"
                     >
                         <div className="flex items-center justify-between">
-                            <h3 className="text-base font-black text-orange-600">🏍️ اطلب طيّار لأوردر خارجي</h3>
+                            <h3 className="text-base font-black text-orange-600">🏍️ اطلب طيّار الآن</h3>
                             <button type="button" onClick={() => setShowRequestRiderModal(false)} className="text-slate-400 text-sm px-2">✕</button>
                         </div>
-                        <p className="text-[11px] text-slate-500">
-                            الاستلام تلقائياً من «{merchant?.name}» — اكتب بيانات العميل وهينزل الأوردر فوراً للكباتن:
-                        </p>
-                        <input
-                            required
-                            value={rrDropoff}
-                            onChange={(e) => setRrDropoff(e.target.value)}
-                            placeholder="📍 عنوان توصيل العميل بالتفصيل *"
-                            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+
+                        <div className="p-2.5 rounded-xl bg-orange-50 border border-orange-200 text-[11px] font-bold text-orange-700">
+                            📍 نقطة الاستلام (ثابتة): {merchant?.name} — {merchant?.address}
+                        </div>
+
+                        {/* Interactive Aswan Map (Pickup fixed on Merchant, Dropoff draggable) */}
+                        <AswanMapPicker
+                            pickupCoords={merchant?.coords || { lat: 24.0889, lng: 32.8998 }}
+                            dropoffCoords={rrDropoffCoords}
+                            activePin="dropoff"
+                            onChangeActivePin={() => {}}
+                            onChangePickup={() => {}}
+                            onChangeDropoff={(coords, autoLabel) => {
+                                setRrDropoffCoords(coords);
+                                if (autoLabel) {
+                                    setRrDropoff(autoLabel);
+                                    setRrSuggestions([]);
+                                }
+                            }}
                         />
+
+                        <div className="relative">
+                            <input
+                                required
+                                value={rrDropoff}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    const parsed = parseCoordsFromMapLink(val);
+                                    if (parsed) {
+                                        setRrDropoff(parsed.label);
+                                        setRrDropoffCoords({ lat: parsed.lat, lng: parsed.lng });
+                                        setRrSuggestions([]);
+                                    } else {
+                                        setRrDropoff(val);
+                                        setRrSuggestions(searchLocalAswanPlaces(val));
+                                    }
+                                }}
+                                placeholder="🏁 عنوان العميل (اكتب المنطقة أو الصق رابط خريطة) *"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                            />
+                            {rrSuggestions.length > 0 && (
+                                <div className="mt-1 bg-white border border-emerald-400 rounded-xl overflow-hidden divide-y divide-slate-200 shadow-lg">
+                                    {rrSuggestions.map((p, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                setRrDropoff(p.name);
+                                                setRrDropoffCoords({ lat: p.lat, lng: p.lng });
+                                                setRrSuggestions([]);
+                                            }}
+                                            className="w-full text-right px-3 py-2 text-xs text-emerald-700 hover:bg-slate-50 font-bold"
+                                        >
+                                            🏁 {p.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Popular Aswan Quick Chips */}
+                        <div className="flex flex-wrap gap-1.5">
+                            {POPULAR_ASWAN_CHIPS.map((chip) => (
+                                <button
+                                    key={chip.name}
+                                    type="button"
+                                    onClick={() => {
+                                        setRrDropoff(chip.name);
+                                        setRrDropoffCoords({ lat: chip.lat, lng: chip.lng });
+                                        setRrSuggestions([]);
+                                    }}
+                                    className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 hover:border-orange-400 text-[11px] text-slate-700 font-bold"
+                                >
+                                    {chip.name}
+                                </button>
+                            ))}
+                        </div>
+
                         <div className="grid grid-cols-2 gap-2">
                             <input
                                 required
@@ -788,11 +898,13 @@ export default function SarhGoMerchantPage() {
                                 />
                             </div>
                             <div>
-                                <label className="text-[11px] text-slate-500 block mb-1">🏍️ أجر التوصيل (الحد الأدنى 30)</label>
+                                <label className="text-[11px] text-slate-500 block mb-1">
+                                    🏍️ أجر التوصيل {rrDistanceKm > 0 ? `(${rrDistanceKm} كم)` : `(الحد الأدنى ${rrMinFee})`}
+                                </label>
                                 <input
                                     required
                                     type="number"
-                                    min={30}
+                                    min={rrMinFee}
                                     value={rrDeliveryFee}
                                     onChange={(e) => setRrDeliveryFee(e.target.value)}
                                     className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-emerald-400 text-xs font-black text-emerald-700"
@@ -1421,7 +1533,7 @@ export default function SarhGoMerchantPage() {
             )}
 
             {showRequestRiderModal && (
-                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
                     <form
                         onSubmit={async (e) => {
                             e.preventDefault();
@@ -1434,8 +1546,9 @@ export default function SarhGoMerchantPage() {
                                         customerName: rrCustomerName,
                                         customerPhone: rrCustomerPhone,
                                         dropoffAddress: rrDropoff,
+                                        dropoffCoords: rrDropoffCoords,
                                         orderAmount: Number(rrOrderAmount) || 0,
-                                        deliveryFee: Number(rrDeliveryFee) || 30,
+                                        deliveryFee: Number(rrDeliveryFee) || rrMinFee,
                                         notes: rrNotes
                                     })
                                 });
@@ -1443,6 +1556,10 @@ export default function SarhGoMerchantPage() {
                                 setRrCustomerName('');
                                 setRrCustomerPhone('');
                                 setRrDropoff('');
+                                setRrDropoffCoords(null);
+                                setRrSuggestions([]);
+                                setRrDistanceKm(0);
+                                setRrMinFee(30);
                                 setRrOrderAmount('0');
                                 setRrDeliveryFee('30');
                                 setRrNotes('');
@@ -1455,22 +1572,90 @@ export default function SarhGoMerchantPage() {
                                 setRrSubmitting(false);
                             }
                         }}
-                        className="w-full max-w-md rounded-2xl bg-white border border-orange-200 shadow-2xl p-5 space-y-3"
+                        className="w-full max-w-md my-auto rounded-2xl bg-white border border-orange-200 shadow-2xl p-4 space-y-3 max-h-[92vh] overflow-y-auto"
                     >
                         <div className="flex items-center justify-between">
-                            <h3 className="text-base font-black text-orange-600">🏍️ اطلب طيّار لأوردر خارجي</h3>
+                            <h3 className="text-base font-black text-orange-600">🏍️ اطلب طيّار الآن</h3>
                             <button type="button" onClick={() => setShowRequestRiderModal(false)} className="text-slate-400 text-sm px-2">✕</button>
                         </div>
-                        <p className="text-[11px] text-slate-500">
-                            الاستلام تلقائياً من «{merchant?.name}» — اكتب بيانات العميل وهينزل الأوردر فوراً للكباتن:
-                        </p>
-                        <input
-                            required
-                            value={rrDropoff}
-                            onChange={(e) => setRrDropoff(e.target.value)}
-                            placeholder="📍 عنوان توصيل العميل بالتفصيل *"
-                            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+
+                        <div className="p-2.5 rounded-xl bg-orange-50 border border-orange-200 text-[11px] font-bold text-orange-700">
+                            📍 نقطة الاستلام (ثابتة): {merchant?.name} — {merchant?.address}
+                        </div>
+
+                        {/* Interactive Aswan Map (Pickup fixed on Merchant, Dropoff draggable) */}
+                        <AswanMapPicker
+                            pickupCoords={merchant?.coords || { lat: 24.0889, lng: 32.8998 }}
+                            dropoffCoords={rrDropoffCoords}
+                            activePin="dropoff"
+                            onChangeActivePin={() => {}}
+                            onChangePickup={() => {}}
+                            onChangeDropoff={(coords, autoLabel) => {
+                                setRrDropoffCoords(coords);
+                                if (autoLabel) {
+                                    setRrDropoff(autoLabel);
+                                    setRrSuggestions([]);
+                                }
+                            }}
                         />
+
+                        <div className="relative">
+                            <input
+                                required
+                                value={rrDropoff}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    const parsed = parseCoordsFromMapLink(val);
+                                    if (parsed) {
+                                        setRrDropoff(parsed.label);
+                                        setRrDropoffCoords({ lat: parsed.lat, lng: parsed.lng });
+                                        setRrSuggestions([]);
+                                    } else {
+                                        setRrDropoff(val);
+                                        setRrSuggestions(searchLocalAswanPlaces(val));
+                                    }
+                                }}
+                                placeholder="🏁 عنوان العميل (اكتب المنطقة أو الصق رابط خريطة) *"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                            />
+                            {rrSuggestions.length > 0 && (
+                                <div className="mt-1 bg-white border border-emerald-400 rounded-xl overflow-hidden divide-y divide-slate-200 shadow-lg">
+                                    {rrSuggestions.map((p, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                setRrDropoff(p.name);
+                                                setRrDropoffCoords({ lat: p.lat, lng: p.lng });
+                                                setRrSuggestions([]);
+                                            }}
+                                            className="w-full text-right px-3 py-2 text-xs text-emerald-700 hover:bg-slate-50 font-bold"
+                                        >
+                                            🏁 {p.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Popular Aswan Quick Chips */}
+                        <div className="flex flex-wrap gap-1.5">
+                            {POPULAR_ASWAN_CHIPS.map((chip) => (
+                                <button
+                                    key={chip.name}
+                                    type="button"
+                                    onClick={() => {
+                                        setRrDropoff(chip.name);
+                                        setRrDropoffCoords({ lat: chip.lat, lng: chip.lng });
+                                        setRrSuggestions([]);
+                                    }}
+                                    className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 hover:border-orange-400 text-[11px] text-slate-700 font-bold"
+                                >
+                                    {chip.name}
+                                </button>
+                            ))}
+                        </div>
+
                         <div className="grid grid-cols-2 gap-2">
                             <input
                                 required
@@ -1498,11 +1683,13 @@ export default function SarhGoMerchantPage() {
                                 />
                             </div>
                             <div>
-                                <label className="text-[11px] text-slate-500 block mb-1">🏍️ أجر التوصيل (الحد الأدنى 30)</label>
+                                <label className="text-[11px] text-slate-500 block mb-1">
+                                    🏍️ أجر التوصيل {rrDistanceKm > 0 ? `(${rrDistanceKm} كم)` : `(الحد الأدنى ${rrMinFee})`}
+                                </label>
                                 <input
                                     required
                                     type="number"
-                                    min={30}
+                                    min={rrMinFee}
                                     value={rrDeliveryFee}
                                     onChange={(e) => setRrDeliveryFee(e.target.value)}
                                     className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-emerald-400 text-xs font-black text-emerald-700"
@@ -1965,7 +2152,7 @@ export default function SarhGoMerchantPage() {
             )}
 
             {showRequestRiderModal && (
-                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
                     <form
                         onSubmit={async (e) => {
                             e.preventDefault();
@@ -1978,8 +2165,9 @@ export default function SarhGoMerchantPage() {
                                         customerName: rrCustomerName,
                                         customerPhone: rrCustomerPhone,
                                         dropoffAddress: rrDropoff,
+                                        dropoffCoords: rrDropoffCoords,
                                         orderAmount: Number(rrOrderAmount) || 0,
-                                        deliveryFee: Number(rrDeliveryFee) || 30,
+                                        deliveryFee: Number(rrDeliveryFee) || rrMinFee,
                                         notes: rrNotes
                                     })
                                 });
@@ -1987,6 +2175,10 @@ export default function SarhGoMerchantPage() {
                                 setRrCustomerName('');
                                 setRrCustomerPhone('');
                                 setRrDropoff('');
+                                setRrDropoffCoords(null);
+                                setRrSuggestions([]);
+                                setRrDistanceKm(0);
+                                setRrMinFee(30);
                                 setRrOrderAmount('0');
                                 setRrDeliveryFee('30');
                                 setRrNotes('');
@@ -1999,22 +2191,90 @@ export default function SarhGoMerchantPage() {
                                 setRrSubmitting(false);
                             }
                         }}
-                        className="w-full max-w-md rounded-2xl bg-white border border-orange-200 shadow-2xl p-5 space-y-3"
+                        className="w-full max-w-md my-auto rounded-2xl bg-white border border-orange-200 shadow-2xl p-4 space-y-3 max-h-[92vh] overflow-y-auto"
                     >
                         <div className="flex items-center justify-between">
-                            <h3 className="text-base font-black text-orange-600">🏍️ اطلب طيّار لأوردر خارجي</h3>
+                            <h3 className="text-base font-black text-orange-600">🏍️ اطلب طيّار الآن</h3>
                             <button type="button" onClick={() => setShowRequestRiderModal(false)} className="text-slate-400 text-sm px-2">✕</button>
                         </div>
-                        <p className="text-[11px] text-slate-500">
-                            الاستلام تلقائياً من «{merchant?.name}» — اكتب بيانات العميل وهينزل الأوردر فوراً للكباتن:
-                        </p>
-                        <input
-                            required
-                            value={rrDropoff}
-                            onChange={(e) => setRrDropoff(e.target.value)}
-                            placeholder="📍 عنوان توصيل العميل بالتفصيل *"
-                            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+
+                        <div className="p-2.5 rounded-xl bg-orange-50 border border-orange-200 text-[11px] font-bold text-orange-700">
+                            📍 نقطة الاستلام (ثابتة): {merchant?.name} — {merchant?.address}
+                        </div>
+
+                        {/* Interactive Aswan Map (Pickup fixed on Merchant, Dropoff draggable) */}
+                        <AswanMapPicker
+                            pickupCoords={merchant?.coords || { lat: 24.0889, lng: 32.8998 }}
+                            dropoffCoords={rrDropoffCoords}
+                            activePin="dropoff"
+                            onChangeActivePin={() => {}}
+                            onChangePickup={() => {}}
+                            onChangeDropoff={(coords, autoLabel) => {
+                                setRrDropoffCoords(coords);
+                                if (autoLabel) {
+                                    setRrDropoff(autoLabel);
+                                    setRrSuggestions([]);
+                                }
+                            }}
                         />
+
+                        <div className="relative">
+                            <input
+                                required
+                                value={rrDropoff}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    const parsed = parseCoordsFromMapLink(val);
+                                    if (parsed) {
+                                        setRrDropoff(parsed.label);
+                                        setRrDropoffCoords({ lat: parsed.lat, lng: parsed.lng });
+                                        setRrSuggestions([]);
+                                    } else {
+                                        setRrDropoff(val);
+                                        setRrSuggestions(searchLocalAswanPlaces(val));
+                                    }
+                                }}
+                                placeholder="🏁 عنوان العميل (اكتب المنطقة أو الصق رابط خريطة) *"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                            />
+                            {rrSuggestions.length > 0 && (
+                                <div className="mt-1 bg-white border border-emerald-400 rounded-xl overflow-hidden divide-y divide-slate-200 shadow-lg">
+                                    {rrSuggestions.map((p, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => {
+                                                setRrDropoff(p.name);
+                                                setRrDropoffCoords({ lat: p.lat, lng: p.lng });
+                                                setRrSuggestions([]);
+                                            }}
+                                            className="w-full text-right px-3 py-2 text-xs text-emerald-700 hover:bg-slate-50 font-bold"
+                                        >
+                                            🏁 {p.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Popular Aswan Quick Chips */}
+                        <div className="flex flex-wrap gap-1.5">
+                            {POPULAR_ASWAN_CHIPS.map((chip) => (
+                                <button
+                                    key={chip.name}
+                                    type="button"
+                                    onClick={() => {
+                                        setRrDropoff(chip.name);
+                                        setRrDropoffCoords({ lat: chip.lat, lng: chip.lng });
+                                        setRrSuggestions([]);
+                                    }}
+                                    className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 hover:border-orange-400 text-[11px] text-slate-700 font-bold"
+                                >
+                                    {chip.name}
+                                </button>
+                            ))}
+                        </div>
+
                         <div className="grid grid-cols-2 gap-2">
                             <input
                                 required
@@ -2042,11 +2302,13 @@ export default function SarhGoMerchantPage() {
                                 />
                             </div>
                             <div>
-                                <label className="text-[11px] text-slate-500 block mb-1">🏍️ أجر التوصيل (الحد الأدنى 30)</label>
+                                <label className="text-[11px] text-slate-500 block mb-1">
+                                    🏍️ أجر التوصيل {rrDistanceKm > 0 ? `(${rrDistanceKm} كم)` : `(الحد الأدنى ${rrMinFee})`}
+                                </label>
                                 <input
                                     required
                                     type="number"
-                                    min={30}
+                                    min={rrMinFee}
                                     value={rrDeliveryFee}
                                     onChange={(e) => setRrDeliveryFee(e.target.value)}
                                     className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-emerald-400 text-xs font-black text-emerald-700"
