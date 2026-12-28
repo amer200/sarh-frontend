@@ -97,6 +97,7 @@ interface MerchantAdminItem {
     phone: string;
     address: string;
     isOpen: boolean;
+    isActive?: boolean;
     delayStrikes?: number;
     ratingAvg?: number;
     ratingCount?: number;
@@ -997,12 +998,68 @@ export default function SarhRidersAdminPage() {
                                         </div>
                                         <div className="text-xs text-slate-400 mt-1">{m.phone} • {m.address} • {m.menu?.length || 0} صنف</div>
                                     </div>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <button
+                                            onClick={async () => {
+                                                try {
+                                                    await adminFetch(`/admin/merchants/${m._id}`, {
+                                                        method: 'PATCH',
+                                                        body: JSON.stringify({ isActive: m.isActive === false ? true : false })
+                                                    });
+                                                    await loadOverview();
+                                                } catch (err: unknown) {
+                                                    setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث حالة المحل');
+                                                }
+                                            }}
+                                            className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                                                m.isActive === false
+                                                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                                    : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                            }`}
+                                        >
+                                            {m.isActive === false ? '▶️ تشغيل' : '⏸️ إيقاف'}
+                                        </button>
+                                        <button
+                                            onClick={async () => {
+                                                const newName = window.prompt('اسم المحل:', m.name);
+                                                if (newName === null) return;
+                                                const newPhone = window.prompt('رقم موبايل المحل:', m.phone);
+                                                if (newPhone === null) return;
+                                                const newAddr = window.prompt('عنوان المحل:', m.address);
+                                                if (newAddr === null) return;
+                                                try {
+                                                    await adminFetch(`/admin/merchants/${m._id}`, {
+                                                        method: 'PATCH',
+                                                        body: JSON.stringify({ name: newName, phone: newPhone, address: newAddr })
+                                                    });
+                                                    await loadOverview();
+                                                } catch (err: unknown) {
+                                                    setErrorMsg(err instanceof Error ? err.message : 'تعذر تعديل المحل');
+                                                }
+                                            }}
+                                            className="px-3 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 text-xs font-bold"
+                                        >
+                                            ✏️ تعديل
+                                        </button>
                                         <button
                                             onClick={() => handleResetPin('merchant', m._id, m.name)}
                                             className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold"
                                         >
-                                            🔑 تغيير PIN
+                                            🔑 PIN
+                                        </button>
+                                        <button
+                                            onClick={async () => {
+                                                if (!window.confirm(`هل أنت متأكد من حذف «${m.name}» نهائياً؟`)) return;
+                                                try {
+                                                    await adminFetch(`/admin/merchants/${m._id}`, { method: 'DELETE' });
+                                                    await loadOverview();
+                                                } catch (err: unknown) {
+                                                    setErrorMsg(err instanceof Error ? err.message : 'تعذر حذف المحل');
+                                                }
+                                            }}
+                                            className="px-3 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-bold"
+                                        >
+                                            🗑️ حذف
                                         </button>
                                         <Link href="/riders/merchant" className="px-3 py-1.5 rounded-xl bg-slate-800 text-emerald-400 text-xs font-bold">
                                             شاشة المحل

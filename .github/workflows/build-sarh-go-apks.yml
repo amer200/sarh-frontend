@@ -88,7 +88,9 @@ jobs:
             "android.permission.ACCESS_COARSE_LOCATION" \
             "android.permission.POST_NOTIFICATIONS" \
             "android.permission.VIBRATE" \
-            "android.permission.WAKE_LOCK"; do
+            "android.permission.WAKE_LOCK" \
+            "android.permission.FOREGROUND_SERVICE" \
+            "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"; do
             if ! grep -q "$PERM" "$MANIFEST"; then
               sed -i "/<uses-permission android:name=\"android.permission.INTERNET\"/a \    <uses-permission android:name=\"$PERM\" />" "$MANIFEST"
             fi
