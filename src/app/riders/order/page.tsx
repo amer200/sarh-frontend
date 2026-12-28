@@ -877,7 +877,7 @@ export default function SarhRidersOrderPage() {
     // Branded SARH Go Loading Screen
     if (initializing) {
         return (
-            <div dir="rtl" className="min-h-screen bg-slate-950 text-white p-6 flex flex-col items-center justify-center gap-4">
+            <div dir="rtl" className="min-h-screen bg-slate-50 text-slate-900 p-6 flex flex-col items-center justify-center gap-4">
                 <div className="relative w-16 h-16 flex items-center justify-center">
                     <span className="go-radar-ring absolute inset-0 rounded-2xl bg-amber-500/35" />
                     <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-xl shadow-amber-500/30 relative z-10">
@@ -885,8 +885,8 @@ export default function SarhRidersOrderPage() {
                     </div>
                 </div>
                 <div className="text-center">
-                    <div className="text-lg font-black tracking-tight text-white">صَرْح جو — SARH Go</div>
-                    <div className="text-xs text-amber-400/90 mt-0.5">جاري تجهيز خريطة أسوان...</div>
+                    <div className="text-lg font-black tracking-tight text-slate-900">صَرْح جو — SARH Go</div>
+                    <div className="text-xs text-orange-600/90 mt-0.5">جاري تجهيز خريطة أسوان...</div>
                 </div>
             </div>
         );
@@ -895,37 +895,37 @@ export default function SarhRidersOrderPage() {
     // Auth Screen (10-second Login / Register)
     if (!token || !customer) {
         return (
-            <div dir="rtl" className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
-                <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+            <div dir="rtl" className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-4">
+                <div className="w-full max-w-md bg-white shadow-sm border border-slate-200 rounded-2xl p-6 shadow-2xl">
                     <div className="flex items-center justify-center gap-3 mb-6">
                         <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
-                            <Bike className="w-7 h-7 text-amber-400" />
+                            <Bike className="w-7 h-7 text-orange-600" />
                         </div>
                         <div>
-                            <h1 className="text-xl font-bold text-white">اطلب طيّار — صَرْح أسوان</h1>
-                            <p className="text-xs text-slate-400">سجّل في 10 ثواني واطلب طيّارك بضغطة</p>
+                            <h1 className="text-xl font-bold text-slate-900">اطلب طيّار — صَرْح أسوان</h1>
+                            <p className="text-xs text-slate-500">سجّل في 10 ثواني واطلب طيّارك بضغطة</p>
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl mb-5">
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-slate-50 rounded-xl mb-5">
                         <button
                             type="button"
                             onClick={() => { setAuthMode('login'); setErrorMsg(null); }}
-                            className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${authMode === 'login' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                            className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${authMode === 'login' ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'text-slate-500'}`}
                         >
                             <LogIn className="w-4 h-4" /> تسجيل دخول
                         </button>
                         <button
                             type="button"
                             onClick={() => { setAuthMode('register'); setErrorMsg(null); }}
-                            className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${authMode === 'register' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
+                            className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${authMode === 'register' ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'text-slate-500'}`}
                         >
                             <UserPlus className="w-4 h-4" /> حساب جديد
                         </button>
                     </div>
 
                     {errorMsg && (
-                        <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-sm flex items-center gap-2">
+                        <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 text-sm flex items-center gap-2">
                             <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
                         </div>
                     )}
@@ -934,7 +934,7 @@ export default function SarhRidersOrderPage() {
                         <div className="space-y-4 text-center">
                             {otpSession.purpose === 'reset_pin' && otpSession.resetToken ? (
                                 <form onSubmit={handleConfirmResetPin} className="space-y-4">
-                                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 text-xs font-bold">
                                         ✅ تم تأكيد رقمك بنجاح! اكتب الـ PIN الجديد الآن
                                     </div>
                                     <input
@@ -946,24 +946,24 @@ export default function SarhRidersOrderPage() {
                                         value={newResetPin}
                                         onChange={(e) => setNewResetPin(e.target.value)}
                                         placeholder="الرقم السري الجديد PIN (4–6 أرقام)"
-                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm tracking-widest text-center"
+                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm tracking-widest text-center"
                                     />
                                     <button
                                         type="submit"
                                         disabled={authLoading}
-                                        className="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm"
+                                        className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm"
                                     >
                                         {authLoading ? 'جاري الحفظ...' : 'حفظ الـ PIN والدخول'}
                                     </button>
                                 </form>
                             ) : (
                                 <>
-                                    <div className="p-4 rounded-xl bg-slate-950 border border-emerald-500/30 space-y-2">
-                                        <div className="text-xs text-slate-400">كود التفعيل عبر واتساب</div>
-                                        <div className="font-mono text-2xl font-black text-amber-400 tracking-wider">
+                                    <div className="p-4 rounded-xl bg-slate-50 border border-emerald-500/30 space-y-2">
+                                        <div className="text-xs text-slate-500">كود التفعيل عبر واتساب</div>
+                                        <div className="font-mono text-2xl font-black text-orange-600 tracking-wider">
                                             {otpSession.verificationCode}
                                         </div>
-                                        <p className="text-xs text-slate-400">
+                                        <p className="text-xs text-slate-500">
                                             اضغط الزر تحت لإرسال الكود من رقم واتسابك المسجّل — وهتدخل الصفحة أوتوماتيك خلال ثواني!
                                         </p>
                                     </div>
@@ -971,18 +971,18 @@ export default function SarhRidersOrderPage() {
                                         href={otpSession.whatsappUrl}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2"
+                                        className="w-full py-3.5 rounded-xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25 font-black text-sm flex items-center justify-center gap-2"
                                     >
                                         <MessageCircle className="w-4 h-4" />
                                         إرسال كود التفعيل على واتساب
                                     </a>
-                                    <div className="text-xs text-amber-400 animate-pulse">
+                                    <div className="text-xs text-orange-600 animate-pulse">
                                         ⏳ في انتظار وصول رسالة التفعيل...
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => setOtpSession(null)}
-                                        className="text-xs text-slate-400 underline"
+                                        className="text-xs text-slate-500 underline"
                                     >
                                         تعديل البيانات / رجوع
                                     </button>
@@ -997,14 +997,14 @@ export default function SarhRidersOrderPage() {
                                     <button
                                         type="button"
                                         onClick={() => setAuthAccountType('customer')}
-                                        className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${authAccountType === 'customer' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                                        className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${authAccountType === 'customer' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-50 text-slate-500 border border-slate-200'}`}
                                     >
                                         <User className="w-4 h-4" /> عميل
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setAuthAccountType('merchant')}
-                                        className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${authAccountType === 'merchant' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                                        className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${authAccountType === 'merchant' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-50 text-slate-500 border border-slate-200'}`}
                                     >
                                         <Store className="w-4 h-4" /> محل / مطعم / صيدلية
                                     </button>
@@ -1014,7 +1014,7 @@ export default function SarhRidersOrderPage() {
                                     value={authName}
                                     onChange={(e) => setAuthName(e.target.value)}
                                     placeholder={authAccountType === 'merchant' ? 'اسم المحل أو المطعم *' : 'اسمك بالكامل *'}
-                                    className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                                    className="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm"
                                 />
                             </>
                         )}
@@ -1025,7 +1025,7 @@ export default function SarhRidersOrderPage() {
                             value={authPhone}
                             onChange={(e) => setAuthPhone(e.target.value)}
                             placeholder="رقم الموبايل (01xxxxxxxxx) *"
-                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm"
+                            className="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm"
                         />
 
                         {authMode !== 'reset' && (
@@ -1038,7 +1038,7 @@ export default function SarhRidersOrderPage() {
                                 value={authPin}
                                 onChange={(e) => setAuthPin(e.target.value)}
                                 placeholder="الرقم السري PIN (4 إلى 6 أرقام) *"
-                                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm tracking-widest"
+                                className="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm tracking-widest"
                             />
                         )}
 
@@ -1061,7 +1061,7 @@ export default function SarhRidersOrderPage() {
                                 <button
                                     type="button"
                                     onClick={() => { setAuthMode('reset'); setErrorMsg(null); }}
-                                    className="text-xs text-slate-400 hover:text-amber-400 underline"
+                                    className="text-xs text-slate-500 hover:text-orange-600 underline"
                                 >
                                     نسيت الـ PIN؟ استعده فوراً بواتساب OTP
                                 </button>
@@ -1072,7 +1072,7 @@ export default function SarhRidersOrderPage() {
                                 <button
                                     type="button"
                                     onClick={() => { setAuthMode('login'); setErrorMsg(null); }}
-                                    className="text-xs text-slate-400 hover:text-amber-400 underline"
+                                    className="text-xs text-slate-500 hover:text-orange-600 underline"
                                 >
                                     رجوع لتسجيل الدخول
                                 </button>
@@ -1087,23 +1087,23 @@ export default function SarhRidersOrderPage() {
 
     const minAllowed = estimate?.minDeliveryFee ?? 30;
     const statusLabels: Record<string, { label: string; cls: string }> = {
-        pending: { label: 'جاري البحث عن طيّار...', cls: 'bg-amber-500/20 text-amber-300' },
+        pending: { label: 'جاري البحث عن طيّار...', cls: 'bg-amber-500/20 text-orange-600' },
         accepted: { label: 'الطيّار في الطريق للاستلام 🏍️', cls: 'bg-blue-500/20 text-blue-300' },
-        picked_up: { label: 'تم الاستلام — جاري التوصيل 🚀', cls: 'bg-emerald-500/20 text-emerald-300' },
-        delivered: { label: 'تم التسليم ✅', cls: 'bg-emerald-500/15 text-emerald-400' },
+        picked_up: { label: 'تم الاستلام — جاري التوصيل 🚀', cls: 'bg-emerald-500/20 text-emerald-700' },
+        delivered: { label: 'تم التسليم ✅', cls: 'bg-emerald-500/15 text-emerald-600' },
         cancelled: { label: 'ملغي', cls: 'bg-red-500/15 text-red-400' }
     };
 
     return (
-        <div dir="rtl" className="min-h-screen bg-slate-950 text-white pb-16">
-            <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+        <div dir="rtl" className="min-h-screen bg-slate-50 text-slate-900 pb-16">
+            <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                     <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
-                        <Bike className="w-5 h-5 text-amber-400" />
+                        <Bike className="w-5 h-5 text-orange-600" />
                     </div>
                     <div>
                         <div className="font-bold text-sm leading-tight">{customer.name}</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-slate-500">
                             {customer.accountType === 'merchant' ? 'حساب محل / مطعم' : 'حساب عميل'} • أسوان
                         </div>
                     </div>
@@ -1111,14 +1111,14 @@ export default function SarhRidersOrderPage() {
                 <div className="flex items-center gap-2">
                     <button
                         onClick={() => token && loadCustomerData(token)}
-                        className="p-2 rounded-xl bg-slate-800 text-slate-300"
+                        className="p-2 rounded-xl bg-slate-100 text-slate-700"
                         title="تحديث"
                     >
                         <RefreshCw className="w-4 h-4" />
                     </button>
                     <button
                         onClick={handleLogout}
-                        className="p-2 rounded-xl bg-slate-800 text-red-400"
+                        className="p-2 rounded-xl bg-slate-100 text-red-600"
                         title="خروج"
                     >
                         <LogOut className="w-4 h-4" />
@@ -1128,12 +1128,12 @@ export default function SarhRidersOrderPage() {
 
             <main className="max-w-lg mx-auto p-4 space-y-4">
                 {errorMsg && (
-                    <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-sm flex items-center gap-2">
+                    <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 text-sm flex items-center gap-2">
                         <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
                     </div>
                 )}
                 {successMsg && (
-                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-sm flex items-center gap-2">
+                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 text-sm flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 shrink-0" /> {successMsg}
                     </div>
                 )}
@@ -1144,7 +1144,7 @@ export default function SarhRidersOrderPage() {
                 {merchants.length > 0 && activeTab === 'merchants' && (
                     <div className="space-y-3">
                         {freeOnlineRiders === 0 && (
-                            <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold text-center">
+                            <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-orange-600 text-xs font-bold text-center">
                                 ⏳ كل الكباتن في مشاوير حالياً — جرّب بعد دقائق قليلة لطلب المطاعم.
                             </div>
                         )}
@@ -1153,13 +1153,13 @@ export default function SarhRidersOrderPage() {
                             if (!m) return null;
                             const cartTotal = Object.values(cart).reduce((s, i) => s + i.price * i.qty, 0);
                             return (
-                                <form onSubmit={handleSubmitMerchantOrder} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+                                <form onSubmit={handleSubmitMerchantOrder} className="bg-white shadow-sm border border-slate-200 rounded-2xl p-4 space-y-4">
                                     <div className="flex items-center justify-between">
                                         <div>
-                                            <div className="font-bold text-base text-white">{m.name}</div>
-                                            <div className="text-xs text-slate-400">{m.address}</div>
+                                            <div className="font-bold text-base text-slate-900">{m.name}</div>
+                                            <div className="text-xs text-slate-500">{m.address}</div>
                                         </div>
-                                        <button type="button" onClick={() => setSelectedMerchantId(null)} className="text-xs text-amber-400 underline">
+                                        <button type="button" onClick={() => setSelectedMerchantId(null)} className="text-xs text-orange-600 underline">
                                             رجوع
                                         </button>
                                     </div>
@@ -1187,19 +1187,19 @@ export default function SarhRidersOrderPage() {
                                         }, {});
                                         return (
                                             <div className="space-y-3">
-                                                <div className="sticky top-0 z-10 bg-slate-900/95 backdrop-blur py-2 space-y-2 border-b border-slate-800/80">
+                                                <div className="sticky top-0 z-10 bg-white/95 backdrop-blur py-2 space-y-2 border-b border-slate-200/80">
                                                     <div className="relative">
                                                         <input
                                                             value={menuSearch}
                                                             onChange={(e) => setMenuSearch(e.target.value)}
                                                             placeholder={`🔍 ابحث في منيو ${m.name} (${availItems.length} صنف)...`}
-                                                            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 text-xs text-white focus:outline-none"
+                                                            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 focus:border-emerald-500 text-xs text-slate-900 focus:outline-none"
                                                         />
                                                         {menuSearch && (
                                                             <button
                                                                 type="button"
                                                                 onClick={() => setMenuSearch('')}
-                                                                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs px-1.5"
+                                                                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs px-1.5"
                                                             >
                                                                 ✕
                                                             </button>
@@ -1212,8 +1212,8 @@ export default function SarhRidersOrderPage() {
                                                                 onClick={() => setMenuCategory('الكل')}
                                                                 className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 transition ${
                                                                     menuCategory === 'الكل'
-                                                                        ? 'bg-emerald-500 text-slate-950'
-                                                                        : 'bg-slate-950 border border-slate-800 text-slate-300'
+                                                                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                                                        : 'bg-slate-50 border border-slate-200 text-slate-700'
                                                                 }`}
                                                             >
                                                                 الكل ({availItems.length})
@@ -1225,8 +1225,8 @@ export default function SarhRidersOrderPage() {
                                                                     onClick={() => setMenuCategory(cat)}
                                                                     className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 transition ${
                                                                         menuCategory === cat
-                                                                            ? 'bg-emerald-500 text-slate-950'
-                                                                            : 'bg-slate-950 border border-slate-800 text-slate-300'
+                                                                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                                                            : 'bg-slate-50 border border-slate-200 text-slate-700'
                                                                     }`}
                                                                 >
                                                                     {cat}
@@ -1237,14 +1237,14 @@ export default function SarhRidersOrderPage() {
                                                 </div>
 
                                                 {filtered.length === 0 ? (
-                                                    <div className="text-center py-6 text-xs text-slate-400">
+                                                    <div className="text-center py-6 text-xs text-slate-500">
                                                         لا توجد أصناف مطابقة لبحثك — جرّب كلمة أخرى.
                                                     </div>
                                                 ) : (
                                                     <div className="space-y-4 max-h-[55vh] overflow-y-auto pl-0.5">
                                                         {Object.entries(grouped).map(([catName, items]) => (
                                                             <div key={catName} className="space-y-1.5">
-                                                                <div className="text-[11px] font-black text-amber-400 px-1 flex items-center justify-between">
+                                                                <div className="text-[11px] font-black text-orange-600 px-1 flex items-center justify-between">
                                                                     <span>🍽️ {catName}</span>
                                                                     <span className="text-slate-500 font-normal">{items.length} صنف</span>
                                                                 </div>
@@ -1253,32 +1253,32 @@ export default function SarhRidersOrderPage() {
                                                                     return (
                                                                         <div
                                                                             key={`${catName}-${idx}`}
-                                                                            className={`flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border text-xs transition ${
-                                                                                qty > 0 ? 'border-emerald-500/60 bg-emerald-500/5' : 'border-slate-800'
+                                                                            className={`flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border text-xs transition ${
+                                                                                qty > 0 ? 'border-emerald-500/60 bg-emerald-500/5' : 'border-slate-200'
                                                                             }`}
                                                                         >
                                                                             <div className="min-w-0 pl-2">
-                                                                                <div className="font-bold text-white leading-snug">{it.name}</div>
-                                                                                <div className="text-emerald-400 font-black mt-0.5">{it.price} ج.م</div>
+                                                                                <div className="font-bold text-slate-900 leading-snug">{it.name}</div>
+                                                                                <div className="text-emerald-600 font-black mt-0.5">{it.price} ج.م</div>
                                                                             </div>
                                                                             <div className="flex items-center gap-2 shrink-0">
                                                                                 {qty > 0 && (
                                                                                     <button
                                                                                         type="button"
                                                                                         onClick={() => setCart((prev) => ({ ...prev, [it.name]: { name: it.name, price: it.price, qty: Math.max(0, qty - 1) } }))}
-                                                                                        className="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold"
+                                                                                        className="w-7 h-7 rounded-lg bg-slate-100 text-slate-900 font-bold"
                                                                                     >
                                                                                         -
                                                                                     </button>
                                                                                 )}
-                                                                                {qty > 0 && <span className="font-black w-4 text-center text-emerald-300">{qty}</span>}
+                                                                                {qty > 0 && <span className="font-black w-4 text-center text-emerald-700">{qty}</span>}
                                                                                 <button
                                                                                     type="button"
                                                                                     onClick={() => {
                                                                                         playGoSfx('tap');
                                                                                         setCart((prev) => ({ ...prev, [it.name]: { name: it.name, price: it.price, qty: qty + 1 } }));
                                                                                     }}
-                                                                                    className="w-7 h-7 rounded-lg bg-emerald-500 text-slate-950 font-black"
+                                                                                    className="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black"
                                                                                 >
                                                                                     +
                                                                                 </button>
@@ -1299,7 +1299,7 @@ export default function SarhRidersOrderPage() {
                                         onChange={(e) => setFreeTextOrder(e.target.value)}
                                         placeholder="أو اكتب طلبك هنا بحرية (مثال: 2 شاورما فراخ + 1 بيبسي / أو اسم الدواء)..."
                                         rows={2}
-                                        className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                        className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs"
                                     />
 
                                     <div className="space-y-2">
@@ -1320,7 +1320,7 @@ export default function SarhRidersOrderPage() {
                                                     }
                                                 }}
                                                 placeholder="عنوانك أو الصق رابط خريطة لحساب التوصيل بدقة *"
-                                                className="flex-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                                className="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs"
                                             />
                                             <button
                                                 type="button"
@@ -1332,14 +1332,14 @@ export default function SarhRidersOrderPage() {
                                                         });
                                                     }
                                                 }}
-                                                className="px-2.5 py-2 rounded-xl bg-blue-500/20 text-blue-300 text-xs font-bold shrink-0"
+                                                className="px-2.5 py-2 rounded-xl bg-blue-500/20 text-blue-700 text-xs font-bold shrink-0"
                                             >
                                                 📍 موقعي
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setShowMerchantMap((v) => !v)}
-                                                className={`px-2.5 py-2 rounded-xl text-xs font-bold shrink-0 ${showMerchantMap ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-emerald-300'}`}
+                                                className={`px-2.5 py-2 rounded-xl text-xs font-bold shrink-0 ${showMerchantMap ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-100 text-emerald-700'}`}
                                             >
                                                 🗺️ خريطة
                                             </button>
@@ -1364,7 +1364,7 @@ export default function SarhRidersOrderPage() {
                                             </div>
                                         )}
                                         {merchantDropoffSuggestions.length > 0 && (
-                                            <div className="bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                            <div className="bg-slate-50 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-200">
                                                 {merchantDropoffSuggestions.map((p, i) => (
                                                     <button
                                                         key={i}
@@ -1374,48 +1374,48 @@ export default function SarhRidersOrderPage() {
                                                             setMerchantDropoffCoords({ lat: p.lat, lng: p.lng });
                                                             setMerchantDropoffSuggestions([]);
                                                         }}
-                                                        className="w-full text-right px-3 py-1.5 text-xs text-emerald-300 hover:bg-slate-800"
+                                                        className="w-full text-right px-3 py-1.5 text-xs text-emerald-700 hover:bg-slate-100"
                                                     >
                                                         📍 {p.name}
                                                     </button>
                                                 ))}
                                             </div>
                                         )}
-                                        <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs">
-                                            <span className="text-slate-400">
-                                                الأكل: <strong className="text-white">{cartTotal} ج.م</strong> + التوصيل: <strong className="text-emerald-400">{merchantDeliveryFee} ج.م</strong>
+                                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+                                            <span className="text-slate-500">
+                                                الأكل: <strong className="text-slate-900">{cartTotal} ج.م</strong> + التوصيل: <strong className="text-emerald-600">{merchantDeliveryFee} ج.م</strong>
                                             </span>
-                                            <strong className="text-amber-400">الإجمالي: {cartTotal + merchantDeliveryFee} ج.م</strong>
+                                            <strong className="text-orange-600">الإجمالي: {cartTotal + merchantDeliveryFee} ج.م</strong>
                                         </div>
 
                                         {(m.instapayHandle || m.walletPhone) && (
-                                            <div className="p-3 rounded-xl bg-slate-950 border border-blue-500/30 space-y-2.5">
-                                                <div className="text-xs font-bold text-blue-300">طريقة دفع قيمة الأكل للمطعم:</div>
+                                            <div className="p-3 rounded-xl bg-slate-50 border border-blue-500/30 space-y-2.5">
+                                                <div className="text-xs font-bold text-blue-700">طريقة دفع قيمة الأكل للمطعم:</div>
                                                 <div className="grid grid-cols-2 gap-2">
                                                     <button
                                                         type="button"
                                                         onClick={() => setMerchantPaymentMethod('cash_on_delivery')}
-                                                        className={`py-2 rounded-xl text-xs font-bold border ${merchantPaymentMethod === 'cash_on_delivery' ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}
+                                                        className={`py-2 rounded-xl text-xs font-bold border ${merchantPaymentMethod === 'cash_on_delivery' ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700' : 'bg-white shadow-sm border-slate-200 text-slate-500'}`}
                                                     >
                                                         💵 كاش عند الاستلام
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => setMerchantPaymentMethod('prepaid')}
-                                                        className={`py-2 rounded-xl text-xs font-bold border ${merchantPaymentMethod === 'prepaid' ? 'bg-blue-500/20 border-blue-400 text-blue-200' : 'bg-slate-900 border-slate-800 text-slate-400'}`}
+                                                        className={`py-2 rounded-xl text-xs font-bold border ${merchantPaymentMethod === 'prepaid' ? 'bg-blue-500/20 border-blue-400 text-blue-200' : 'bg-white shadow-sm border-slate-200 text-slate-500'}`}
                                                     >
                                                         💳 InstaPay / محفظة
                                                     </button>
                                                 </div>
                                                 {cartTotal > 300 && merchantPaymentMethod === 'cash_on_delivery' && (
-                                                    <div className="text-[11px] text-amber-300">
+                                                    <div className="text-[11px] text-orange-600">
                                                         💡 ملاحظة: الطلبات فوق 300 ج.م للعميل الجديد تتطلب الدفع المسبق عبر InstaPay أو المحفظة.
                                                     </div>
                                                 )}
                                                 {merchantPaymentMethod === 'prepaid' && (
-                                                    <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-200 text-xs space-y-1">
-                                                        <div className="font-bold text-blue-300">✅ لن تحوّل شيئاً الآن!</div>
-                                                        <div className="text-[11px] text-slate-300">
+                                                    <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-700 text-xs space-y-1">
+                                                        <div className="font-bold text-blue-700">✅ لن تحوّل شيئاً الآن!</div>
+                                                        <div className="text-[11px] text-slate-700">
                                                             بمجرد موافقة المطعم على طلبك، سيظهر لك رقم التحويل وزر رفع السكرين شوت داخل «طلباتي» فوراً (لضمان عدم تحويل أي مبلغ لمطعم غير متاح).
                                                         </div>
                                                     </div>
@@ -1438,11 +1438,11 @@ export default function SarhRidersOrderPage() {
                                 </form>
                             );
                         })() : merchants.length === 0 ? (
-                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4">
-                                <div className="text-slate-300 text-sm font-bold">
+                            <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-6 text-center space-y-4">
+                                <div className="text-slate-700 text-sm font-bold">
                                     جاري إضافة منيوهات مطاعم وصيدليات أسوان قريباً!
                                 </div>
-                                <p className="text-xs text-slate-400">
+                                <p className="text-xs text-slate-500">
                                     تقدر دلوقتي تطلب من أي مطعم أو صيدلية أو سوبرماركت في أسوان وهنجيبهولك لحد باب البيت فوراً.
                                 </p>
                                 <button
@@ -1452,7 +1452,7 @@ export default function SarhRidersOrderPage() {
                                         setServiceType('delivery');
                                         setActiveTab('new');
                                     }}
-                                    className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm transition active:scale-95"
+                                    className="w-full py-3.5 rounded-xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25 font-black text-sm transition active:scale-95"
                                 >
                                     🍔 اطلب من أي مطعم في أسوان الآن (طلب حر) ←
                                 </button>
@@ -1463,18 +1463,18 @@ export default function SarhRidersOrderPage() {
                                     key={m._id}
                                     type="button"
                                     onClick={() => { playGoSfx('tap'); setSelectedMerchantId(m._id); }}
-                                    className="w-full text-right bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl p-4 flex items-center justify-between transition"
+                                    className="w-full text-right bg-white shadow-sm border border-slate-200 hover:border-emerald-500/40 rounded-2xl p-4 flex items-center justify-between transition"
                                 >
                                     <div>
-                                        <div className="font-bold text-white flex items-center gap-2">
+                                        <div className="font-bold text-slate-900 flex items-center gap-2">
                                             <span>{m.name}</span>
-                                            <span className={`text-[10px] px-2 py-0.5 rounded-full ${m.isOpen ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'}`}>
+                                            <span className={`text-[10px] px-2 py-0.5 rounded-full ${m.isOpen ? 'bg-emerald-500/20 text-emerald-700' : 'bg-red-500/20 text-red-600'}`}>
                                                 {m.isOpen ? 'مفتوح' : 'مغلق'}
                                             </span>
                                         </div>
-                                        <div className="text-xs text-slate-400 mt-1">{m.address} • {m.menu?.length || 0} صنف</div>
+                                        <div className="text-xs text-slate-500 mt-1">{m.address} • {m.menu?.length || 0} صنف</div>
                                     </div>
-                                    <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 text-xs font-bold">اطلب ←</span>
+                                    <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-700 text-xs font-bold">اطلب ←</span>
                                 </button>
                             ))
                         )}
@@ -1506,20 +1506,20 @@ export default function SarhRidersOrderPage() {
                         />
 
                         {/* Clean Uber/InDrive Bottom Card (2 Steps) */}
-                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3.5 shadow-xl">
+                        <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-4 space-y-3.5 shadow-xl">
                             {/* Service Type */}
                             <div className="grid grid-cols-2 gap-2">
                                 <button
                                     type="button"
                                     onClick={() => { playGoSfx('tap'); setServiceType('delivery'); }}
-                                    className={`py-2 rounded-xl text-xs font-bold active:scale-95 transition ${serviceType === 'delivery' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                                    className={`py-2 rounded-xl text-xs font-bold active:scale-95 transition ${serviceType === 'delivery' ? 'bg-slate-100 text-orange-600 border border-amber-500/40' : 'bg-slate-50 text-slate-500 border border-slate-200'}`}
                                 >
                                     📦 توصيل طلب / أكل / دواء
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => { playGoSfx('tap'); setServiceType('ride'); }}
-                                    className={`py-2 rounded-xl text-xs font-bold active:scale-95 transition ${serviceType === 'ride' ? 'bg-slate-800 text-amber-400 border border-amber-500/40' : 'bg-slate-950 text-slate-400 border border-slate-800'}`}
+                                    className={`py-2 rounded-xl text-xs font-bold active:scale-95 transition ${serviceType === 'ride' ? 'bg-slate-100 text-orange-600 border border-amber-500/40' : 'bg-slate-50 text-slate-500 border border-slate-200'}`}
                                 >
                                     🏍️ مشوار راكب موتوسيكل
                                 </button>
@@ -1534,10 +1534,10 @@ export default function SarhRidersOrderPage() {
                                         onFocus={() => setActiveMapPin('pickup')}
                                         onChange={(e) => setPickupAddress(e.target.value)}
                                         placeholder="📍 من فين؟ (اكتب المكان أو الصق رابط خريطة) *"
-                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm focus:border-amber-500/60 focus:outline-none"
+                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:border-amber-500/60 focus:outline-none"
                                     />
                                     {pickupSuggestions.length > 0 && (
-                                        <div className="mt-1 bg-slate-950 border border-amber-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                        <div className="mt-1 bg-slate-50 border border-amber-500/40 rounded-xl overflow-hidden divide-y divide-slate-200">
                                             {pickupSuggestions.map((p, i) => (
                                                 <button
                                                     key={i}
@@ -1550,7 +1550,7 @@ export default function SarhRidersOrderPage() {
                                                         setActiveMapPin('dropoff');
                                                         setPickupSuggestions([]);
                                                     }}
-                                                    className="w-full text-right px-3 py-2 text-xs text-amber-300 hover:bg-slate-800"
+                                                    className="w-full text-right px-3 py-2 text-xs text-orange-600 hover:bg-slate-100"
                                                 >
                                                     📍 {p.name}
                                                 </button>
@@ -1566,10 +1566,10 @@ export default function SarhRidersOrderPage() {
                                         onFocus={() => setActiveMapPin('dropoff')}
                                         onChange={(e) => setDropoffAddress(e.target.value)}
                                         placeholder="🏁 رايح فين؟ (اكتب المكان أو الصق رابط خريطة) *"
-                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm focus:border-emerald-500/60 focus:outline-none"
+                                        className="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:border-emerald-500/60 focus:outline-none"
                                     />
                                     {dropoffSuggestions.length > 0 && (
-                                        <div className="mt-1 bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-800">
+                                        <div className="mt-1 bg-slate-50 border border-emerald-500/40 rounded-xl overflow-hidden divide-y divide-slate-200">
                                             {dropoffSuggestions.map((p, i) => (
                                                 <button
                                                     key={i}
@@ -1581,7 +1581,7 @@ export default function SarhRidersOrderPage() {
                                                         setDropoffCoords({ lat: p.lat, lng: p.lng });
                                                         setDropoffSuggestions([]);
                                                     }}
-                                                    className="w-full text-right px-3 py-2 text-xs text-emerald-300 hover:bg-slate-800"
+                                                    className="w-full text-right px-3 py-2 text-xs text-emerald-700 hover:bg-slate-100"
                                                 >
                                                     🏁 {p.name}
                                                 </button>
@@ -1609,7 +1609,7 @@ export default function SarhRidersOrderPage() {
                                                     setDropoffCoords({ lat: chip.lat, lng: chip.lng });
                                                 }
                                             }}
-                                            className="px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 hover:border-amber-500/50 text-[11px] text-slate-300 font-bold active:scale-95 transition"
+                                            className="px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200 hover:border-amber-500/50 text-[11px] text-slate-700 font-bold active:scale-95 transition"
                                         >
                                             {chip.name}
                                         </button>
@@ -1618,12 +1618,12 @@ export default function SarhRidersOrderPage() {
                             </div>
 
                             {/* Step 2: Suggested Fare + Big CTA */}
-                            <div className="p-3 rounded-xl bg-slate-950 border border-emerald-500/30 flex items-center justify-between gap-3">
+                            <div className="p-3 rounded-xl bg-slate-50 border border-emerald-500/30 flex items-center justify-between gap-3">
                                 <div>
-                                    <div className="text-xs font-bold text-slate-200">
+                                    <div className="text-xs font-bold text-slate-800">
                                         {estimating ? 'جاري ضبط السعر...' : `سعرك للتوصيل (الحد الأدنى ${minAllowed} ج.م)`}
                                     </div>
-                                    <div className="text-[11px] text-slate-400">تقدر تزوّد السعر لو مستعجل</div>
+                                    <div className="text-[11px] text-slate-500">تقدر تزوّد السعر لو مستعجل</div>
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                     <input
@@ -1633,9 +1633,9 @@ export default function SarhRidersOrderPage() {
                                         max={1000}
                                         value={deliveryFee}
                                         onChange={(e) => setDeliveryFee(e.target.value)}
-                                        className="w-20 px-2.5 py-2 rounded-xl bg-slate-900 border border-emerald-500/50 text-emerald-400 font-black text-base text-center"
+                                        className="w-20 px-2.5 py-2 rounded-xl bg-white shadow-sm border border-emerald-500/50 text-emerald-600 font-black text-base text-center"
                                     />
-                                    <span className="text-xs text-slate-400 font-bold">ج.م</span>
+                                    <span className="text-xs text-slate-500 font-bold">ج.م</span>
                                 </div>
                             </div>
 
@@ -1643,30 +1643,30 @@ export default function SarhRidersOrderPage() {
                             <button
                                 type="button"
                                 onClick={() => setShowExtras((v) => !v)}
-                                className="w-full text-right text-xs text-slate-400 hover:text-amber-400 font-bold py-1"
+                                className="w-full text-right text-xs text-slate-500 hover:text-orange-600 font-bold py-1"
                             >
                                 {showExtras ? '▲ إخفاء التفاصيل الإضافية' : '▼ + ملاحظات / تحصيل طلب / عناوين محفوظة (اختياري)'}
                             </button>
 
                             {showExtras && (
-                                <div className="space-y-3 pt-1 border-t border-slate-800">
+                                <div className="space-y-3 pt-1 border-t border-slate-200">
                                     {customer.accountType === 'merchant' && (
                                         <input
                                             value={merchantName}
                                             onChange={(e) => setMerchantName(e.target.value)}
                                             placeholder="اسم المحل / المطعم"
-                                            className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs"
                                         />
                                     )}
                                     {serviceType === 'delivery' && (
                                         <div>
-                                            <label className="block text-[11px] text-slate-400 mb-1">قيمة الطلب للتحصيل من العميل (ج.م)</label>
+                                            <label className="block text-[11px] text-slate-500 mb-1">قيمة الطلب للتحصيل من العميل (ج.م)</label>
                                             <input
                                                 type="number"
                                                 min="0"
                                                 value={orderAmount}
                                                 onChange={(e) => setOrderAmount(e.target.value)}
-                                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
                                             />
                                         </div>
                                     )}
@@ -1675,12 +1675,12 @@ export default function SarhRidersOrderPage() {
                                         onChange={(e) => setNotes(e.target.value)}
                                         placeholder="ملاحظات أو علامة مميزة للطيّار..."
                                         rows={2}
-                                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
                                     />
                                     {customer.savedAddresses && customer.savedAddresses.length > 0 && (
                                         <div className="flex flex-wrap gap-1.5">
                                             {customer.savedAddresses.map((addr, idx) => (
-                                                <div key={idx} className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px]">
+                                                <div key={idx} className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px]">
                                                     <button
                                                         type="button"
                                                         onClick={() => {
@@ -1688,7 +1688,7 @@ export default function SarhRidersOrderPage() {
                                                             setPickupAddress(addr.address);
                                                             if (addr.coords?.lat && addr.coords?.lng) setPickupCoords({ lat: addr.coords.lat, lng: addr.coords.lng });
                                                         }}
-                                                        className="text-amber-400 font-bold"
+                                                        className="text-orange-600 font-bold"
                                                     >
                                                         {addr.label} (استلام)
                                                     </button>
@@ -1700,11 +1700,11 @@ export default function SarhRidersOrderPage() {
                                                             setDropoffAddress(addr.address);
                                                             if (addr.coords?.lat && addr.coords?.lng) setDropoffCoords({ lat: addr.coords.lat, lng: addr.coords.lng });
                                                         }}
-                                                        className="text-emerald-400 font-bold"
+                                                        className="text-emerald-600 font-bold"
                                                     >
                                                         توصيل
                                                     </button>
-                                                    <button type="button" onClick={() => handleDeleteAddress(idx)} className="text-slate-500 hover:text-red-400 mr-1">
+                                                    <button type="button" onClick={() => handleDeleteAddress(idx)} className="text-slate-500 hover:text-red-600 mr-1">
                                                         <Trash2 className="w-3 h-3" />
                                                     </button>
                                                 </div>
@@ -1716,12 +1716,12 @@ export default function SarhRidersOrderPage() {
                                             value={newAddressLabel}
                                             onChange={(e) => setNewAddressLabel(e.target.value)}
                                             placeholder="احفظ عنوان الاستلام باسم (البيت / المحل)"
-                                            className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                            className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
                                         />
                                         <button
                                             type="button"
                                             onClick={() => handleSaveAddress('pickup')}
-                                            className="px-3 py-2 rounded-xl bg-slate-800 text-amber-400 text-xs font-bold flex items-center gap-1"
+                                            className="px-3 py-2 rounded-xl bg-slate-100 text-orange-600 text-xs font-bold flex items-center gap-1"
                                         >
                                             <Bookmark className="w-3 h-3" /> حفظ
                                         </button>
@@ -1743,7 +1743,7 @@ export default function SarhRidersOrderPage() {
                 {activeTab === 'orders' && (
                     <div className="space-y-3">
                         {orders.length === 0 ? (
-                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400">
+                            <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-8 text-center text-slate-500">
                                 لا توجد طلبات بعد — ابدأ أول طلب من تاب «طلب جديد».
                             </div>
                         ) : (
@@ -1757,13 +1757,13 @@ export default function SarhRidersOrderPage() {
                                             const mName = order.merchantId?.name || 'المطعم';
                                             return {
                                                 text: `❌ اعتذر مطعم ${mName} عن تنفيذ الطلب${order.merchantRejectionReason ? ` (${order.merchantRejectionReason})` : ''}`,
-                                                cls: 'bg-red-500/15 border-red-500/35 text-red-300'
+                                                cls: 'bg-red-500/15 border-red-500/35 text-red-600'
                                             };
                                         }
-                                        return { text: `❌ تم إلغاء ${isRide ? 'المشوار' : 'الطلب'}${order.cancelReason ? ` — ${order.cancelReason}` : ''}`, cls: 'bg-red-500/15 border-red-500/35 text-red-300' };
+                                        return { text: `❌ تم إلغاء ${isRide ? 'المشوار' : 'الطلب'}${order.cancelReason ? ` — ${order.cancelReason}` : ''}`, cls: 'bg-red-500/15 border-red-500/35 text-red-600' };
                                     }
                                     if (order.status === 'delivered') {
-                                        return { text: isRide ? '✅ وصلت بالسلامة — رحلة سعيدة!' : '✅ تم توصيل طلبك بنجاح — بالهنا والشفا!', cls: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' };
+                                        return { text: isRide ? '✅ وصلت بالسلامة — رحلة سعيدة!' : '✅ تم توصيل طلبك بنجاح — بالهنا والشفا!', cls: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700' };
                                     }
                                     if (order.status === 'picked_up') {
                                         if (isRide) {
@@ -1813,12 +1813,12 @@ export default function SarhRidersOrderPage() {
                                     return { text: isRide ? '🔍 جاري البحث عن أقرب كابتن موتوسيكل لك في أسوان...' : '🔍 جاري البحث عن أقرب طيّار في أسوان...', cls: 'bg-amber-500/10 border-amber-500/25 text-amber-200' };
                                 })();
                                 return (
-                                    <div key={order._id} className="go-slide-up bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                                    <div key={order._id} className="go-slide-up bg-white shadow-sm border border-slate-200 rounded-2xl p-4 space-y-3">
                                         <div className={`flex items-center gap-3 p-2.5 rounded-xl border ${detailedBanner.cls}`}>
                                             {order.status === 'pending' && (
                                                 <div className="relative w-7 h-7 flex items-center justify-center shrink-0">
                                                     <span className="go-radar-ring absolute inset-0 rounded-full bg-amber-400/40" />
-                                                    <Bike className="w-4 h-4 text-amber-400 relative z-10" />
+                                                    <Bike className="w-4 h-4 text-orange-600 relative z-10" />
                                                 </div>
                                             )}
                                             <div className="text-xs font-bold leading-relaxed">
@@ -1826,7 +1826,7 @@ export default function SarhRidersOrderPage() {
                                             </div>
                                         </div>
                                         <div className="flex items-center justify-between">
-                                            <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-amber-400 font-bold">
+                                            <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-orange-600 font-bold">
                                                 {order.orderCode}
                                             </span>
                                             <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${st.cls}`}>
@@ -1834,28 +1834,28 @@ export default function SarhRidersOrderPage() {
                                             </span>
                                         </div>
 
-                                        <div className="text-xs text-slate-300 space-y-1">
+                                        <div className="text-xs text-slate-700 space-y-1">
                                             <div><strong>{isRide ? 'نقطة الركوب:' : 'من:'}</strong> {order.pickupAddress}</div>
                                             <div><strong>{isRide ? 'الوجهة:' : 'إلى:'}</strong> {order.dropoffAddress}</div>
-                                            <div className="text-emerald-400 font-bold">
+                                            <div className="text-emerald-600 font-bold">
                                                 {isRide ? 'أجر المشوار:' : 'أجر التوصيل:'} {order.deliveryFee} ج.م
                                             </div>
                                         </div>
 
                                         {order.merchantStatus === 'awaiting_customer_approval' && order.status === 'pending' && (
                                             <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/40 space-y-2.5 text-xs">
-                                                <div className="font-black text-blue-300">
+                                                <div className="font-black text-blue-700">
                                                     ✏️ رسالة من مطعم {order.merchantId?.name || ''} بانتظار موافقتك:
                                                 </div>
                                                 {order.merchantProposalNote && (
-                                                    <div className="p-2.5 rounded-lg bg-slate-950/80 text-slate-200 font-bold">
+                                                    <div className="p-2.5 rounded-lg bg-slate-50 text-slate-800 font-bold">
                                                         «{order.merchantProposalNote}»
                                                     </div>
                                                 )}
                                                 {typeof order.proposedOrderAmount === 'number' && (
-                                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-emerald-500/30">
-                                                        <span className="text-slate-400">السعر المقترح للطلب:</span>
-                                                        <span className="text-emerald-400 font-black text-sm">{order.proposedOrderAmount} ج.م</span>
+                                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-emerald-500/30">
+                                                        <span className="text-slate-500">السعر المقترح للطلب:</span>
+                                                        <span className="text-emerald-600 font-black text-sm">{order.proposedOrderAmount} ج.م</span>
                                                     </div>
                                                 )}
                                                 <div className="grid grid-cols-2 gap-2 pt-1">
@@ -1877,7 +1877,7 @@ export default function SarhRidersOrderPage() {
                                                                 setBusyOrderId(null);
                                                             }
                                                         }}
-                                                        className="py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs"
+                                                        className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs"
                                                     >
                                                         ✅ موافق — كمّل الطلب
                                                     </button>
@@ -1898,7 +1898,7 @@ export default function SarhRidersOrderPage() {
                                                                 setBusyOrderId(null);
                                                             }
                                                         }}
-                                                        className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-xs"
+                                                        className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-600 font-bold text-xs"
                                                     >
                                                         ❌ إلغاء الطلب
                                                     </button>
@@ -1908,18 +1908,18 @@ export default function SarhRidersOrderPage() {
 
                                         {order.merchantStatus === 'awaiting_payment' && order.status === 'pending' && (
                                             <div className="p-3.5 rounded-xl bg-blue-500/15 border-2 border-blue-400/50 space-y-2.5 text-xs">
-                                                <div className="p-2.5 rounded-xl bg-slate-950 border border-blue-400/40 flex items-center justify-between">
-                                                    <span className="text-blue-200 font-bold">المبلغ المطلوب تحويله للمطعم:</span>
-                                                    <span className="text-base font-black text-emerald-400">{order.orderAmount} ج.م</span>
+                                                <div className="p-2.5 rounded-xl bg-slate-50 border border-blue-400/40 flex items-center justify-between">
+                                                    <span className="text-blue-700 font-bold">المبلغ المطلوب تحويله للمطعم:</span>
+                                                    <span className="text-base font-black text-emerald-600">{order.orderAmount} ج.م</span>
                                                 </div>
-                                                <div className="text-[11px] text-slate-300">
+                                                <div className="text-[11px] text-slate-700">
                                                     (أجر التوصيل <strong>{order.deliveryFee} ج.م</strong> يُدفع كاش للكابتن عند الاستلام)
                                                 </div>
                                                 {order.merchantId?.instapayHandle && (
-                                                    <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                                                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
                                                         <div className="min-w-0">
-                                                            <div className="text-[10px] text-slate-400">عنوان InstaPay</div>
-                                                            <div className="font-mono text-sm font-black text-white truncate">{order.merchantId.instapayHandle}</div>
+                                                            <div className="text-[10px] text-slate-500">عنوان InstaPay</div>
+                                                            <div className="font-mono text-sm font-black text-slate-900 truncate">{order.merchantId.instapayHandle}</div>
                                                         </div>
                                                         <button
                                                             type="button"
@@ -1927,17 +1927,17 @@ export default function SarhRidersOrderPage() {
                                                                 navigator.clipboard?.writeText(order.merchantId?.instapayHandle || '');
                                                                 setSuccessMsg('تم نسخ عنوان InstaPay ✅');
                                                             }}
-                                                            className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-500/25 hover:bg-blue-500/35 text-blue-200 font-bold"
+                                                            className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-500/25 hover:bg-blue-500/35 text-blue-700 font-bold"
                                                         >
                                                             📋 نسخ
                                                         </button>
                                                     </div>
                                                 )}
                                                 {order.merchantId?.walletPhone && (
-                                                    <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                                                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
                                                         <div className="min-w-0">
-                                                            <div className="text-[10px] text-slate-400">رقم المحفظة الإلكترونية</div>
-                                                            <div className="font-mono text-sm font-black text-white truncate">{order.merchantId.walletPhone}</div>
+                                                            <div className="text-[10px] text-slate-500">رقم المحفظة الإلكترونية</div>
+                                                            <div className="font-mono text-sm font-black text-slate-900 truncate">{order.merchantId.walletPhone}</div>
                                                         </div>
                                                         <button
                                                             type="button"
@@ -1945,7 +1945,7 @@ export default function SarhRidersOrderPage() {
                                                                 navigator.clipboard?.writeText(order.merchantId?.walletPhone || '');
                                                                 setSuccessMsg('تم نسخ رقم المحفظة ✅');
                                                             }}
-                                                            className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-500/25 hover:bg-blue-500/35 text-blue-200 font-bold"
+                                                            className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-500/25 hover:bg-blue-500/35 text-blue-700 font-bold"
                                                         >
                                                             📋 نسخ
                                                         </button>
@@ -1973,7 +1973,7 @@ export default function SarhRidersOrderPage() {
                                                     value={merchantPaymentRef}
                                                     onChange={(e) => setMerchantPaymentRef(e.target.value)}
                                                     placeholder="رقم المرجع (اختياري مع السكرين شوت)"
-                                                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-blue-400/40 text-xs"
+                                                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-blue-400/40 text-xs"
                                                 />
                                                 <button
                                                     type="button"
@@ -1987,7 +1987,7 @@ export default function SarhRidersOrderPage() {
                                         )}
 
                                         {order.status === 'pending' && nowMs - new Date(order.createdAt).getTime() >= 5 * 60 * 1000 && (
-                                            <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold animate-pulse">
+                                            <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-orange-600 text-xs font-bold animate-pulse">
                                                 ⏰ مرّ أكثر من 5 دقائق ولم يقبل طيّار بعد — ارفع السعر شوية بالـ Boost تحت عشان تلاقي طيّار أسرع!
                                             </div>
                                         )}
@@ -2006,8 +2006,8 @@ export default function SarhRidersOrderPage() {
                                                 <div className="grid grid-cols-4 gap-1 pt-1">
                                                     {steps.map((label, idx) => (
                                                         <div key={label} className="text-center">
-                                                            <div className={`h-1.5 rounded-full mb-1 ${idx <= stepIdx ? 'bg-emerald-400' : 'bg-slate-800'}`} />
-                                                            <span className={`text-[10px] font-bold ${idx <= stepIdx ? 'text-emerald-300' : 'text-slate-500'}`}>{label}</span>
+                                                            <div className={`h-1.5 rounded-full mb-1 ${idx <= stepIdx ? 'bg-emerald-400' : 'bg-slate-100'}`} />
+                                                            <span className={`text-[10px] font-bold ${idx <= stepIdx ? 'text-emerald-700' : 'text-slate-500'}`}>{label}</span>
                                                         </div>
                                                     ))}
                                                 </div>
@@ -2017,15 +2017,15 @@ export default function SarhRidersOrderPage() {
                                         {order.status === 'delivered' && order.merchantId && !order.customerRatingToMerchant?.ratedAt && (() => {
                                             const mDraft = merchantRatingDrafts[order._id] || { stars: 5, comment: '' };
                                             return (
-                                                <div className="p-3 rounded-xl bg-slate-950 border border-emerald-500/30 space-y-2 text-xs">
-                                                    <div className="font-bold text-emerald-300">🍔 قيّم جودة المطعم ({order.merchantId?.name || 'المطعم'}):</div>
+                                                <div className="p-3 rounded-xl bg-slate-50 border border-emerald-500/30 space-y-2 text-xs">
+                                                    <div className="font-bold text-emerald-700">🍔 قيّم جودة المطعم ({order.merchantId?.name || 'المطعم'}):</div>
                                                     <div className="flex gap-1.5">
                                                         {[1, 2, 3, 4, 5].map((s) => (
                                                             <button
                                                                 key={s}
                                                                 type="button"
                                                                 onClick={() => setMerchantRatingDrafts((prev) => ({ ...prev, [order._id]: { ...mDraft, stars: s } }))}
-                                                                className={`px-2.5 py-1 rounded-lg font-bold ${mDraft.stars >= s ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-400'}`}
+                                                                className={`px-2.5 py-1 rounded-lg font-bold ${mDraft.stars >= s ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'bg-slate-100 text-slate-500'}`}
                                                             >
                                                                 ⭐ {s}
                                                             </button>
@@ -2035,13 +2035,13 @@ export default function SarhRidersOrderPage() {
                                                         value={mDraft.comment}
                                                         onChange={(e) => setMerchantRatingDrafts((prev) => ({ ...prev, [order._id]: { ...mDraft, comment: e.target.value } }))}
                                                         placeholder="تعليق اختياري على الأكل والتجهيز..."
-                                                        className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs"
+                                                        className="w-full px-3 py-1.5 rounded-lg bg-white shadow-sm border border-slate-200 text-xs"
                                                     />
                                                     <button
                                                         type="button"
                                                         disabled={busyOrderId === order._id}
                                                         onClick={() => handleRateMerchant(order._id)}
-                                                        className="w-full py-2 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs"
+                                                        className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs"
                                                     >
                                                         حفظ تقييم المطعم ⭐
                                                     </button>
@@ -2052,33 +2052,33 @@ export default function SarhRidersOrderPage() {
                                         {order.riderId && ['accepted', 'picked_up', 'delivered'].includes(order.status) && (
                                             <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2">
                                                 <div>
-                                                    <div className="text-[11px] text-emerald-300 flex flex-wrap items-center gap-1.5">
+                                                    <div className="text-[11px] text-emerald-700 flex flex-wrap items-center gap-1.5">
                                                         <span>
                                                             الطيّار • {(order.riderId.ratingCount ?? 0) === 0
                                                                 ? 'جديد ✨'
                                                                 : `⭐ ${(order.riderId.ratingAvg ?? 5).toFixed(1)} (${order.riderId.ratingCount})`}
                                                         </span>
                                                         {(order.riderId.completedOrdersCount ?? 0) >= 5 && (order.riderId.ratingAvg ?? 5) >= 4.6 && (
-                                                            <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 font-black text-[10px]">
+                                                            <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-orange-600 font-black text-[10px]">
                                                                 🏆 كابتن مميز
                                                             </span>
                                                         )}
                                                     </div>
                                                     <div className="font-bold text-sm">{order.riderId.name}</div>
-                                                    <div className="text-xs text-slate-300">{order.riderId.phone}</div>
+                                                    <div className="text-xs text-slate-700">{order.riderId.phone}</div>
                                                 </div>
                                                 <div className="flex items-center gap-1.5">
                                                     <a
                                                         href={`https://wa.me/2${order.riderId.phone.replace(/^0/, '0')}`}
                                                         target="_blank"
                                                         rel="noreferrer"
-                                                        className="px-2.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 font-bold text-xs flex items-center gap-1"
+                                                        className="px-2.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-700 font-bold text-xs flex items-center gap-1"
                                                     >
                                                         <MessageCircle className="w-3.5 h-3.5" /> واتساب
                                                     </a>
                                                     <a
                                                         href={`tel:${order.riderId.phone}`}
-                                                        className="px-2.5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-1"
+                                                        className="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1"
                                                     >
                                                         <Phone className="w-3.5 h-3.5" /> اتصال
                                                     </a>
@@ -2090,7 +2090,7 @@ export default function SarhRidersOrderPage() {
                                             <button
                                                 type="button"
                                                 onClick={() => handleReorder(order)}
-                                                className="text-xs text-amber-400 hover:underline flex items-center gap-1 font-bold"
+                                                className="text-xs text-orange-600 hover:underline flex items-center gap-1 font-bold"
                                             >
                                                 <RotateCcw className="w-3.5 h-3.5" /> اطلب نفس المشوار تاني
                                             </button>
@@ -2101,7 +2101,7 @@ export default function SarhRidersOrderPage() {
                                             const quickTags = ['سريع', 'محترم', 'ملتزم بالسعر'];
                                             return (
                                                 <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2">
-                                                    <div className="text-xs font-bold text-amber-300">قيّم الطيّار:</div>
+                                                    <div className="text-xs font-bold text-orange-600">قيّم الطيّار:</div>
                                                     <div className="flex gap-1.5">
                                                         {[1, 2, 3, 4, 5].map((s) => (
                                                             <button
@@ -2125,7 +2125,7 @@ export default function SarhRidersOrderPage() {
                                                                         const nextTags = active ? draft.tags.filter((x) => x !== tg) : [...draft.tags, tg];
                                                                         setRatingDrafts((prev) => ({ ...prev, [order._id]: { ...draft, tags: nextTags } }));
                                                                     }}
-                                                                    className={`px-2 py-1 rounded-lg text-[11px] font-bold ${active ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
+                                                                    className={`px-2 py-1 rounded-lg text-[11px] font-bold ${active ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'bg-slate-100 text-slate-700'}`}
                                                                 >
                                                                     {tg}
                                                                 </button>
@@ -2136,13 +2136,13 @@ export default function SarhRidersOrderPage() {
                                                         value={draft.comment}
                                                         onChange={(e) => setRatingDrafts((prev) => ({ ...prev, [order._id]: { ...draft, comment: e.target.value } }))}
                                                         placeholder="تعليق اختياري..."
-                                                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs"
+                                                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs"
                                                     />
                                                     <button
                                                         type="button"
                                                         disabled={busyOrderId === order._id}
                                                         onClick={() => handleRateRider(order._id)}
-                                                        className="w-full py-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs"
+                                                        className="w-full py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs"
                                                     >
                                                         إرسال التقييم
                                                     </button>
@@ -2151,7 +2151,7 @@ export default function SarhRidersOrderPage() {
                                         })()}
 
                                         {order.status === 'delivered' && order.customerRatingToRider?.ratedAt && (
-                                            <div className="text-xs text-amber-400">
+                                            <div className="text-xs text-orange-600">
                                                 تقييمك للطيّار: {'⭐'.repeat(order.customerRatingToRider.stars || 5)}
                                             </div>
                                         )}
@@ -2159,12 +2159,12 @@ export default function SarhRidersOrderPage() {
                                         {['accepted', 'picked_up'].includes(order.status) && (
                                             <div className="pt-1">
                                                 {disputeOrderId === order._id ? (
-                                                    <div className="p-3 rounded-xl bg-slate-950 border border-red-500/30 space-y-2">
+                                                    <div className="p-3 rounded-xl bg-slate-50 border border-red-500/30 space-y-2">
                                                         <input
                                                             value={disputeReason}
                                                             onChange={(e) => setDisputeReason(e.target.value)}
                                                             placeholder="اكتب سبب طلب الإلغاء أو الشكوى للإدارة..."
-                                                            className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs"
+                                                            className="w-full px-3 py-2 rounded-lg bg-white shadow-sm border border-slate-300 text-xs"
                                                         />
                                                         <div className="flex gap-2">
                                                             <button
@@ -2177,7 +2177,7 @@ export default function SarhRidersOrderPage() {
                                                             <button
                                                                 type="button"
                                                                 onClick={() => { setDisputeOrderId(null); setDisputeReason(''); }}
-                                                                className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs"
+                                                                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs"
                                                             >
                                                                 تراجع
                                                             </button>
@@ -2186,7 +2186,7 @@ export default function SarhRidersOrderPage() {
                                                 ) : (
                                                     <button
                                                         onClick={() => setDisputeOrderId(order._id)}
-                                                        className="text-xs text-amber-400 hover:underline"
+                                                        className="text-xs text-orange-600 hover:underline"
                                                     >
                                                         ⚠️ طلب إلغاء أو رفع شكوى للإدارة
                                                     </button>
@@ -2197,7 +2197,7 @@ export default function SarhRidersOrderPage() {
                                         {order.status === 'pending' && (
                                             <div className="pt-1 space-y-2">
                                                 <div className="flex items-center gap-2">
-                                                    <span className="text-xs text-amber-300 font-bold flex items-center gap-1">
+                                                    <span className="text-xs text-orange-600 font-bold flex items-center gap-1">
                                                         <Flame className="w-3.5 h-3.5" /> Boost:
                                                     </span>
                                                     {[5, 10, 20].map((inc) => (
@@ -2205,7 +2205,7 @@ export default function SarhRidersOrderPage() {
                                                             key={inc}
                                                             disabled={busyOrderId === order._id}
                                                             onClick={() => handleBoost(order.trackingToken, order.deliveryFee + inc, order._id)}
-                                                            className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold"
+                                                            className="px-2.5 py-1 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold"
                                                         >
                                                             +{inc} ج.م
                                                         </button>
@@ -2214,7 +2214,7 @@ export default function SarhRidersOrderPage() {
                                                 <button
                                                     disabled={busyOrderId === order._id}
                                                     onClick={() => handleCancelOrder(order._id)}
-                                                    className="text-xs text-red-400 hover:text-red-300 flex items-center gap-1"
+                                                    className="text-xs text-red-600 hover:text-red-600 flex items-center gap-1"
                                                 >
                                                     <XCircle className="w-3.5 h-3.5" /> إلغاء الطلب
                                                 </button>
@@ -2230,30 +2230,30 @@ export default function SarhRidersOrderPage() {
                     <button
                         type="button"
                         onClick={() => setShowSuggestPlace((v) => !v)}
-                        className="text-xs text-slate-400 hover:text-amber-300 underline"
+                        className="text-xs text-slate-500 hover:text-orange-600 underline"
                     >
                         📍 اقترح مكان جديد أو بلّغ عن موقع غلط على خريطة أسوان
                     </button>
                     {showSuggestPlace && (
-                        <form onSubmit={handleSuggestPlaceSubmit} className="mt-3 text-right bg-slate-900 border border-amber-500/30 rounded-2xl p-4 space-y-2.5">
-                            <div className="text-xs font-bold text-amber-300">📍 ساعدنا نطوّر خريطة أسوان:</div>
+                        <form onSubmit={handleSuggestPlaceSubmit} className="mt-3 text-right bg-white shadow-sm border border-amber-500/30 rounded-2xl p-4 space-y-2.5">
+                            <div className="text-xs font-bold text-orange-600">📍 ساعدنا نطوّر خريطة أسوان:</div>
                             <input
                                 required
                                 value={suggestName}
                                 onChange={(e) => setSuggestName(e.target.value)}
                                 placeholder="اسم المكان / الشارع / المحل *"
-                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
                             />
                             <input
                                 value={suggestNote}
                                 onChange={(e) => setSuggestNote(e.target.value)}
                                 placeholder="ملاحظة أو وصف قريب (أو الصق رابط خرائط)"
-                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
                             />
                             <button
                                 type="submit"
                                 disabled={suggestBusy}
-                                className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs"
+                                className="w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-xs"
                             >
                                 {suggestBusy ? 'جاري الإرسال...' : 'إرسال الاقتراح / الملاحظة ✅'}
                             </button>
@@ -2270,15 +2270,15 @@ export default function SarhRidersOrderPage() {
             )}
 
             {/* Native Frosted-Glass Bottom Navigation Bar */}
-            <nav className="fixed bottom-0 inset-x-0 z-40 go-glass border-t border-slate-800/90 px-3 py-2 shadow-2xl">
+            <nav className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-3 py-2 shadow-2xl">
                 <div className={`max-w-lg mx-auto grid ${merchants.length > 0 ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
                     <button
                         type="button"
                         onClick={() => { playGoSfx('tap'); setActiveTab('new'); }}
                         className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
                             activeTab === 'new'
-                                ? 'bg-amber-500/15 text-amber-400 font-black'
-                                : 'text-slate-400 hover:text-slate-200 font-medium'
+                                ? 'bg-amber-500/15 text-orange-600 font-black'
+                                : 'text-slate-500 hover:text-slate-800 font-medium'
                         }`}
                     >
                         <PlusCircle className="w-5 h-5" />
@@ -2290,8 +2290,8 @@ export default function SarhRidersOrderPage() {
                             onClick={() => { playGoSfx('tap'); setActiveTab('merchants'); }}
                             className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
                                 activeTab === 'merchants'
-                                    ? 'bg-emerald-500/15 text-emerald-400 font-black'
-                                    : 'text-slate-400 hover:text-slate-200 font-medium'
+                                    ? 'bg-emerald-500/15 text-emerald-600 font-black'
+                                    : 'text-slate-500 hover:text-slate-800 font-medium'
                             }`}
                         >
                             <Store className="w-5 h-5" />
@@ -2303,14 +2303,14 @@ export default function SarhRidersOrderPage() {
                         onClick={() => { playGoSfx('tap'); setActiveTab('orders'); }}
                         className={`relative py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
                             activeTab === 'orders'
-                                ? 'bg-amber-500/15 text-amber-400 font-black'
-                                : 'text-slate-400 hover:text-slate-200 font-medium'
+                                ? 'bg-amber-500/15 text-orange-600 font-black'
+                                : 'text-slate-500 hover:text-slate-800 font-medium'
                         }`}
                     >
                         <Clock className="w-5 h-5" />
                         <span className="text-[11px]">طلباتي</span>
                         {orders.length > 0 && (
-                            <span className="absolute top-1 left-1/4 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black flex items-center justify-center">
+                            <span className="absolute top-1 left-1/4 min-w-[18px] h-[18px] px-1 rounded-full bg-orange-500 hover:bg-orange-600 text-white text-[10px] font-black flex items-center justify-center">
                                 {orders.length}
                             </span>
                         )}
