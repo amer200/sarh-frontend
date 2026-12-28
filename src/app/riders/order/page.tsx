@@ -569,16 +569,16 @@ export default function SarhRidersOrderPage() {
         }
     };
 
-    // Load public merchants when switching to merchants tab
+    // Load public merchants on mount and whenever switching to merchants tab
     useEffect(() => {
-        if (activeTab !== 'merchants') return;
+        if (activeTab !== 'merchants' && merchants.length > 0) return;
         customerFetch('/public/merchants', {}, null)
             .then((d) => {
                 setMerchants(d.merchants || []);
                 if (typeof d.freeOnlineRiders === 'number') setFreeOnlineRiders(d.freeOnlineRiders);
             })
             .catch(() => {});
-    }, [activeTab, customerFetch]);
+    }, [activeTab, customerFetch, merchants.length]);
 
     // Estimate delivery fee from selected merchant coords to customer dropoff coords
     useEffect(() => {
