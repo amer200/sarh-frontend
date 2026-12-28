@@ -117,6 +117,8 @@ export default function SarhRidersOrderPage() {
         menu: Array<{ name: string; price: number; category: string; isAvailable: boolean }>;
     }>>([]);
     const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>(null);
+    const [menuSearch, setMenuSearch] = useState('');
+    const [menuCategory, setMenuCategory] = useState('الكل');
     const [freeOnlineRiders, setFreeOnlineRiders] = useState<number | null>(null);
     const [cart, setCart] = useState<Record<string, { name: string; price: number; qty: number }>>({});
     const [freeTextOrder, setFreeTextOrder] = useState('');
@@ -1162,44 +1164,135 @@ export default function SarhRidersOrderPage() {
                                         </button>
                                     </div>
 
-                                    {m.menu && m.menu.length > 0 && (
-                                        <div className="space-y-2">
-                                            <div className="text-xs font-bold text-emerald-400">المنيو:</div>
-                                            {m.menu.filter((it) => it.isAvailable !== false).map((it, idx) => {
-                                                const qty = cart[it.name]?.qty || 0;
-                                                return (
-                                                    <div key={idx} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs">
-                                                        <div>
-                                                            <div className="font-bold text-white">{it.name}</div>
-                                                            <div className="text-emerald-400 font-bold">{it.price} ج.م</div>
-                                                        </div>
-                                                        <div className="flex items-center gap-2">
-                                                            {qty > 0 && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setCart((prev) => ({ ...prev, [it.name]: { name: it.name, price: it.price, qty: Math.max(0, qty - 1) } }))}
-                                                                    className="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold"
-                                                                >
-                                                                    -
-                                                                </button>
-                                                            )}
-                                                            {qty > 0 && <span className="font-bold w-4 text-center">{qty}</span>}
+                                    {m.menu && m.menu.length > 0 && (() => {
+                                        const normAr = (s: string) =>
+                                            String(s || '').trim().toLowerCase()
+                                                .replace(/[\u064B-\u065F\u0670]/g, '')
+                                                .replace(/[أإآ]/g, 'ا')
+                                                .replace(/ة/g, 'ه')
+                                                .replace(/ى/g, 'ي');
+                                        const availItems = m.menu.filter((it) => it.isAvailable !== false);
+                                        const categories = Array.from(new Set(availItems.map((it) => it.category || 'عام')));
+                                        const q = normAr(menuSearch);
+                                        const filtered = availItems.filter((it) => {
+                                            const catMatch = menuCategory === 'الكل' || (it.category || 'عام') === menuCategory;
+                                            const qMatch = !q || normAr(it.name).includes(q) || normAr(it.category || '').includes(q);
+                                            return catMatch && qMatch;
+                                        });
+                                        const grouped = filtered.reduce<Record<string, typeof filtered>>((acc, it) => {
+                                            const c = it.category || 'عام';
+                                            if (!acc[c]) acc[c] = [];
+                                            acc[c].push(it);
+                                            return acc;
+                                        }, {});
+                                        return (
+                                            <div className="space-y-3">
+                                                <div className="sticky top-0 z-10 bg-slate-900/95 backdrop-blur py-2 space-y-2 border-b border-slate-800/80">
+                                                    <div className="relative">
+                                                        <input
+                                                            value={menuSearch}
+                                                            onChange={(e) => setMenuSearch(e.target.value)}
+                                                            placeholder={`🔍 ابحث في منيو ${m.name} (${availItems.length} صنف)...`}
+                                                            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 text-xs text-white focus:outline-none"
+                                                        />
+                                                        {menuSearch && (
                                                             <button
                                                                 type="button"
-                                                                onClick={() => {
-                                                                    playGoSfx('tap');
-                                                                    setCart((prev) => ({ ...prev, [it.name]: { name: it.name, price: it.price, qty: qty + 1 } }));
-                                                                }}
-                                                                className="w-7 h-7 rounded-lg bg-emerald-500 text-slate-950 font-black"
+                                                                onClick={() => setMenuSearch('')}
+                                                                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs px-1.5"
                                                             >
-                                                                +
+                                                                ✕
                                                             </button>
-                                                        </div>
+                                                        )}
                                                     </div>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
+                                                    {categories.length > 1 && (
+                                                        <div className="flex gap-1.5 overflow-x-auto pb-1">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setMenuCategory('الكل')}
+                                                                className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 transition ${
+                                                                    menuCategory === 'الكل'
+                                                                        ? 'bg-emerald-500 text-slate-950'
+                                                                        : 'bg-slate-950 border border-slate-800 text-slate-300'
+                                                                }`}
+                                                            >
+                                                                الكل ({availItems.length})
+                                                            </button>
+                                                            {categories.map((cat) => (
+                                                                <button
+                                                                    key={cat}
+                                                                    type="button"
+                                                                    onClick={() => setMenuCategory(cat)}
+                                                                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 transition ${
+                                                                        menuCategory === cat
+                                                                            ? 'bg-emerald-500 text-slate-950'
+                                                                            : 'bg-slate-950 border border-slate-800 text-slate-300'
+                                                                    }`}
+                                                                >
+                                                                    {cat}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {filtered.length === 0 ? (
+                                                    <div className="text-center py-6 text-xs text-slate-400">
+                                                        لا توجد أصناف مطابقة لبحثك — جرّب كلمة أخرى.
+                                                    </div>
+                                                ) : (
+                                                    <div className="space-y-4 max-h-[55vh] overflow-y-auto pl-0.5">
+                                                        {Object.entries(grouped).map(([catName, items]) => (
+                                                            <div key={catName} className="space-y-1.5">
+                                                                <div className="text-[11px] font-black text-amber-400 px-1 flex items-center justify-between">
+                                                                    <span>🍽️ {catName}</span>
+                                                                    <span className="text-slate-500 font-normal">{items.length} صنف</span>
+                                                                </div>
+                                                                {items.map((it, idx) => {
+                                                                    const qty = cart[it.name]?.qty || 0;
+                                                                    return (
+                                                                        <div
+                                                                            key={`${catName}-${idx}`}
+                                                                            className={`flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border text-xs transition ${
+                                                                                qty > 0 ? 'border-emerald-500/60 bg-emerald-500/5' : 'border-slate-800'
+                                                                            }`}
+                                                                        >
+                                                                            <div className="min-w-0 pl-2">
+                                                                                <div className="font-bold text-white leading-snug">{it.name}</div>
+                                                                                <div className="text-emerald-400 font-black mt-0.5">{it.price} ج.م</div>
+                                                                            </div>
+                                                                            <div className="flex items-center gap-2 shrink-0">
+                                                                                {qty > 0 && (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => setCart((prev) => ({ ...prev, [it.name]: { name: it.name, price: it.price, qty: Math.max(0, qty - 1) } }))}
+                                                                                        className="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold"
+                                                                                    >
+                                                                                        -
+                                                                                    </button>
+                                                                                )}
+                                                                                {qty > 0 && <span className="font-black w-4 text-center text-emerald-300">{qty}</span>}
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        playGoSfx('tap');
+                                                                                        setCart((prev) => ({ ...prev, [it.name]: { name: it.name, price: it.price, qty: qty + 1 } }));
+                                                                                    }}
+                                                                                    className="w-7 h-7 rounded-lg bg-emerald-500 text-slate-950 font-black"
+                                                                                >
+                                                                                    +
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })()}
 
                                     <textarea
                                         value={freeTextOrder}

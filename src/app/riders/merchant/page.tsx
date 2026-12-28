@@ -91,6 +91,8 @@ export default function SarhGoMerchantPage() {
     const [itemName, setItemName] = useState('');
     const [itemPrice, setItemPrice] = useState('');
     const [itemCategory, setItemCategory] = useState('رئيسي');
+    const [menuSearch, setMenuSearch] = useState('');
+    const [menuCategoryFilter, setMenuCategoryFilter] = useState('الكل');
     const [instapayInput, setInstapayInput] = useState('');
     const [walletInput, setWalletInput] = useState('');
     const [zoomImage, setZoomImage] = useState<string | null>(null);
@@ -1428,48 +1430,106 @@ export default function SarhGoMerchantPage() {
                             </button>
                         </form>
 
-                        <div className="space-y-2">
-                            {(merchant.menu || []).map((m, idx) => {
-                                const avail = m.isAvailable !== false;
-                                return (
-                                    <div
-                                        key={idx}
-                                        className={`bg-slate-900 border rounded-xl p-3 flex items-center justify-between gap-2 text-xs ${
-                                            avail ? 'border-slate-800' : 'border-red-500/30 opacity-70'
-                                        }`}
-                                    >
-                                        <div className="min-w-0">
-                                            <div className={`font-bold text-sm truncate ${avail ? 'text-white' : 'line-through text-slate-400'}`}>
-                                                {m.name}
-                                            </div>
-                                            <div className="text-[11px] text-slate-400">
-                                                {m.category} • <span className="text-emerald-400 font-bold">{m.price} ج.م</span>
-                                            </div>
+                        {(() => {
+                            const normAr = (s: string) =>
+                                String(s || '').trim().toLowerCase()
+                                    .replace(/[\u064B-\u065F\u0670]/g, '')
+                                    .replace(/[أإآ]/g, 'ا')
+                                    .replace(/ة/g, 'ه')
+                                    .replace(/ى/g, 'ي');
+                            const allIndexed = (merchant.menu || []).map((m, idx) => ({ m, idx }));
+                            const cats = Array.from(new Set(allIndexed.map(({ m }) => m.category || 'عام')));
+                            const q = normAr(menuSearch);
+                            const filtered = allIndexed.filter(({ m }) => {
+                                const catOk = menuCategoryFilter === 'الكل' || (m.category || 'عام') === menuCategoryFilter;
+                                const qOk = !q || normAr(m.name).includes(q) || normAr(m.category || '').includes(q);
+                                return catOk && qOk;
+                            });
+                            return (
+                                <div className="space-y-3">
+                                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+                                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                                            <span>عرض <strong className="text-white">{filtered.length}</strong> من {allIndexed.length} صنف</span>
+                                            <span>الأقسام: {cats.length}</span>
                                         </div>
-                                        <div className="flex items-center gap-2 shrink-0">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleToggleMenuItem(idx)}
-                                                className={`px-3 py-1.5 rounded-lg font-black text-[11px] transition ${
-                                                    avail
-                                                        ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
-                                                        : 'bg-red-500/20 border border-red-500/40 text-red-300'
-                                                }`}
-                                            >
-                                                {avail ? 'متاح ✅' : 'خلصان ❌'}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteMenuItem(idx)}
-                                                className="p-1.5 rounded-lg bg-slate-800 text-red-400"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </div>
+                                        <input
+                                            value={menuSearch}
+                                            onChange={(e) => setMenuSearch(e.target.value)}
+                                            placeholder="🔍 ابحث عن صنف لإيقافه أو تفعيله بسرعة..."
+                                            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                        />
+                                        {cats.length > 1 && (
+                                            <div className="flex gap-1.5 overflow-x-auto pb-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setMenuCategoryFilter('الكل')}
+                                                    className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${
+                                                        menuCategoryFilter === 'الكل' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 border border-slate-800 text-slate-300'
+                                                    }`}
+                                                >
+                                                    الكل
+                                                </button>
+                                                {cats.map((c) => (
+                                                    <button
+                                                        key={c}
+                                                        type="button"
+                                                        onClick={() => setMenuCategoryFilter(c)}
+                                                        className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${
+                                                            menuCategoryFilter === c ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 border border-slate-800 text-slate-300'
+                                                        }`}
+                                                    >
+                                                        {c}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
-                                );
-                            })}
-                        </div>
+
+                                    <div className="space-y-2">
+                                        {filtered.map(({ m, idx }) => {
+                                            const avail = m.isAvailable !== false;
+                                            return (
+                                                <div
+                                                    key={idx}
+                                                    className={`bg-slate-900 border rounded-xl p-3 flex items-center justify-between gap-2 text-xs ${
+                                                        avail ? 'border-slate-800' : 'border-red-500/30 opacity-70'
+                                                    }`}
+                                                >
+                                                    <div className="min-w-0">
+                                                        <div className={`font-bold text-sm truncate ${avail ? 'text-white' : 'line-through text-slate-400'}`}>
+                                                            {m.name}
+                                                        </div>
+                                                        <div className="text-[11px] text-slate-400">
+                                                            {m.category} • <span className="text-emerald-400 font-bold">{m.price} ج.م</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-2 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleToggleMenuItem(idx)}
+                                                            className={`px-3 py-1.5 rounded-lg font-black text-[11px] transition ${
+                                                                avail
+                                                                    ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
+                                                                    : 'bg-red-500/20 border border-red-500/40 text-red-300'
+                                                            }`}
+                                                        >
+                                                            {avail ? 'متاح ✅' : 'خلصان ❌'}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDeleteMenuItem(idx)}
+                                                            className="p-1.5 rounded-lg bg-slate-800 text-red-400"
+                                                        >
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            );
+                        })()}
                     </div>
                 )}
             </main>
