@@ -57,7 +57,10 @@ interface MerchantOrder {
     paymentMethod?: string;
     paymentReference?: string;
     paymentProofImage?: string;
-    merchantStatus: 'none' | 'pending_merchant' | 'awaiting_payment' | 'payment_submitted' | 'preparing' | 'ready' | 'rejected';
+    merchantStatus: 'none' | 'pending_merchant' | 'awaiting_customer_approval' | 'awaiting_payment' | 'payment_submitted' | 'preparing' | 'ready' | 'rejected';
+    merchantRejectionReason?: string;
+    merchantProposalNote?: string;
+    proposedOrderAmount?: number | null;
     status: string;
     prepMinutes?: number;
     dispatchAt?: string | null;
@@ -92,6 +95,11 @@ export default function SarhGoMerchantPage() {
     const [walletInput, setWalletInput] = useState('');
     const [zoomImage, setZoomImage] = useState<string | null>(null);
     const [mutedCallIds, setMutedCallIds] = useState<string[]>([]);
+    const [rejectOrderTarget, setRejectOrderTarget] = useState<MerchantOrder | null>(null);
+    const [rejectReasonInput, setRejectReasonInput] = useState('');
+    const [proposeOrderTarget, setProposeOrderTarget] = useState<MerchantOrder | null>(null);
+    const [proposeAmountInput, setProposeAmountInput] = useState('');
+    const [proposeNoteInput, setProposeNoteInput] = useState('');
     const paymentInitRef = useRef(false);
 
     const seenPendingRef = useRef<Set<string>>(new Set());
@@ -348,8 +356,9 @@ export default function SarhGoMerchantPage() {
 
     const handleAction = async (
         orderId: string,
-        action: 'accept_prepare' | 'request_payment' | 'confirm_payment_prepare' | 'ready_for_rider' | 'reject' | 'self_deliver' | 'self_delivered',
-        prepMinutes?: number
+        action: 'accept_prepare' | 'request_payment' | 'confirm_payment_prepare' | 'ready_for_rider' | 'reject' | 'propose_change' | 'self_deliver' | 'self_delivered',
+        prepMinutes?: number,
+        extra?: { reason?: string; note?: string; proposedOrderAmount?: number }
     ) => {
         setBusyId(orderId);
         setErrorMsg(null);
@@ -357,11 +366,17 @@ export default function SarhGoMerchantPage() {
             playGoSfx(action === 'reject' ? 'tap' : 'success');
             await mFetch(`/merchant/orders/${orderId}/action`, {
                 method: 'PATCH',
-                body: JSON.stringify({ action, ...(prepMinutes ? { prepMinutes } : {}) })
+                body: JSON.stringify({
+                    action,
+                    ...(prepMinutes ? { prepMinutes } : {}),
+                    ...(extra || {})
+                })
             });
             setSuccessMsg(
                 action === 'ready_for_rider'
                     ? 'تم طرح الطلب لكل طيّاري أسوان بشارة «جاهز للاستلام فوراً»! 🏍️'
+                    : action === 'propose_change'
+                    ? 'تم إرسال تعديل السعر/الملاحظة للعميل وبانتظار موافقته 📩'
                     : action === 'request_payment'
                         ? 'تم إرسال طلب التحويل للعميل — سيصلك السكرين شوت خلال دقائق 💳'
                         : action === 'confirm_payment_prepare'
@@ -547,11 +562,28 @@ export default function SarhGoMerchantPage() {
                                     </button>
                                 </div>
                             )}
+                            <button
+                                type="button"
+                                disabled={busyId === incomingCallOrder._id}
+                                onClick={() => {
+                                    setMutedCallIds((prev) => [...prev, incomingCallOrder._id]);
+                                    setProposeOrderTarget(incomingCallOrder);
+                                    setProposeAmountInput(String(incomingCallOrder.orderAmount || ''));
+                                    setProposeNoteInput('');
+                                }}
+                                className="w-full py-2.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-200 font-bold text-xs active:scale-95 transition"
+                            >
+                                ✏️ تعديل السعر / إرسال ملاحظة للعميل
+                            </button>
                             <div className="grid grid-cols-2 gap-2.5">
                                 <button
                                     type="button"
                                     disabled={busyId === incomingCallOrder._id}
-                                    onClick={() => handleAction(incomingCallOrder._id, 'reject')}
+                                    onClick={() => {
+                                        setMutedCallIds((prev) => [...prev, incomingCallOrder._id]);
+                                        setRejectOrderTarget(incomingCallOrder);
+                                        setRejectReasonInput('');
+                                    }}
                                     className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-xs active:scale-95 transition"
                                 >
                                     ❌ اعتذار
@@ -564,6 +596,105 @@ export default function SarhGoMerchantPage() {
                                     🔇 كتم الرنة
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {rejectOrderTarget && (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-red-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-red-300">❌ الاعتذار عن الطلب #{rejectOrderTarget.orderCode || rejectOrderTarget._id.slice(-4).toUpperCase()}</h3>
+                        <p className="text-xs text-slate-400">اكتب سبب الاعتذار (اختياري) ليصل للعميل بوضوح:</p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {['الصنف غير متوفر حالياً', 'ضغط شديد في المطبخ', 'المطعم يغلق الآن'].map((preset) => (
+                                <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() => setRejectReasonInput(preset)}
+                                    className="px-2.5 py-1 rounded-full bg-slate-800 text-[11px] text-slate-200 hover:bg-slate-700"
+                                >
+                                    {preset}
+                                </button>
+                            ))}
+                        </div>
+                        <input
+                            value={rejectReasonInput}
+                            onChange={(e) => setRejectReasonInput(e.target.value)}
+                            placeholder="سبب الاعتذار (اختياري)..."
+                            className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                disabled={busyId === rejectOrderTarget._id}
+                                onClick={async () => {
+                                    const id = rejectOrderTarget._id;
+                                    setRejectOrderTarget(null);
+                                    await handleAction(id, 'reject', undefined, { reason: rejectReasonInput });
+                                }}
+                                className="py-2.5 rounded-xl bg-red-600 text-white font-black text-xs"
+                            >
+                                تأكيد الاعتذار
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setRejectOrderTarget(null)}
+                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                            >
+                                تراجع
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {proposeOrderTarget && (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-blue-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-blue-300">✏️ تعديل السعر / ملاحظة للعميل</h3>
+                        <div className="space-y-2">
+                            <label className="text-xs text-slate-400 block">السعر الجديد للطلب (ج.م)</label>
+                            <input
+                                type="number"
+                                min={0}
+                                value={proposeAmountInput}
+                                onChange={(e) => setProposeAmountInput(e.target.value)}
+                                placeholder="مثال: 95"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-emerald-400"
+                            />
+                            <label className="text-xs text-slate-400 block">ملاحظة للعميل (مثال: تعديل سعر أو بديل متاح)</label>
+                            <textarea
+                                rows={2}
+                                value={proposeNoteInput}
+                                onChange={(e) => setProposeNoteInput(e.target.value)}
+                                placeholder="اكتب رسالتك للعميل..."
+                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                disabled={busyId === proposeOrderTarget._id}
+                                onClick={async () => {
+                                    const id = proposeOrderTarget._id;
+                                    setProposeOrderTarget(null);
+                                    await handleAction(id, 'propose_change', 15, {
+                                        proposedOrderAmount: proposeAmountInput !== '' ? Number(proposeAmountInput) : undefined,
+                                        note: proposeNoteInput
+                                    });
+                                }}
+                                className="py-2.5 rounded-xl bg-blue-500 text-slate-950 font-black text-xs"
+                            >
+                                إرسال للعميل
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setProposeOrderTarget(null)}
+                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                            >
+                                إلغاء
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -1015,11 +1146,28 @@ export default function SarhGoMerchantPage() {
                                     </button>
                                 </div>
                             )}
+                            <button
+                                type="button"
+                                disabled={busyId === incomingCallOrder._id}
+                                onClick={() => {
+                                    setMutedCallIds((prev) => [...prev, incomingCallOrder._id]);
+                                    setProposeOrderTarget(incomingCallOrder);
+                                    setProposeAmountInput(String(incomingCallOrder.orderAmount || ''));
+                                    setProposeNoteInput('');
+                                }}
+                                className="w-full py-2.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-200 font-bold text-xs active:scale-95 transition"
+                            >
+                                ✏️ تعديل السعر / إرسال ملاحظة للعميل
+                            </button>
                             <div className="grid grid-cols-2 gap-2.5">
                                 <button
                                     type="button"
                                     disabled={busyId === incomingCallOrder._id}
-                                    onClick={() => handleAction(incomingCallOrder._id, 'reject')}
+                                    onClick={() => {
+                                        setMutedCallIds((prev) => [...prev, incomingCallOrder._id]);
+                                        setRejectOrderTarget(incomingCallOrder);
+                                        setRejectReasonInput('');
+                                    }}
                                     className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-xs active:scale-95 transition"
                                 >
                                     ❌ اعتذار
@@ -1032,6 +1180,105 @@ export default function SarhGoMerchantPage() {
                                     🔇 كتم الرنة
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {rejectOrderTarget && (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-red-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-red-300">❌ الاعتذار عن الطلب #{rejectOrderTarget.orderCode || rejectOrderTarget._id.slice(-4).toUpperCase()}</h3>
+                        <p className="text-xs text-slate-400">اكتب سبب الاعتذار (اختياري) ليصل للعميل بوضوح:</p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {['الصنف غير متوفر حالياً', 'ضغط شديد في المطبخ', 'المطعم يغلق الآن'].map((preset) => (
+                                <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() => setRejectReasonInput(preset)}
+                                    className="px-2.5 py-1 rounded-full bg-slate-800 text-[11px] text-slate-200 hover:bg-slate-700"
+                                >
+                                    {preset}
+                                </button>
+                            ))}
+                        </div>
+                        <input
+                            value={rejectReasonInput}
+                            onChange={(e) => setRejectReasonInput(e.target.value)}
+                            placeholder="سبب الاعتذار (اختياري)..."
+                            className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                disabled={busyId === rejectOrderTarget._id}
+                                onClick={async () => {
+                                    const id = rejectOrderTarget._id;
+                                    setRejectOrderTarget(null);
+                                    await handleAction(id, 'reject', undefined, { reason: rejectReasonInput });
+                                }}
+                                className="py-2.5 rounded-xl bg-red-600 text-white font-black text-xs"
+                            >
+                                تأكيد الاعتذار
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setRejectOrderTarget(null)}
+                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                            >
+                                تراجع
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {proposeOrderTarget && (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-blue-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-blue-300">✏️ تعديل السعر / ملاحظة للعميل</h3>
+                        <div className="space-y-2">
+                            <label className="text-xs text-slate-400 block">السعر الجديد للطلب (ج.م)</label>
+                            <input
+                                type="number"
+                                min={0}
+                                value={proposeAmountInput}
+                                onChange={(e) => setProposeAmountInput(e.target.value)}
+                                placeholder="مثال: 95"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-emerald-400"
+                            />
+                            <label className="text-xs text-slate-400 block">ملاحظة للعميل (مثال: تعديل سعر أو بديل متاح)</label>
+                            <textarea
+                                rows={2}
+                                value={proposeNoteInput}
+                                onChange={(e) => setProposeNoteInput(e.target.value)}
+                                placeholder="اكتب رسالتك للعميل..."
+                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                disabled={busyId === proposeOrderTarget._id}
+                                onClick={async () => {
+                                    const id = proposeOrderTarget._id;
+                                    setProposeOrderTarget(null);
+                                    await handleAction(id, 'propose_change', 15, {
+                                        proposedOrderAmount: proposeAmountInput !== '' ? Number(proposeAmountInput) : undefined,
+                                        note: proposeNoteInput
+                                    });
+                                }}
+                                className="py-2.5 rounded-xl bg-blue-500 text-slate-950 font-black text-xs"
+                            >
+                                إرسال للعميل
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setProposeOrderTarget(null)}
+                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                            >
+                                إلغاء
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -1279,11 +1526,28 @@ export default function SarhGoMerchantPage() {
                                     </button>
                                 </div>
                             )}
+                            <button
+                                type="button"
+                                disabled={busyId === incomingCallOrder._id}
+                                onClick={() => {
+                                    setMutedCallIds((prev) => [...prev, incomingCallOrder._id]);
+                                    setProposeOrderTarget(incomingCallOrder);
+                                    setProposeAmountInput(String(incomingCallOrder.orderAmount || ''));
+                                    setProposeNoteInput('');
+                                }}
+                                className="w-full py-2.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-200 font-bold text-xs active:scale-95 transition"
+                            >
+                                ✏️ تعديل السعر / إرسال ملاحظة للعميل
+                            </button>
                             <div className="grid grid-cols-2 gap-2.5">
                                 <button
                                     type="button"
                                     disabled={busyId === incomingCallOrder._id}
-                                    onClick={() => handleAction(incomingCallOrder._id, 'reject')}
+                                    onClick={() => {
+                                        setMutedCallIds((prev) => [...prev, incomingCallOrder._id]);
+                                        setRejectOrderTarget(incomingCallOrder);
+                                        setRejectReasonInput('');
+                                    }}
                                     className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-xs active:scale-95 transition"
                                 >
                                     ❌ اعتذار
@@ -1296,6 +1560,105 @@ export default function SarhGoMerchantPage() {
                                     🔇 كتم الرنة
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {rejectOrderTarget && (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-red-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-red-300">❌ الاعتذار عن الطلب #{rejectOrderTarget.orderCode || rejectOrderTarget._id.slice(-4).toUpperCase()}</h3>
+                        <p className="text-xs text-slate-400">اكتب سبب الاعتذار (اختياري) ليصل للعميل بوضوح:</p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {['الصنف غير متوفر حالياً', 'ضغط شديد في المطبخ', 'المطعم يغلق الآن'].map((preset) => (
+                                <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() => setRejectReasonInput(preset)}
+                                    className="px-2.5 py-1 rounded-full bg-slate-800 text-[11px] text-slate-200 hover:bg-slate-700"
+                                >
+                                    {preset}
+                                </button>
+                            ))}
+                        </div>
+                        <input
+                            value={rejectReasonInput}
+                            onChange={(e) => setRejectReasonInput(e.target.value)}
+                            placeholder="سبب الاعتذار (اختياري)..."
+                            className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                disabled={busyId === rejectOrderTarget._id}
+                                onClick={async () => {
+                                    const id = rejectOrderTarget._id;
+                                    setRejectOrderTarget(null);
+                                    await handleAction(id, 'reject', undefined, { reason: rejectReasonInput });
+                                }}
+                                className="py-2.5 rounded-xl bg-red-600 text-white font-black text-xs"
+                            >
+                                تأكيد الاعتذار
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setRejectOrderTarget(null)}
+                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                            >
+                                تراجع
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {proposeOrderTarget && (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-blue-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-blue-300">✏️ تعديل السعر / ملاحظة للعميل</h3>
+                        <div className="space-y-2">
+                            <label className="text-xs text-slate-400 block">السعر الجديد للطلب (ج.م)</label>
+                            <input
+                                type="number"
+                                min={0}
+                                value={proposeAmountInput}
+                                onChange={(e) => setProposeAmountInput(e.target.value)}
+                                placeholder="مثال: 95"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-emerald-400"
+                            />
+                            <label className="text-xs text-slate-400 block">ملاحظة للعميل (مثال: تعديل سعر أو بديل متاح)</label>
+                            <textarea
+                                rows={2}
+                                value={proposeNoteInput}
+                                onChange={(e) => setProposeNoteInput(e.target.value)}
+                                placeholder="اكتب رسالتك للعميل..."
+                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                disabled={busyId === proposeOrderTarget._id}
+                                onClick={async () => {
+                                    const id = proposeOrderTarget._id;
+                                    setProposeOrderTarget(null);
+                                    await handleAction(id, 'propose_change', 15, {
+                                        proposedOrderAmount: proposeAmountInput !== '' ? Number(proposeAmountInput) : undefined,
+                                        note: proposeNoteInput
+                                    });
+                                }}
+                                className="py-2.5 rounded-xl bg-blue-500 text-slate-950 font-black text-xs"
+                            >
+                                إرسال للعميل
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setProposeOrderTarget(null)}
+                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                            >
+                                إلغاء
+                            </button>
                         </div>
                     </div>
                 </div>

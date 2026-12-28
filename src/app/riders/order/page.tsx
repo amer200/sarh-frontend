@@ -74,7 +74,10 @@ interface CustomerOrderItem {
     deliveryFee: number;
     orderAmount: number;
     boostCount: number;
-    merchantStatus?: 'none' | 'pending_merchant' | 'awaiting_payment' | 'payment_submitted' | 'preparing' | 'ready' | 'rejected';
+    merchantStatus?: 'none' | 'pending_merchant' | 'awaiting_customer_approval' | 'awaiting_payment' | 'payment_submitted' | 'preparing' | 'ready' | 'rejected';
+    merchantRejectionReason?: string;
+    merchantProposalNote?: string;
+    proposedOrderAmount?: number | null;
     prepMinutes?: number;
     riderArrivedAt?: string | null;
     selfDeliveredByMerchant?: boolean;
@@ -244,6 +247,23 @@ export default function SarhRidersOrderPage() {
     const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
+    const [liveToast, setLiveToast] = useState<string | null>(null);
+
+    const notifyCustomerLive = useCallback((message: string, sfx: 'accept' | 'success' | 'tap' = 'accept') => {
+        playGoSfx(sfx);
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate([220, 100, 220]);
+        }
+        setLiveToast(message);
+        setTimeout(() => setLiveToast((cur) => (cur === message ? null : cur)), 7000);
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            try {
+                new Notification('صَرْح جو — SARH Go', { body: message, icon: '/icon.png' });
+            } catch {
+                // ignore
+            }
+        }
+    }, []);
 
     // Aswan place autocomplete suggestions
     const [pickupSuggestions, setPickupSuggestions] = useState<AswanPlace[]>([]);
@@ -360,17 +380,35 @@ export default function SarhRidersOrderPage() {
             const nextOrders: CustomerOrderItem[] = ordersRes.orders || [];
             if (prevOrderStatusesRef.current.size > 0) {
                 for (const o of nextOrders) {
-                    const prevSt = prevOrderStatusesRef.current.get(o._id);
-                    if (prevSt === 'pending' && o.status === 'accepted') {
-                        playGoSfx('accept');
-                    } else if (prevSt && prevSt !== 'delivered' && o.status === 'delivered') {
-                        playGoSfx('success');
-                        triggerMiniConfetti();
+                    const nextKey = `${o.status}|${o.merchantStatus || ''}|${o.riderArrivedAt ? 'arrived' : ''}`;
+                    const prevKey = prevOrderStatusesRef.current.get(o._id);
+                    if (prevKey && prevKey !== nextKey) {
+                        const mName = o.merchantId?.name || 'المطعم';
+                        if (o.merchantStatus === 'rejected') {
+                            notifyCustomerLive(`❌ اعتذر مطعم ${mName} عن طلبك${o.merchantRejectionReason ? `: ${o.merchantRejectionReason}` : ''}`, 'tap');
+                        } else if (o.merchantStatus === 'awaiting_customer_approval') {
+                            notifyCustomerLive(`✏️ رد من مطعم ${mName}: يرجى مراجعة تعديل السعر أو الملاحظة والموافقة`, 'accept');
+                        } else if (o.merchantStatus === 'awaiting_payment') {
+                            notifyCustomerLive(`💳 وافق مطعم ${mName} على طلبك! يرجى التحويل ورفع السكرين شوت`, 'accept');
+                        } else if (o.merchantStatus === 'preparing' && !prevKey.includes('|preparing|')) {
+                            notifyCustomerLive(`👨‍🍳 وافق مطعم ${mName} وبدأ تجهيز طلبك الآن!`, 'accept');
+                        } else if (o.status === 'accepted' && !prevKey.startsWith('accepted|')) {
+                            notifyCustomerLive(`🏍️ الكابتن ${o.riderId?.name || ''} قبل طلبك وفي طريقه الآن!`, 'accept');
+                        } else if (o.riderArrivedAt && !prevKey.endsWith('|arrived')) {
+                            notifyCustomerLive(`📍 الكابتن وصل لنقطة الاستلام الآن!`, 'accept');
+                        } else if (o.status === 'picked_up' && !prevKey.startsWith('picked_up|')) {
+                            notifyCustomerLive(`🚀 طلبك في الطريق إليك الآن!`, 'accept');
+                        } else if (o.status === 'delivered' && !prevKey.startsWith('delivered|')) {
+                            notifyCustomerLive(`✅ تم التوصيل بنجاح! شكراً لاستخدامك صَرْح Go`, 'success');
+                            triggerMiniConfetti();
+                        }
                     }
                 }
             }
             const nextMap = new Map<string, string>();
-            for (const o of nextOrders) nextMap.set(o._id, o.status);
+            for (const o of nextOrders) {
+                nextMap.set(o._id, `${o.status}|${o.merchantStatus || ''}|${o.riderArrivedAt ? 'arrived' : ''}`);
+            }
             prevOrderStatusesRef.current = nextMap;
             setOrders(nextOrders);
             try {
@@ -1622,6 +1660,13 @@ export default function SarhRidersOrderPage() {
                                 const isMerchantOrder = !isRide && Boolean(order.merchantStatus && order.merchantStatus !== 'none');
                                 const detailedBanner = (() => {
                                     if (order.status === 'cancelled') {
+                                        if (order.merchantStatus === 'rejected') {
+                                            const mName = order.merchantId?.name || 'المطعم';
+                                            return {
+                                                text: `❌ اعتذر مطعم ${mName} عن تنفيذ الطلب${order.merchantRejectionReason ? ` (${order.merchantRejectionReason})` : ''}`,
+                                                cls: 'bg-red-500/15 border-red-500/35 text-red-300'
+                                            };
+                                        }
                                         return { text: `❌ تم إلغاء ${isRide ? 'المشوار' : 'الطلب'}${order.cancelReason ? ` — ${order.cancelReason}` : ''}`, cls: 'bg-red-500/15 border-red-500/35 text-red-300' };
                                     }
                                     if (order.status === 'delivered') {
@@ -1656,6 +1701,9 @@ export default function SarhRidersOrderPage() {
                                     }
                                     if (order.merchantStatus === 'pending_merchant') {
                                         return { text: '⏳ بانتظار موافقة المطعم على طلبك...', cls: 'bg-amber-500/15 border-amber-500/35 text-amber-200' };
+                                    }
+                                    if (order.merchantStatus === 'awaiting_customer_approval') {
+                                        return { text: '✏️ رد من المطعم: بانتظار موافقتك على التعديل', cls: 'bg-blue-500/20 border-blue-500/50 text-blue-200 animate-pulse' };
                                     }
                                     if (order.merchantStatus === 'awaiting_payment') {
                                         return { text: '💳 المطعم وافق على طلبك! حوّل الآن وارفع سكرين شوت التحويل لبدء التجهيز', cls: 'bg-blue-500/20 border-blue-400/50 text-blue-200' };
@@ -1700,6 +1748,70 @@ export default function SarhRidersOrderPage() {
                                                 {isRide ? 'أجر المشوار:' : 'أجر التوصيل:'} {order.deliveryFee} ج.م
                                             </div>
                                         </div>
+
+                                        {order.merchantStatus === 'awaiting_customer_approval' && order.status === 'pending' && (
+                                            <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/40 space-y-2.5 text-xs">
+                                                <div className="font-black text-blue-300">
+                                                    ✏️ رسالة من مطعم {order.merchantId?.name || ''} بانتظار موافقتك:
+                                                </div>
+                                                {order.merchantProposalNote && (
+                                                    <div className="p-2.5 rounded-lg bg-slate-950/80 text-slate-200 font-bold">
+                                                        «{order.merchantProposalNote}»
+                                                    </div>
+                                                )}
+                                                {typeof order.proposedOrderAmount === 'number' && (
+                                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-emerald-500/30">
+                                                        <span className="text-slate-400">السعر المقترح للطلب:</span>
+                                                        <span className="text-emerald-400 font-black text-sm">{order.proposedOrderAmount} ج.م</span>
+                                                    </div>
+                                                )}
+                                                <div className="grid grid-cols-2 gap-2 pt-1">
+                                                    <button
+                                                        type="button"
+                                                        disabled={busyOrderId === order._id}
+                                                        onClick={async () => {
+                                                            setBusyOrderId(order._id);
+                                                            try {
+                                                                await customerFetch(`/customer/orders/${order._id}/respond-proposal`, {
+                                                                    method: 'PATCH',
+                                                                    body: JSON.stringify({ decision: 'approve' })
+                                                                });
+                                                                notifyCustomerLive('تمت موافقتك وجارٍ تجهيز طلبك ✅', 'success');
+                                                                if (token) await loadCustomerData(token);
+                                                            } catch (err: unknown) {
+                                                                setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال الموافقة');
+                                                            } finally {
+                                                                setBusyOrderId(null);
+                                                            }
+                                                        }}
+                                                        className="py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs"
+                                                    >
+                                                        ✅ موافق — كمّل الطلب
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={busyOrderId === order._id}
+                                                        onClick={async () => {
+                                                            setBusyOrderId(order._id);
+                                                            try {
+                                                                await customerFetch(`/customer/orders/${order._id}/respond-proposal`, {
+                                                                    method: 'PATCH',
+                                                                    body: JSON.stringify({ decision: 'cancel' })
+                                                                });
+                                                                if (token) await loadCustomerData(token);
+                                                            } catch (err: unknown) {
+                                                                setErrorMsg(err instanceof Error ? err.message : 'تعذر الإلغاء');
+                                                            } finally {
+                                                                setBusyOrderId(null);
+                                                            }
+                                                        }}
+                                                        className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-xs"
+                                                    >
+                                                        ❌ إلغاء الطلب
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
 
                                         {order.merchantStatus === 'awaiting_payment' && order.status === 'pending' && (
                                             <div className="p-3.5 rounded-xl bg-blue-500/15 border-2 border-blue-400/50 space-y-2.5 text-xs">
@@ -2056,6 +2168,13 @@ export default function SarhRidersOrderPage() {
                     )}
                 </div>
             </main>
+
+            {liveToast && (
+                <div className="fixed top-4 inset-x-4 max-w-md mx-auto z-50 p-3.5 rounded-2xl bg-emerald-600 text-white shadow-2xl border border-emerald-400/60 flex items-center justify-between gap-2 text-xs font-black animate-bounce">
+                    <span>🔔 {liveToast}</span>
+                    <button type="button" onClick={() => setLiveToast(null)} className="px-2 py-0.5 rounded bg-black/20">✕</button>
+                </div>
+            )}
 
             {/* Native Frosted-Glass Bottom Navigation Bar */}
             <nav className="fixed bottom-0 inset-x-0 z-40 go-glass border-t border-slate-800/90 px-3 py-2 shadow-2xl">
