@@ -102,6 +102,14 @@ export default function SarhGoMerchantPage() {
     const [proposeOrderTarget, setProposeOrderTarget] = useState<MerchantOrder | null>(null);
     const [proposeAmountInput, setProposeAmountInput] = useState('');
     const [proposeNoteInput, setProposeNoteInput] = useState('');
+    const [showRequestRiderModal, setShowRequestRiderModal] = useState(false);
+    const [rrCustomerName, setRrCustomerName] = useState('');
+    const [rrCustomerPhone, setRrCustomerPhone] = useState('');
+    const [rrDropoff, setRrDropoff] = useState('');
+    const [rrOrderAmount, setRrOrderAmount] = useState('0');
+    const [rrDeliveryFee, setRrDeliveryFee] = useState('30');
+    const [rrNotes, setRrNotes] = useState('');
+    const [rrSubmitting, setRrSubmitting] = useState(false);
     const paymentInitRef = useRef(false);
 
     const seenPendingRef = useRef<Set<string>>(new Set());
@@ -702,6 +710,112 @@ export default function SarhGoMerchantPage() {
                 </div>
             )}
 
+            {showRequestRiderModal && (
+                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+                    <form
+                        onSubmit={async (e) => {
+                            e.preventDefault();
+                            setRrSubmitting(true);
+                            setErrorMsg(null);
+                            try {
+                                await mFetch('/merchant/request-rider', {
+                                    method: 'POST',
+                                    body: JSON.stringify({
+                                        customerName: rrCustomerName,
+                                        customerPhone: rrCustomerPhone,
+                                        dropoffAddress: rrDropoff,
+                                        orderAmount: Number(rrOrderAmount) || 0,
+                                        deliveryFee: Number(rrDeliveryFee) || 30,
+                                        notes: rrNotes
+                                    })
+                                });
+                                setShowRequestRiderModal(false);
+                                setRrCustomerName('');
+                                setRrCustomerPhone('');
+                                setRrDropoff('');
+                                setRrOrderAmount('0');
+                                setRrDeliveryFee('30');
+                                setRrNotes('');
+                                setTab('active');
+                                setSuccessMsg('تم إرسال طلب الطيّار فوراً لكل كباتن أسوان! 🏍️');
+                                if (token) await loadOrders(token);
+                            } catch (err: unknown) {
+                                setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال طلب الطيّار');
+                            } finally {
+                                setRrSubmitting(false);
+                            }
+                        }}
+                        className="w-full max-w-md rounded-2xl bg-white border border-orange-200 shadow-2xl p-5 space-y-3"
+                    >
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-base font-black text-orange-600">🏍️ اطلب طيّار لأوردر خارجي</h3>
+                            <button type="button" onClick={() => setShowRequestRiderModal(false)} className="text-slate-400 text-sm px-2">✕</button>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                            الاستلام تلقائياً من «{merchant?.name}» — اكتب بيانات العميل وهينزل الأوردر فوراً للكباتن:
+                        </p>
+                        <input
+                            required
+                            value={rrDropoff}
+                            onChange={(e) => setRrDropoff(e.target.value)}
+                            placeholder="📍 عنوان توصيل العميل بالتفصيل *"
+                            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                            <input
+                                required
+                                value={rrCustomerPhone}
+                                onChange={(e) => setRrCustomerPhone(e.target.value)}
+                                placeholder="📞 رقم موبايل العميل *"
+                                className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                            />
+                            <input
+                                value={rrCustomerName}
+                                onChange={(e) => setRrCustomerName(e.target.value)}
+                                placeholder="👤 اسم العميل (اختياري)"
+                                className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <div>
+                                <label className="text-[11px] text-slate-500 block mb-1">💵 كاش الطلب للمطعم (ج.م)</label>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    value={rrOrderAmount}
+                                    onChange={(e) => setRrOrderAmount(e.target.value)}
+                                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-[11px] text-slate-500 block mb-1">🏍️ أجر التوصيل (الحد الأدنى 30)</label>
+                                <input
+                                    required
+                                    type="number"
+                                    min={30}
+                                    value={rrDeliveryFee}
+                                    onChange={(e) => setRrDeliveryFee(e.target.value)}
+                                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-emerald-400 text-xs font-black text-emerald-700"
+                                />
+                            </div>
+                        </div>
+                        <input
+                            value={rrNotes}
+                            onChange={(e) => setRrNotes(e.target.value)}
+                            placeholder="📝 ملاحظات للطيّار (اختياري)..."
+                            className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                        />
+                        <button
+                            type="submit"
+                            disabled={rrSubmitting}
+                            className="w-full py-3 rounded-xl bg-gradient-to-l from-orange-500 to-amber-500 text-white font-black text-sm shadow-md"
+                        >
+                            {rrSubmitting ? 'جارٍ إرسال الطلب...' : '🚀 اطلب أقرب طيّار الآن'}
+                        </button>
+                    </form>
+                </div>
+            )}
+
             {zoomImage && (
                 <div
                     onClick={() => setZoomImage(null)}
@@ -1084,12 +1198,16 @@ export default function SarhGoMerchantPage() {
             </header>
 
             <main className="max-w-2xl mx-auto p-4 space-y-4">
-                {/* Live Fleet + Today Sales Bar */}
+                {/* Quick Request Rider + Today Sales Bar */}
                 <div className="grid grid-cols-2 gap-2.5">
-                    <div className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${freeOnlineRiders > 0 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700' : 'bg-red-500/10 border-red-500/30 text-red-600'}`}>
-                        <span>{freeOnlineRiders > 0 ? `🟢 ${freeOnlineRiders} كباتن متاحين` : '🔴 لا يوجد كباتن'}</span>
-                        <Bike className="w-4 h-4 opacity-80" />
-                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setShowRequestRiderModal(true)}
+                        className="p-3 rounded-xl bg-gradient-to-l from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white shadow-md shadow-orange-500/25 text-xs font-black flex items-center justify-center gap-1.5 active:scale-95 transition"
+                    >
+                        <Bike className="w-4 h-4" />
+                        <span>🏍️ اطلب طيّار الآن</span>
+                    </button>
                     <div className="p-3 rounded-xl border border-slate-200 bg-white shadow-sm text-xs font-bold flex items-center justify-between">
                         <span className="text-slate-500">مبيعات اليوم:</span>
                         <span className="text-emerald-600 font-black text-sm">{todayRevenue} ج.م</span>
@@ -1299,6 +1417,112 @@ export default function SarhGoMerchantPage() {
                             </button>
                         </div>
                     </div>
+                </div>
+            )}
+
+            {showRequestRiderModal && (
+                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+                    <form
+                        onSubmit={async (e) => {
+                            e.preventDefault();
+                            setRrSubmitting(true);
+                            setErrorMsg(null);
+                            try {
+                                await mFetch('/merchant/request-rider', {
+                                    method: 'POST',
+                                    body: JSON.stringify({
+                                        customerName: rrCustomerName,
+                                        customerPhone: rrCustomerPhone,
+                                        dropoffAddress: rrDropoff,
+                                        orderAmount: Number(rrOrderAmount) || 0,
+                                        deliveryFee: Number(rrDeliveryFee) || 30,
+                                        notes: rrNotes
+                                    })
+                                });
+                                setShowRequestRiderModal(false);
+                                setRrCustomerName('');
+                                setRrCustomerPhone('');
+                                setRrDropoff('');
+                                setRrOrderAmount('0');
+                                setRrDeliveryFee('30');
+                                setRrNotes('');
+                                setTab('active');
+                                setSuccessMsg('تم إرسال طلب الطيّار فوراً لكل كباتن أسوان! 🏍️');
+                                if (token) await loadOrders(token);
+                            } catch (err: unknown) {
+                                setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال طلب الطيّار');
+                            } finally {
+                                setRrSubmitting(false);
+                            }
+                        }}
+                        className="w-full max-w-md rounded-2xl bg-white border border-orange-200 shadow-2xl p-5 space-y-3"
+                    >
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-base font-black text-orange-600">🏍️ اطلب طيّار لأوردر خارجي</h3>
+                            <button type="button" onClick={() => setShowRequestRiderModal(false)} className="text-slate-400 text-sm px-2">✕</button>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                            الاستلام تلقائياً من «{merchant?.name}» — اكتب بيانات العميل وهينزل الأوردر فوراً للكباتن:
+                        </p>
+                        <input
+                            required
+                            value={rrDropoff}
+                            onChange={(e) => setRrDropoff(e.target.value)}
+                            placeholder="📍 عنوان توصيل العميل بالتفصيل *"
+                            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                            <input
+                                required
+                                value={rrCustomerPhone}
+                                onChange={(e) => setRrCustomerPhone(e.target.value)}
+                                placeholder="📞 رقم موبايل العميل *"
+                                className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                            />
+                            <input
+                                value={rrCustomerName}
+                                onChange={(e) => setRrCustomerName(e.target.value)}
+                                placeholder="👤 اسم العميل (اختياري)"
+                                className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <div>
+                                <label className="text-[11px] text-slate-500 block mb-1">💵 كاش الطلب للمطعم (ج.م)</label>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    value={rrOrderAmount}
+                                    onChange={(e) => setRrOrderAmount(e.target.value)}
+                                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-[11px] text-slate-500 block mb-1">🏍️ أجر التوصيل (الحد الأدنى 30)</label>
+                                <input
+                                    required
+                                    type="number"
+                                    min={30}
+                                    value={rrDeliveryFee}
+                                    onChange={(e) => setRrDeliveryFee(e.target.value)}
+                                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-emerald-400 text-xs font-black text-emerald-700"
+                                />
+                            </div>
+                        </div>
+                        <input
+                            value={rrNotes}
+                            onChange={(e) => setRrNotes(e.target.value)}
+                            placeholder="📝 ملاحظات للطيّار (اختياري)..."
+                            className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                        />
+                        <button
+                            type="submit"
+                            disabled={rrSubmitting}
+                            className="w-full py-3 rounded-xl bg-gradient-to-l from-orange-500 to-amber-500 text-white font-black text-sm shadow-md"
+                        >
+                            {rrSubmitting ? 'جارٍ إرسال الطلب...' : '🚀 اطلب أقرب طيّار الآن'}
+                        </button>
+                    </form>
                 </div>
             )}
 
@@ -1737,6 +1961,112 @@ export default function SarhGoMerchantPage() {
                             </button>
                         </div>
                     </div>
+                </div>
+            )}
+
+            {showRequestRiderModal && (
+                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+                    <form
+                        onSubmit={async (e) => {
+                            e.preventDefault();
+                            setRrSubmitting(true);
+                            setErrorMsg(null);
+                            try {
+                                await mFetch('/merchant/request-rider', {
+                                    method: 'POST',
+                                    body: JSON.stringify({
+                                        customerName: rrCustomerName,
+                                        customerPhone: rrCustomerPhone,
+                                        dropoffAddress: rrDropoff,
+                                        orderAmount: Number(rrOrderAmount) || 0,
+                                        deliveryFee: Number(rrDeliveryFee) || 30,
+                                        notes: rrNotes
+                                    })
+                                });
+                                setShowRequestRiderModal(false);
+                                setRrCustomerName('');
+                                setRrCustomerPhone('');
+                                setRrDropoff('');
+                                setRrOrderAmount('0');
+                                setRrDeliveryFee('30');
+                                setRrNotes('');
+                                setTab('active');
+                                setSuccessMsg('تم إرسال طلب الطيّار فوراً لكل كباتن أسوان! 🏍️');
+                                if (token) await loadOrders(token);
+                            } catch (err: unknown) {
+                                setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال طلب الطيّار');
+                            } finally {
+                                setRrSubmitting(false);
+                            }
+                        }}
+                        className="w-full max-w-md rounded-2xl bg-white border border-orange-200 shadow-2xl p-5 space-y-3"
+                    >
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-base font-black text-orange-600">🏍️ اطلب طيّار لأوردر خارجي</h3>
+                            <button type="button" onClick={() => setShowRequestRiderModal(false)} className="text-slate-400 text-sm px-2">✕</button>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                            الاستلام تلقائياً من «{merchant?.name}» — اكتب بيانات العميل وهينزل الأوردر فوراً للكباتن:
+                        </p>
+                        <input
+                            required
+                            value={rrDropoff}
+                            onChange={(e) => setRrDropoff(e.target.value)}
+                            placeholder="📍 عنوان توصيل العميل بالتفصيل *"
+                            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                            <input
+                                required
+                                value={rrCustomerPhone}
+                                onChange={(e) => setRrCustomerPhone(e.target.value)}
+                                placeholder="📞 رقم موبايل العميل *"
+                                className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                            />
+                            <input
+                                value={rrCustomerName}
+                                onChange={(e) => setRrCustomerName(e.target.value)}
+                                placeholder="👤 اسم العميل (اختياري)"
+                                className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <div>
+                                <label className="text-[11px] text-slate-500 block mb-1">💵 كاش الطلب للمطعم (ج.م)</label>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    value={rrOrderAmount}
+                                    onChange={(e) => setRrOrderAmount(e.target.value)}
+                                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-[11px] text-slate-500 block mb-1">🏍️ أجر التوصيل (الحد الأدنى 30)</label>
+                                <input
+                                    required
+                                    type="number"
+                                    min={30}
+                                    value={rrDeliveryFee}
+                                    onChange={(e) => setRrDeliveryFee(e.target.value)}
+                                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-emerald-400 text-xs font-black text-emerald-700"
+                                />
+                            </div>
+                        </div>
+                        <input
+                            value={rrNotes}
+                            onChange={(e) => setRrNotes(e.target.value)}
+                            placeholder="📝 ملاحظات للطيّار (اختياري)..."
+                            className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                        />
+                        <button
+                            type="submit"
+                            disabled={rrSubmitting}
+                            className="w-full py-3 rounded-xl bg-gradient-to-l from-orange-500 to-amber-500 text-white font-black text-sm shadow-md"
+                        >
+                            {rrSubmitting ? 'جارٍ إرسال الطلب...' : '🚀 اطلب أقرب طيّار الآن'}
+                        </button>
+                    </form>
                 </div>
             )}
 
