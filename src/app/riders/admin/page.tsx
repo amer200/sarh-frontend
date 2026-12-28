@@ -183,6 +183,8 @@ export default function SarhRidersAdminPage() {
     const [editMPhone, setEditMPhone] = useState('');
     const [editMAddress, setEditMAddress] = useState('');
     const [deleteMerchantModal, setDeleteMerchantModal] = useState<MerchantAdminItem | null>(null);
+    const [bulkMenuModal, setBulkMenuModal] = useState<MerchantAdminItem | null>(null);
+    const [bulkMenuText, setBulkMenuText] = useState('');
     const [merchantActionBusy, setMerchantActionBusy] = useState(false);
 
     const adminFetch = useCallback(async (path: string, options: RequestInit = {}) => {
@@ -1044,6 +1046,16 @@ export default function SarhRidersAdminPage() {
                                         </button>
                                         <button
                                             type="button"
+                                            onClick={() => {
+                                                setBulkMenuModal(m);
+                                                setBulkMenuText(m.menu && m.menu.length > 0 ? JSON.stringify(m.menu, null, 2) : '');
+                                            }}
+                                            className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-bold"
+                                        >
+                                            📋 استيراد منيو
+                                        </button>
+                                        <button
+                                            type="button"
                                             onClick={() => handleResetPin('merchant', m._id, m.name)}
                                             className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold"
                                         >
@@ -1194,6 +1206,58 @@ export default function SarhRidersAdminPage() {
                             <button
                                 type="button"
                                 onClick={() => setEditMerchantModal(null)}
+                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                            >
+                                إلغاء
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {bulkMenuModal && (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="w-full max-w-lg rounded-2xl bg-slate-900 border border-emerald-500/40 p-5 space-y-3">
+                        <h3 className="text-sm font-black text-emerald-300">📋 استيراد منيو جماعي — «{bulkMenuModal.name}»</h3>
+                        <p className="text-[11px] text-slate-400">
+                            الصق مصفوفة JSON للأصناف (مثال: <code>[{`{"name":"وافل نوتيلا","price":80,"category":"وافل"}`}]</code>) واضغط حفظ:
+                        </p>
+                        <textarea
+                            rows={10}
+                            dir="ltr"
+                            value={bulkMenuText}
+                            onChange={(e) => setBulkMenuText(e.target.value)}
+                            placeholder='[{"name": "صنف", "price": 50, "category": "القسم"}]'
+                            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-emerald-200"
+                        />
+                        <div className="grid grid-cols-2 gap-2 pt-1">
+                            <button
+                                type="button"
+                                disabled={merchantActionBusy}
+                                onClick={async () => {
+                                    setMerchantActionBusy(true);
+                                    try {
+                                        const parsed = JSON.parse(bulkMenuText);
+                                        if (!Array.isArray(parsed)) throw new Error('يرجى لصق مصفوفة JSON صحيحة تبدأ بـ [ وتنتهي بـ ]');
+                                        await adminFetch(`/merchants/${bulkMenuModal._id}`, {
+                                            method: 'PATCH',
+                                            body: JSON.stringify({ menu: parsed })
+                                        });
+                                        setBulkMenuModal(null);
+                                        await loadOverview();
+                                    } catch (err: unknown) {
+                                        setErrorMsg(err instanceof Error ? err.message : 'صيغة JSON غير صالحة');
+                                    } finally {
+                                        setMerchantActionBusy(false);
+                                    }
+                                }}
+                                className="py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs"
+                            >
+                                حفظ المنيو بالكامل
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setBulkMenuModal(null)}
                                 className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
                             >
                                 إلغاء
