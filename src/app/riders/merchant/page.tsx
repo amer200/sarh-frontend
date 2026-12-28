@@ -485,52 +485,52 @@ export default function SarhGoMerchantPage() {
 
     if (!token || !merchant) {
         return (
-            <div dir="rtl" className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
-                <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl">
+            <div dir="rtl" className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-4">
+                <div className="w-full max-w-md bg-white shadow-sm border border-slate-200 rounded-2xl p-6 space-y-5 shadow-2xl">
                     <div className="flex items-center justify-center gap-3">
                         <div className="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-                            <Store className="w-6 h-6 text-emerald-400" />
+                            <Store className="w-6 h-6 text-emerald-600" />
                         </div>
                         <div>
                             <h1 className="text-xl font-bold">شاشة المطاعم والمحلات — SARH Go</h1>
-                            <p className="text-xs text-slate-400">استقبال طلبات أسوان بـ 0% عمولة</p>
+                            <p className="text-xs text-slate-500">استقبال طلبات أسوان بـ 0% عمولة</p>
                         </div>
                     </div>
                     {incomingCallOrder && (
-                <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
-                    <div className="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-emerald-500/70 shadow-2xl p-6 space-y-5 text-center">
+                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-md flex items-center justify-center p-4">
+                    <div className="w-full max-w-md rounded-3xl bg-white shadow-sm border-2 border-emerald-500/70 shadow-2xl p-6 space-y-5 text-center">
                         <div className="flex flex-col items-center gap-3">
                             <div className="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center animate-bounce shadow-lg shadow-emerald-500/30">
-                                <Phone className="w-10 h-10 text-emerald-400" />
+                                <Phone className="w-10 h-10 text-emerald-600" />
                             </div>
                             <div>
-                                <div className="text-xs font-black uppercase tracking-wider text-emerald-400 animate-pulse">
+                                <div className="text-xs font-black uppercase tracking-wider text-emerald-600 animate-pulse">
                                     📞 مكالمة طلب جديد وارد الآن
                                 </div>
-                                <h2 className="text-2xl font-black text-white mt-1">
+                                <h2 className="text-2xl font-black text-slate-900 mt-1">
                                     طلب #{incomingCallOrder.orderCode || incomingCallOrder._id.slice(-4).toUpperCase()}
                                 </h2>
-                                <p className="text-xs text-slate-400 mt-0.5">
+                                <p className="text-xs text-slate-500 mt-0.5">
                                     {incomingCallOrder.customerName} • {incomingCallOrder.dropoffAddress}
                                 </p>
                             </div>
                         </div>
 
-                        <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 text-right space-y-1.5 max-h-40 overflow-y-auto">
+                        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-right space-y-1.5 max-h-40 overflow-y-auto">
                             {incomingCallOrder.items?.map((it, i) => (
-                                <div key={i} className="flex items-center justify-between text-sm font-bold text-slate-100">
+                                <div key={i} className="flex items-center justify-between text-sm font-bold text-slate-900">
                                     <span>{it.qty}× {it.name}</span>
-                                    <span className="text-emerald-400">{it.price * it.qty} ج.م</span>
+                                    <span className="text-emerald-600">{it.price * it.qty} ج.م</span>
                                 </div>
                             ))}
                             {incomingCallOrder.freeTextOrder && (
-                                <div className="text-sm font-bold text-amber-300">📝 {incomingCallOrder.freeTextOrder}</div>
+                                <div className="text-sm font-bold text-orange-600">📝 {incomingCallOrder.freeTextOrder}</div>
                             )}
-                            <div className="pt-2 mt-2 border-t border-slate-800 flex items-center justify-between text-sm font-black">
-                                <span className="text-slate-400">
+                            <div className="pt-2 mt-2 border-t border-slate-200 flex items-center justify-between text-sm font-black">
+                                <span className="text-slate-500">
                                     {incomingCallOrder.paymentMethod === 'prepaid' ? '💳 دفع مسبق' : '💵 كاش المطعم'}
                                 </span>
-                                <span className="text-emerald-400 text-base">{incomingCallOrder.orderAmount} ج.م</span>
+                                <span className="text-emerald-600 text-base">{incomingCallOrder.orderAmount} ج.م</span>
                             </div>
                         </div>
 
@@ -540,7 +540,7 @@ export default function SarhGoMerchantPage() {
                                     type="button"
                                     disabled={busyId === incomingCallOrder._id}
                                     onClick={() => handleAction(incomingCallOrder._id, 'request_payment')}
-                                    className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base shadow-lg active:scale-95 transition"
+                                    className="w-full py-3.5 rounded-2xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25 font-black text-base shadow-lg active:scale-95 transition"
                                 >
                                     ✅ موافق — اطلب التحويل من العميل
                                 </button>
@@ -550,7 +550,7 @@ export default function SarhGoMerchantPage() {
                                         type="button"
                                         disabled={busyId === incomingCallOrder._id}
                                         onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 15)}
-                                        className="py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                        className="py-3.5 rounded-2xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25 font-black text-sm shadow-lg active:scale-95 transition"
                                     >
                                         ✅ قبول (15 د)
                                     </button>
@@ -558,7 +558,7 @@ export default function SarhGoMerchantPage() {
                                         type="button"
                                         disabled={busyId === incomingCallOrder._id}
                                         onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 30)}
-                                        className="py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                        className="py-3.5 rounded-2xl bg-gradient-to-l from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white shadow-md shadow-orange-500/25 font-black text-sm shadow-lg active:scale-95 transition"
                                     >
                                         ✅ قبول (30 د)
                                     </button>
@@ -573,7 +573,7 @@ export default function SarhGoMerchantPage() {
                                     setProposeAmountInput(String(incomingCallOrder.orderAmount || ''));
                                     setProposeNoteInput('');
                                 }}
-                                className="w-full py-2.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-200 font-bold text-xs active:scale-95 transition"
+                                className="w-full py-2.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-700 font-bold text-xs active:scale-95 transition"
                             >
                                 ✏️ تعديل السعر / إرسال ملاحظة للعميل
                             </button>
@@ -586,14 +586,14 @@ export default function SarhGoMerchantPage() {
                                         setRejectOrderTarget(incomingCallOrder);
                                         setRejectReasonInput('');
                                     }}
-                                    className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-xs active:scale-95 transition"
+                                    className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-600 font-bold text-xs active:scale-95 transition"
                                 >
                                     ❌ اعتذار
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setMutedCallIds((prev) => [...prev, incomingCallOrder._id])}
-                                    className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs active:scale-95 transition"
+                                    className="py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs active:scale-95 transition"
                                 >
                                     🔇 كتم الرنة
                                 </button>
@@ -605,16 +605,16 @@ export default function SarhGoMerchantPage() {
 
             {rejectOrderTarget && (
                 <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-red-500/40 p-5 space-y-4">
-                        <h3 className="text-base font-black text-red-300">❌ الاعتذار عن الطلب #{rejectOrderTarget.orderCode || rejectOrderTarget._id.slice(-4).toUpperCase()}</h3>
-                        <p className="text-xs text-slate-400">اكتب سبب الاعتذار (اختياري) ليصل للعميل بوضوح:</p>
+                    <div className="w-full max-w-sm rounded-2xl bg-white shadow-sm border border-red-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-red-600">❌ الاعتذار عن الطلب #{rejectOrderTarget.orderCode || rejectOrderTarget._id.slice(-4).toUpperCase()}</h3>
+                        <p className="text-xs text-slate-500">اكتب سبب الاعتذار (اختياري) ليصل للعميل بوضوح:</p>
                         <div className="flex flex-wrap gap-1.5">
                             {['الصنف غير متوفر حالياً', 'ضغط شديد في المطبخ', 'المطعم يغلق الآن'].map((preset) => (
                                 <button
                                     key={preset}
                                     type="button"
                                     onClick={() => setRejectReasonInput(preset)}
-                                    className="px-2.5 py-1 rounded-full bg-slate-800 text-[11px] text-slate-200 hover:bg-slate-700"
+                                    className="px-2.5 py-1 rounded-full bg-slate-100 text-[11px] text-slate-800 hover:bg-slate-200"
                                 >
                                     {preset}
                                 </button>
@@ -624,7 +624,7 @@ export default function SarhGoMerchantPage() {
                             value={rejectReasonInput}
                             onChange={(e) => setRejectReasonInput(e.target.value)}
                             placeholder="سبب الاعتذار (اختياري)..."
-                            className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
                         />
                         <div className="grid grid-cols-2 gap-2">
                             <button
@@ -642,7 +642,7 @@ export default function SarhGoMerchantPage() {
                             <button
                                 type="button"
                                 onClick={() => setRejectOrderTarget(null)}
-                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                                className="py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
                             >
                                 تراجع
                             </button>
@@ -653,25 +653,25 @@ export default function SarhGoMerchantPage() {
 
             {proposeOrderTarget && (
                 <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-blue-500/40 p-5 space-y-4">
-                        <h3 className="text-base font-black text-blue-300">✏️ تعديل السعر / ملاحظة للعميل</h3>
+                    <div className="w-full max-w-sm rounded-2xl bg-white shadow-sm border border-blue-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-blue-700">✏️ تعديل السعر / ملاحظة للعميل</h3>
                         <div className="space-y-2">
-                            <label className="text-xs text-slate-400 block">السعر الجديد للطلب (ج.م)</label>
+                            <label className="text-xs text-slate-500 block">السعر الجديد للطلب (ج.م)</label>
                             <input
                                 type="number"
                                 min={0}
                                 value={proposeAmountInput}
                                 onChange={(e) => setProposeAmountInput(e.target.value)}
                                 placeholder="مثال: 95"
-                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-emerald-400"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm font-bold text-emerald-600"
                             />
-                            <label className="text-xs text-slate-400 block">ملاحظة للعميل (مثال: تعديل سعر أو بديل متاح)</label>
+                            <label className="text-xs text-slate-500 block">ملاحظة للعميل (مثال: تعديل سعر أو بديل متاح)</label>
                             <textarea
                                 rows={2}
                                 value={proposeNoteInput}
                                 onChange={(e) => setProposeNoteInput(e.target.value)}
                                 placeholder="اكتب رسالتك للعميل..."
-                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
                             />
                         </div>
                         <div className="grid grid-cols-2 gap-2">
@@ -693,7 +693,7 @@ export default function SarhGoMerchantPage() {
                             <button
                                 type="button"
                                 onClick={() => setProposeOrderTarget(null)}
-                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                                className="py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
                             >
                                 إلغاء
                             </button>
@@ -713,7 +713,7 @@ export default function SarhGoMerchantPage() {
             )}
 
             {errorMsg && (
-                        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+                        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 text-xs flex items-center gap-2">
                             <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
                         </div>
                     )}
@@ -724,7 +724,7 @@ export default function SarhGoMerchantPage() {
                             value={phone}
                             onChange={(e) => setPhone(e.target.value)}
                             placeholder="رقم موبايل المحل *"
-                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm focus:border-emerald-500 outline-none"
+                            className="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:border-emerald-500 outline-none"
                         />
                         <input
                             required
@@ -733,12 +733,12 @@ export default function SarhGoMerchantPage() {
                             value={pin}
                             onChange={(e) => setPin(e.target.value)}
                             placeholder="الرقم السري (PIN) *"
-                            className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm tracking-widest focus:border-emerald-500 outline-none"
+                            className="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm tracking-widest focus:border-emerald-500 outline-none"
                         />
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm transition active:scale-95"
+                            className="w-full py-3.5 rounded-xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25 font-black text-sm transition active:scale-95"
                         >
                             {loading ? 'جاري الدخول...' : 'دخول لشاشة المحل'}
                         </button>
@@ -760,35 +760,35 @@ export default function SarhGoMerchantPage() {
         return (
             <div
                 key={o._id}
-                className={`bg-slate-900 rounded-2xl p-4 space-y-3.5 transition ${
+                className={`bg-white shadow-sm rounded-2xl p-4 space-y-3.5 transition ${
                     isPending
                         ? 'border-2 border-red-500 shadow-lg shadow-red-500/15'
                         : isArrived
                             ? 'border-2 border-amber-400 shadow-lg shadow-amber-500/10'
-                            : 'border border-slate-800'
+                            : 'border border-slate-200'
                 }`}
             >
                 {/* Top Row: Big Order Code + Status Badge */}
                 <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                        <span className="font-mono text-base px-3 py-1 rounded-xl bg-slate-950 border border-slate-700 text-amber-400 font-black tracking-wider">
+                        <span className="font-mono text-base px-3 py-1 rounded-xl bg-slate-50 border border-slate-300 text-orange-600 font-black tracking-wider">
                             {o.orderCode}
                         </span>
-                        <span className="text-[11px] text-slate-400">
+                        <span className="text-[11px] text-slate-500">
                             {new Date(o.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
                         </span>
                     </div>
                     <span
                         className={`text-xs px-3 py-1 rounded-full font-black ${
                             isPending
-                                ? 'bg-red-500/20 text-red-300 animate-pulse'
+                                ? 'bg-red-500/20 text-red-600 animate-pulse'
                                 : o.merchantStatus === 'preparing'
-                                    ? 'bg-amber-500/20 text-amber-300'
+                                    ? 'bg-amber-500/20 text-orange-600'
                                     : o.merchantStatus === 'ready' && o.status !== 'delivered'
                                         ? 'bg-blue-500/20 text-blue-300'
                                         : o.status === 'delivered'
-                                            ? 'bg-emerald-500/20 text-emerald-300'
-                                            : 'bg-slate-800 text-slate-400'
+                                            ? 'bg-emerald-500/20 text-emerald-700'
+                                            : 'bg-slate-100 text-slate-500'
                         }`}
                     >
                         {isPending
@@ -807,10 +807,10 @@ export default function SarhGoMerchantPage() {
                 {isArrived && (
                     <div className="p-3 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-amber-200 font-black text-xs">
-                            <MapPin className="w-4 h-4 text-amber-400 shrink-0 animate-bounce" />
+                            <MapPin className="w-4 h-4 text-orange-600 shrink-0 animate-bounce" />
                             <span>📍 الكابتن وصل المطعم ومنتظر الطلب!</span>
                         </div>
-                        <span className="font-mono text-sm font-black text-white bg-slate-950 px-2.5 py-1 rounded-lg border border-amber-400/40">
+                        <span className="font-mono text-sm font-black text-slate-900 bg-slate-50 px-2.5 py-1 rounded-lg border border-amber-400/40">
                             ⏱️ {wMins}:{wSecs}
                         </span>
                     </div>
@@ -818,40 +818,40 @@ export default function SarhGoMerchantPage() {
 
                 {/* Items List — Large & Clear for Kitchen/Cashier */}
                 {o.items && o.items.length > 0 && (
-                    <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
                         {o.items.map((it, idx) => (
                             <div key={idx} className="flex items-center justify-between text-sm">
-                                <span className="font-bold text-white">
-                                    <span className="inline-block min-w-[26px] text-center px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black ml-2">
+                                <span className="font-bold text-slate-900">
+                                    <span className="inline-block min-w-[26px] text-center px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 font-black ml-2">
                                         {it.qty}×
                                     </span>
                                     {it.name}
                                 </span>
-                                <span className="text-emerald-400 font-black">{it.price * it.qty} ج.م</span>
+                                <span className="text-emerald-600 font-black">{it.price * it.qty} ج.م</span>
                             </div>
                         ))}
                     </div>
                 )}
 
                 {o.freeTextOrder && (
-                    <div className="bg-slate-950 border border-amber-500/30 rounded-xl p-3.5 text-sm text-amber-200 font-medium">
-                        <span className="text-xs text-amber-400 font-bold block mb-1">📝 طلب مكتوب:</span>
+                    <div className="bg-slate-50 border border-amber-500/30 rounded-xl p-3.5 text-sm text-amber-200 font-medium">
+                        <span className="text-xs text-orange-600 font-bold block mb-1">📝 طلب مكتوب:</span>
                         {o.freeTextOrder}
                     </div>
                 )}
 
                 {o.notes && (
-                    <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 px-3 py-2 rounded-xl">
+                    <div className="text-xs text-orange-600 bg-amber-500/10 border border-amber-500/20 px-3 py-2 rounded-xl">
                         ملاحظات العميل: {o.notes}
                     </div>
                 )}
 
                 {/* Prepaid Verification Banner */}
                 {o.paymentMethod === 'prepaid' && (
-                    <div className="p-3 rounded-xl bg-blue-500/15 border border-blue-400/40 text-xs text-blue-200 space-y-2">
-                        <div className="font-black text-blue-300">💳 مدفوع مسبقاً (InstaPay / محفظة)</div>
+                    <div className="p-3 rounded-xl bg-blue-500/15 border border-blue-400/40 text-xs text-blue-700 space-y-2">
+                        <div className="font-black text-blue-700">💳 مدفوع مسبقاً (InstaPay / محفظة)</div>
                         {o.paymentReference && (
-                            <div>مرجع التحويل: <strong className="text-white font-mono">{o.paymentReference}</strong></div>
+                            <div>مرجع التحويل: <strong className="text-slate-900 font-mono">{o.paymentReference}</strong></div>
                         )}
                         {o.paymentProofImage && (
                             <div>
@@ -863,50 +863,50 @@ export default function SarhGoMerchantPage() {
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img src={o.paymentProofImage} alt="إثبات التحويل" className="max-h-36 object-cover rounded-xl" />
                                 </button>
-                                <div className="text-[11px] text-blue-300 mt-1">اضغط على الصورة لتكبير سكرين شوت التحويل 🔍</div>
+                                <div className="text-[11px] text-blue-700 mt-1">اضغط على الصورة لتكبير سكرين شوت التحويل 🔍</div>
                             </div>
                         )}
-                        <div className="text-[11px] text-slate-300">تأكد من وصول التحويل قبل بدء التجهيز.</div>
+                        <div className="text-[11px] text-slate-700">تأكد من وصول التحويل قبل بدء التجهيز.</div>
                     </div>
                 )}
 
                 {/* Money Box — Separated Food Cash vs Delivery */}
                 <div className="grid grid-cols-2 gap-2">
                     <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-                        <div className="text-[11px] text-emerald-300 flex items-center gap-1">
+                        <div className="text-[11px] text-emerald-700 flex items-center gap-1">
                             <Banknote className="w-3.5 h-3.5" /> كاش المطعم (الأكل)
                         </div>
-                        <div className="text-lg font-black text-emerald-400 mt-0.5">{o.orderAmount} ج.م</div>
+                        <div className="text-lg font-black text-emerald-600 mt-0.5">{o.orderAmount} ج.م</div>
                     </div>
-                    <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                        <div className="text-[11px] text-slate-400">أجر التوصيل (للكابتن)</div>
-                        <div className="text-base font-bold text-slate-300 mt-0.5">{o.deliveryFee} ج.م</div>
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div className="text-[11px] text-slate-500">أجر التوصيل (للكابتن)</div>
+                        <div className="text-base font-bold text-slate-700 mt-0.5">{o.deliveryFee} ج.م</div>
                     </div>
                 </div>
 
                 {/* Customer & Rider Info */}
                 <div className="space-y-2 text-xs">
-                    <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
-                        <div className="text-slate-300 truncate">
-                            العميل: <strong className="text-white">{o.customerName}</strong> — {o.dropoffAddress}
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                        <div className="text-slate-700 truncate">
+                            العميل: <strong className="text-slate-900">{o.customerName}</strong> — {o.dropoffAddress}
                         </div>
                         <a
                             href={`tel:${o.customerPhone}`}
-                            className="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-800 text-emerald-300 font-bold flex items-center gap-1"
+                            className="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 text-emerald-700 font-bold flex items-center gap-1"
                         >
                             <Phone className="w-3.5 h-3.5" /> اتصال
                         </a>
                     </div>
 
                     {o.riderId && (
-                        <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-2 text-blue-200">
+                        <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-2 text-blue-700">
                             <div className="flex items-center gap-1.5">
                                 <Bike className="w-4 h-4 text-blue-400 shrink-0" />
-                                <span>الكابتن: <strong className="text-white">{o.riderId.name}</strong></span>
+                                <span>الكابتن: <strong className="text-slate-900">{o.riderId.name}</strong></span>
                             </div>
                             <a
                                 href={`tel:${o.riderId.phone}`}
-                                className="shrink-0 px-2.5 py-1.5 rounded-lg bg-blue-500/20 text-blue-200 font-bold flex items-center gap-1"
+                                className="shrink-0 px-2.5 py-1.5 rounded-lg bg-blue-500/20 text-blue-700 font-bold flex items-center gap-1"
                             >
                                 <Phone className="w-3.5 h-3.5" /> اتصال بالكابتن
                             </a>
@@ -917,8 +917,8 @@ export default function SarhGoMerchantPage() {
                 {/* Actions */}
                 {isPending && (
                     <div className="space-y-2 pt-1">
-                        <div className="text-xs text-slate-300 font-bold flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                        <div className="text-xs text-slate-700 font-bold flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-emerald-600" />
                             {o.paymentMethod === 'prepaid'
                                 ? 'طلب دفع مسبق — اختر وقت التجهيز ليقوم العميل بالتحويل أولاً:'
                                 : 'اختر وقت التجهيز للقبول (ينزل للكابتن قبل الجاهزية بـ 5 دقائق):'}
@@ -929,7 +929,7 @@ export default function SarhGoMerchantPage() {
                                     key={mins}
                                     disabled={busyId === o._id}
                                     onClick={() => handleAction(o._id, o.paymentMethod === 'prepaid' ? 'request_payment' : 'accept_prepare', mins)}
-                                    className={`py-3 rounded-xl disabled:opacity-50 font-black text-sm transition active:scale-95 ${o.paymentMethod === 'prepaid' ? 'bg-blue-500 hover:bg-blue-400 text-white' : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'}`}
+                                    className={`py-3 rounded-xl disabled:opacity-50 font-black text-sm transition active:scale-95 ${o.paymentMethod === 'prepaid' ? 'bg-blue-500 hover:bg-blue-400 text-white' : 'bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25'}`}
                                 >
                                     {mins} د
                                 </button>
@@ -943,7 +943,7 @@ export default function SarhGoMerchantPage() {
                                     setProposeAmountInput(String(o.orderAmount || ''));
                                     setProposeNoteInput('');
                                 }}
-                                className="py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/35 text-blue-200 font-bold text-xs flex items-center justify-center gap-1"
+                                className="py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/35 text-blue-700 font-bold text-xs flex items-center justify-center gap-1"
                             >
                                 ✏️ تعديل السعر / ملاحظة
                             </button>
@@ -953,7 +953,7 @@ export default function SarhGoMerchantPage() {
                                     setRejectOrderTarget(o);
                                     setRejectReasonInput('');
                                 }}
-                                className="py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 font-bold text-xs flex items-center justify-center gap-1.5"
+                                className="py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-600 font-bold text-xs flex items-center justify-center gap-1.5"
                             >
                                 <XCircle className="w-4 h-4" /> اعتذار عن الطلب
                             </button>
@@ -962,7 +962,7 @@ export default function SarhGoMerchantPage() {
                 )}
 
                 {o.merchantStatus === 'awaiting_payment' && o.status === 'pending' && (
-                    <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-400/30 text-xs text-blue-200 text-center font-bold">
+                    <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-400/30 text-xs text-blue-700 text-center font-bold">
                         ⏳ بانتظار العميل يحوّل ويرفع سكرين شوت التحويل...
                     </div>
                 )}
@@ -972,14 +972,14 @@ export default function SarhGoMerchantPage() {
                         <button
                             disabled={busyId === o._id}
                             onClick={() => handleAction(o._id, 'confirm_payment_prepare', o.prepMinutes || 15)}
-                            className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm flex items-center justify-center gap-1.5"
+                            className="w-full py-3.5 rounded-xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25 font-black text-sm flex items-center justify-center gap-1.5"
                         >
                             <CheckCircle2 className="w-5 h-5" /> ✅ وصل التحويل — بدأ التجهيز الآن
                         </button>
                         <button
                             disabled={busyId === o._id}
                             onClick={() => handleAction(o._id, 'reject')}
-                            className="w-full py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 font-bold text-xs"
+                            className="w-full py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 font-bold text-xs"
                         >
                             ❌ لم يصل التحويل — رفض الطلب
                         </button>
@@ -1003,7 +1003,7 @@ export default function SarhGoMerchantPage() {
                     if (!canSelfDeliver) {
                         const remMins = Math.max(1, Math.ceil((600 - elapsedSecs) / 60));
                         return (
-                            <div className="p-2 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-400 text-center">
+                            <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 text-center">
                                 🏍️ معروض الآن على كباتن صَرْح — خيار دليفري المطعم الخاص يفتح بعد {remMins} د لو لم يقبل كابتن
                             </div>
                         );
@@ -1012,7 +1012,7 @@ export default function SarhGoMerchantPage() {
                         <button
                             disabled={busyId === o._id}
                             onClick={() => handleAction(o._id, 'self_deliver')}
-                            className="w-full py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-400/40 text-blue-200 font-bold text-xs flex items-center justify-center gap-1.5"
+                            className="w-full py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-400/40 text-blue-700 font-bold text-xs flex items-center justify-center gap-1.5"
                         >
                             <Bike className="w-4 h-4" /> 🏍️ توصيل بدليفري المطعم الخاص (سحب من الكباتن)
                         </button>
@@ -1023,7 +1023,7 @@ export default function SarhGoMerchantPage() {
                     <button
                         disabled={busyId === o._id}
                         onClick={() => handleAction(o._id, 'self_delivered')}
-                        className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm flex items-center justify-center gap-1.5"
+                        className="w-full py-3 rounded-xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25 font-black text-sm flex items-center justify-center gap-1.5"
                     >
                         <CheckCircle2 className="w-4 h-4" /> ✅ تأكيد تسليم الطلب للعميل
                     </button>
@@ -1033,16 +1033,16 @@ export default function SarhGoMerchantPage() {
     };
 
     return (
-        <div dir="rtl" className="min-h-screen bg-slate-950 text-white pb-20">
+        <div dir="rtl" className="min-h-screen bg-slate-50 text-slate-900 pb-20">
             {/* Sticky Tablet Header */}
-            <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
+            <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-                        <Store className="w-5 h-5 text-emerald-400" />
+                        <Store className="w-5 h-5 text-emerald-600" />
                     </div>
                     <div className="min-w-0">
                         <div className="font-black text-sm truncate">{merchant.name}</div>
-                        <div className="text-[11px] text-slate-400 truncate">{merchant.address}</div>
+                        <div className="text-[11px] text-slate-500 truncate">{merchant.address}</div>
                     </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -1050,8 +1050,8 @@ export default function SarhGoMerchantPage() {
                         onClick={handleToggleOpen}
                         className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition active:scale-95 ${
                             merchant.isOpen
-                                ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-                                : 'bg-red-500/20 border border-red-500/40 text-red-300'
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-500/20'
+                                : 'bg-red-500/20 border border-red-500/40 text-red-600'
                         }`}
                     >
                         <Power className="w-4 h-4" /> {merchant.isOpen ? 'مفتوح' : 'مغلق'}
@@ -1062,21 +1062,21 @@ export default function SarhGoMerchantPage() {
                             setSuccessMsg('🔊 تم تفعيل واختبار رنة الطلبات الجديدة');
                         }}
                         title="اختبار الصوت"
-                        className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400"
+                        className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-orange-600"
                     >
                         <Volume2 className="w-4 h-4" />
                     </button>
                     <button
                         onClick={() => token && loadOrders(token)}
                         title="تحديث"
-                        className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+                        className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700"
                     >
                         <RefreshCw className="w-4 h-4" />
                     </button>
                     <button
                         onClick={() => { localStorage.removeItem(MERCHANT_TOKEN_KEY); setToken(null); setMerchant(null); }}
                         title="خروج"
-                        className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-red-400"
+                        className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-red-600"
                     >
                         <LogOut className="w-4 h-4" />
                     </button>
@@ -1086,51 +1086,51 @@ export default function SarhGoMerchantPage() {
             <main className="max-w-2xl mx-auto p-4 space-y-4">
                 {/* Live Fleet + Today Sales Bar */}
                 <div className="grid grid-cols-2 gap-2.5">
-                    <div className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${freeOnlineRiders > 0 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/30 text-red-300'}`}>
+                    <div className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${freeOnlineRiders > 0 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700' : 'bg-red-500/10 border-red-500/30 text-red-600'}`}>
                         <span>{freeOnlineRiders > 0 ? `🟢 ${freeOnlineRiders} كباتن متاحين` : '🔴 لا يوجد كباتن'}</span>
                         <Bike className="w-4 h-4 opacity-80" />
                     </div>
-                    <div className="p-3 rounded-xl border border-slate-800 bg-slate-900 text-xs font-bold flex items-center justify-between">
-                        <span className="text-slate-400">مبيعات اليوم:</span>
-                        <span className="text-emerald-400 font-black text-sm">{todayRevenue} ج.م</span>
+                    <div className="p-3 rounded-xl border border-slate-200 bg-white shadow-sm text-xs font-bold flex items-center justify-between">
+                        <span className="text-slate-500">مبيعات اليوم:</span>
+                        <span className="text-emerald-600 font-black text-sm">{todayRevenue} ج.م</span>
                     </div>
                 </div>
 
                 {incomingCallOrder && (
-                <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
-                    <div className="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-emerald-500/70 shadow-2xl p-6 space-y-5 text-center">
+                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-md flex items-center justify-center p-4">
+                    <div className="w-full max-w-md rounded-3xl bg-white shadow-sm border-2 border-emerald-500/70 shadow-2xl p-6 space-y-5 text-center">
                         <div className="flex flex-col items-center gap-3">
                             <div className="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center animate-bounce shadow-lg shadow-emerald-500/30">
-                                <Phone className="w-10 h-10 text-emerald-400" />
+                                <Phone className="w-10 h-10 text-emerald-600" />
                             </div>
                             <div>
-                                <div className="text-xs font-black uppercase tracking-wider text-emerald-400 animate-pulse">
+                                <div className="text-xs font-black uppercase tracking-wider text-emerald-600 animate-pulse">
                                     📞 مكالمة طلب جديد وارد الآن
                                 </div>
-                                <h2 className="text-2xl font-black text-white mt-1">
+                                <h2 className="text-2xl font-black text-slate-900 mt-1">
                                     طلب #{incomingCallOrder.orderCode || incomingCallOrder._id.slice(-4).toUpperCase()}
                                 </h2>
-                                <p className="text-xs text-slate-400 mt-0.5">
+                                <p className="text-xs text-slate-500 mt-0.5">
                                     {incomingCallOrder.customerName} • {incomingCallOrder.dropoffAddress}
                                 </p>
                             </div>
                         </div>
 
-                        <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 text-right space-y-1.5 max-h-40 overflow-y-auto">
+                        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-right space-y-1.5 max-h-40 overflow-y-auto">
                             {incomingCallOrder.items?.map((it, i) => (
-                                <div key={i} className="flex items-center justify-between text-sm font-bold text-slate-100">
+                                <div key={i} className="flex items-center justify-between text-sm font-bold text-slate-900">
                                     <span>{it.qty}× {it.name}</span>
-                                    <span className="text-emerald-400">{it.price * it.qty} ج.م</span>
+                                    <span className="text-emerald-600">{it.price * it.qty} ج.م</span>
                                 </div>
                             ))}
                             {incomingCallOrder.freeTextOrder && (
-                                <div className="text-sm font-bold text-amber-300">📝 {incomingCallOrder.freeTextOrder}</div>
+                                <div className="text-sm font-bold text-orange-600">📝 {incomingCallOrder.freeTextOrder}</div>
                             )}
-                            <div className="pt-2 mt-2 border-t border-slate-800 flex items-center justify-between text-sm font-black">
-                                <span className="text-slate-400">
+                            <div className="pt-2 mt-2 border-t border-slate-200 flex items-center justify-between text-sm font-black">
+                                <span className="text-slate-500">
                                     {incomingCallOrder.paymentMethod === 'prepaid' ? '💳 دفع مسبق' : '💵 كاش المطعم'}
                                 </span>
-                                <span className="text-emerald-400 text-base">{incomingCallOrder.orderAmount} ج.م</span>
+                                <span className="text-emerald-600 text-base">{incomingCallOrder.orderAmount} ج.م</span>
                             </div>
                         </div>
 
@@ -1140,7 +1140,7 @@ export default function SarhGoMerchantPage() {
                                     type="button"
                                     disabled={busyId === incomingCallOrder._id}
                                     onClick={() => handleAction(incomingCallOrder._id, 'request_payment')}
-                                    className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base shadow-lg active:scale-95 transition"
+                                    className="w-full py-3.5 rounded-2xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25 font-black text-base shadow-lg active:scale-95 transition"
                                 >
                                     ✅ موافق — اطلب التحويل من العميل
                                 </button>
@@ -1150,7 +1150,7 @@ export default function SarhGoMerchantPage() {
                                         type="button"
                                         disabled={busyId === incomingCallOrder._id}
                                         onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 15)}
-                                        className="py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                        className="py-3.5 rounded-2xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25 font-black text-sm shadow-lg active:scale-95 transition"
                                     >
                                         ✅ قبول (15 د)
                                     </button>
@@ -1158,7 +1158,7 @@ export default function SarhGoMerchantPage() {
                                         type="button"
                                         disabled={busyId === incomingCallOrder._id}
                                         onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 30)}
-                                        className="py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                        className="py-3.5 rounded-2xl bg-gradient-to-l from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white shadow-md shadow-orange-500/25 font-black text-sm shadow-lg active:scale-95 transition"
                                     >
                                         ✅ قبول (30 د)
                                     </button>
@@ -1173,7 +1173,7 @@ export default function SarhGoMerchantPage() {
                                     setProposeAmountInput(String(incomingCallOrder.orderAmount || ''));
                                     setProposeNoteInput('');
                                 }}
-                                className="w-full py-2.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-200 font-bold text-xs active:scale-95 transition"
+                                className="w-full py-2.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-700 font-bold text-xs active:scale-95 transition"
                             >
                                 ✏️ تعديل السعر / إرسال ملاحظة للعميل
                             </button>
@@ -1186,14 +1186,14 @@ export default function SarhGoMerchantPage() {
                                         setRejectOrderTarget(incomingCallOrder);
                                         setRejectReasonInput('');
                                     }}
-                                    className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-xs active:scale-95 transition"
+                                    className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-600 font-bold text-xs active:scale-95 transition"
                                 >
                                     ❌ اعتذار
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setMutedCallIds((prev) => [...prev, incomingCallOrder._id])}
-                                    className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs active:scale-95 transition"
+                                    className="py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs active:scale-95 transition"
                                 >
                                     🔇 كتم الرنة
                                 </button>
@@ -1205,16 +1205,16 @@ export default function SarhGoMerchantPage() {
 
             {rejectOrderTarget && (
                 <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-red-500/40 p-5 space-y-4">
-                        <h3 className="text-base font-black text-red-300">❌ الاعتذار عن الطلب #{rejectOrderTarget.orderCode || rejectOrderTarget._id.slice(-4).toUpperCase()}</h3>
-                        <p className="text-xs text-slate-400">اكتب سبب الاعتذار (اختياري) ليصل للعميل بوضوح:</p>
+                    <div className="w-full max-w-sm rounded-2xl bg-white shadow-sm border border-red-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-red-600">❌ الاعتذار عن الطلب #{rejectOrderTarget.orderCode || rejectOrderTarget._id.slice(-4).toUpperCase()}</h3>
+                        <p className="text-xs text-slate-500">اكتب سبب الاعتذار (اختياري) ليصل للعميل بوضوح:</p>
                         <div className="flex flex-wrap gap-1.5">
                             {['الصنف غير متوفر حالياً', 'ضغط شديد في المطبخ', 'المطعم يغلق الآن'].map((preset) => (
                                 <button
                                     key={preset}
                                     type="button"
                                     onClick={() => setRejectReasonInput(preset)}
-                                    className="px-2.5 py-1 rounded-full bg-slate-800 text-[11px] text-slate-200 hover:bg-slate-700"
+                                    className="px-2.5 py-1 rounded-full bg-slate-100 text-[11px] text-slate-800 hover:bg-slate-200"
                                 >
                                     {preset}
                                 </button>
@@ -1224,7 +1224,7 @@ export default function SarhGoMerchantPage() {
                             value={rejectReasonInput}
                             onChange={(e) => setRejectReasonInput(e.target.value)}
                             placeholder="سبب الاعتذار (اختياري)..."
-                            className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
                         />
                         <div className="grid grid-cols-2 gap-2">
                             <button
@@ -1242,7 +1242,7 @@ export default function SarhGoMerchantPage() {
                             <button
                                 type="button"
                                 onClick={() => setRejectOrderTarget(null)}
-                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                                className="py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
                             >
                                 تراجع
                             </button>
@@ -1253,25 +1253,25 @@ export default function SarhGoMerchantPage() {
 
             {proposeOrderTarget && (
                 <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-blue-500/40 p-5 space-y-4">
-                        <h3 className="text-base font-black text-blue-300">✏️ تعديل السعر / ملاحظة للعميل</h3>
+                    <div className="w-full max-w-sm rounded-2xl bg-white shadow-sm border border-blue-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-blue-700">✏️ تعديل السعر / ملاحظة للعميل</h3>
                         <div className="space-y-2">
-                            <label className="text-xs text-slate-400 block">السعر الجديد للطلب (ج.م)</label>
+                            <label className="text-xs text-slate-500 block">السعر الجديد للطلب (ج.م)</label>
                             <input
                                 type="number"
                                 min={0}
                                 value={proposeAmountInput}
                                 onChange={(e) => setProposeAmountInput(e.target.value)}
                                 placeholder="مثال: 95"
-                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-emerald-400"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm font-bold text-emerald-600"
                             />
-                            <label className="text-xs text-slate-400 block">ملاحظة للعميل (مثال: تعديل سعر أو بديل متاح)</label>
+                            <label className="text-xs text-slate-500 block">ملاحظة للعميل (مثال: تعديل سعر أو بديل متاح)</label>
                             <textarea
                                 rows={2}
                                 value={proposeNoteInput}
                                 onChange={(e) => setProposeNoteInput(e.target.value)}
                                 placeholder="اكتب رسالتك للعميل..."
-                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
                             />
                         </div>
                         <div className="grid grid-cols-2 gap-2">
@@ -1293,7 +1293,7 @@ export default function SarhGoMerchantPage() {
                             <button
                                 type="button"
                                 onClick={() => setProposeOrderTarget(null)}
-                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                                className="py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
                             >
                                 إلغاء
                             </button>
@@ -1313,26 +1313,26 @@ export default function SarhGoMerchantPage() {
             )}
 
             {errorMsg && (
-                    <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+                    <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 text-xs flex items-center gap-2">
                         <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
                     </div>
                 )}
                 {successMsg && (
-                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs">
+                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 text-xs">
                         {successMsg}
                     </div>
                 )}
 
                 {/* 4 Clear Tabs */}
-                <div className="grid grid-cols-4 gap-1.5 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl">
+                <div className="grid grid-cols-4 gap-1.5 p-1.5 bg-white shadow-sm border border-slate-200 rounded-2xl">
                     <button
                         onClick={() => setTab('new')}
                         className={`py-2.5 px-1 rounded-xl text-xs font-black transition ${
                             tab === 'new'
                                 ? 'bg-red-500 text-white shadow'
                                 : newOrders.length > 0
-                                    ? 'text-red-300 bg-red-500/10 animate-pulse'
-                                    : 'text-slate-400'
+                                    ? 'text-red-600 bg-red-500/10 animate-pulse'
+                                    : 'text-slate-500'
                         }`}
                     >
                         🔴 جديد ({newOrders.length})
@@ -1340,7 +1340,7 @@ export default function SarhGoMerchantPage() {
                     <button
                         onClick={() => setTab('active')}
                         className={`py-2.5 px-1 rounded-xl text-xs font-black transition ${
-                            tab === 'active' ? 'bg-amber-500 text-slate-950 shadow' : 'text-slate-400'
+                            tab === 'active' ? 'bg-orange-500 hover:bg-orange-600 text-white shadow' : 'text-slate-500'
                         }`}
                     >
                         🟠 التجهيز ({activeOrders.length})
@@ -1348,7 +1348,7 @@ export default function SarhGoMerchantPage() {
                     <button
                         onClick={() => setTab('history')}
                         className={`py-2.5 px-1 rounded-xl text-xs font-black transition ${
-                            tab === 'history' ? 'bg-emerald-500 text-slate-950 shadow' : 'text-slate-400'
+                            tab === 'history' ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow' : 'text-slate-500'
                         }`}
                     >
                         ✅ السجل ({historyOrders.length})
@@ -1356,7 +1356,7 @@ export default function SarhGoMerchantPage() {
                     <button
                         onClick={() => setTab('menu')}
                         className={`py-2.5 px-1 rounded-xl text-xs font-black transition ${
-                            tab === 'menu' ? 'bg-blue-500 text-white shadow' : 'text-slate-400'
+                            tab === 'menu' ? 'bg-blue-500 text-white shadow' : 'text-slate-500'
                         }`}
                     >
                         📋 المنيو ({merchant.menu?.length || 0})
@@ -1367,7 +1367,7 @@ export default function SarhGoMerchantPage() {
                 {tab === 'new' && (
                     <div className="space-y-3">
                         {newOrders.length === 0 ? (
-                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-400 text-sm">
+                            <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-10 text-center text-slate-500 text-sm">
                                 <UtensilsCrossed className="w-10 h-10 mx-auto mb-2 opacity-30" />
                                 لا توجد طلبات جديدة حالياً — ستصلك رنة قوية فور وصول أي طلب!
                             </div>
@@ -1381,7 +1381,7 @@ export default function SarhGoMerchantPage() {
                 {tab === 'active' && (
                     <div className="space-y-3">
                         {activeOrders.length === 0 ? (
-                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-400 text-sm">
+                            <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-10 text-center text-slate-500 text-sm">
                                 لا توجد طلبات قيد التجهيز حالياً.
                             </div>
                         ) : (
@@ -1394,7 +1394,7 @@ export default function SarhGoMerchantPage() {
                 {tab === 'history' && (
                     <div className="space-y-3">
                         {historyOrders.length === 0 ? (
-                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-400 text-sm">
+                            <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-10 text-center text-slate-500 text-sm">
                                 لا توجد طلبات سابقة بعد.
                             </div>
                         ) : (
@@ -1406,26 +1406,26 @@ export default function SarhGoMerchantPage() {
                 {/* Tab: Smart Menu with Instant Toggle */}
                 {tab === 'menu' && (
                     <div className="space-y-4">
-                        <form onSubmit={handleSavePaymentSettings} className="bg-slate-900 border border-blue-500/30 rounded-2xl p-4 space-y-3">
+                        <form onSubmit={handleSavePaymentSettings} className="bg-white shadow-sm border border-blue-500/30 rounded-2xl p-4 space-y-3">
                             <div className="text-sm font-bold text-blue-400">💳 بيانات الدفع المسبق (InstaPay / محفظة إلكترونية)</div>
-                            <p className="text-[11px] text-slate-400">تظهر للعملاء كخيار دفع مباشر، وتصبح إجبارية تلقائياً للعميل الجديد فوق 300 ج.م.</p>
+                            <p className="text-[11px] text-slate-500">تظهر للعملاء كخيار دفع مباشر، وتصبح إجبارية تلقائياً للعميل الجديد فوق 300 ج.م.</p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                <input value={instapayInput} onChange={(e) => setInstapayInput(e.target.value)} placeholder="عنوان InstaPay (مثال: restaurant@instapay)" className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
-                                <input value={walletInput} onChange={(e) => setWalletInput(e.target.value)} placeholder="رقم المحفظة (فودافون كاش / إلخ)" className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
+                                <input value={instapayInput} onChange={(e) => setInstapayInput(e.target.value)} placeholder="عنوان InstaPay (مثال: restaurant@instapay)" className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+                                <input value={walletInput} onChange={(e) => setWalletInput(e.target.value)} placeholder="رقم المحفظة (فودافون كاش / إلخ)" className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
                             </div>
                             <button type="submit" className="w-full py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-xs">
                                 حفظ بيانات الدفع المسبق
                             </button>
                         </form>
 
-                        <form onSubmit={handleAddMenuItem} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-                            <div className="text-sm font-bold text-emerald-400">إضافة صنف جديد للمنيو</div>
+                        <form onSubmit={handleAddMenuItem} className="bg-white shadow-sm border border-slate-200 rounded-2xl p-4 space-y-3">
+                            <div className="text-sm font-bold text-emerald-600">إضافة صنف جديد للمنيو</div>
                             <div className="grid grid-cols-2 gap-2">
-                                <input required value={itemName} onChange={(e) => setItemName(e.target.value)} placeholder="اسم الصنف *" className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
-                                <input required type="number" min="0" value={itemPrice} onChange={(e) => setItemPrice(e.target.value)} placeholder="السعر (ج.م) *" className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
+                                <input required value={itemName} onChange={(e) => setItemName(e.target.value)} placeholder="اسم الصنف *" className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+                                <input required type="number" min="0" value={itemPrice} onChange={(e) => setItemPrice(e.target.value)} placeholder="السعر (ج.م) *" className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
                             </div>
-                            <input value={itemCategory} onChange={(e) => setItemCategory(e.target.value)} placeholder="القسم (مثال: ساندوتشات / مشروبات)" className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs" />
-                            <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1">
+                            <input value={itemCategory} onChange={(e) => setItemCategory(e.target.value)} placeholder="القسم (مثال: ساندوتشات / مشروبات)" className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+                            <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-1">
                                 <Plus className="w-4 h-4" /> إضافة للمنيو
                             </button>
                         </form>
@@ -1447,16 +1447,16 @@ export default function SarhGoMerchantPage() {
                             });
                             return (
                                 <div className="space-y-3">
-                                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2.5">
-                                        <div className="flex items-center justify-between text-[11px] text-slate-400">
-                                            <span>عرض <strong className="text-white">{filtered.length}</strong> من {allIndexed.length} صنف</span>
+                                    <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-3 space-y-2.5">
+                                        <div className="flex items-center justify-between text-[11px] text-slate-500">
+                                            <span>عرض <strong className="text-slate-900">{filtered.length}</strong> من {allIndexed.length} صنف</span>
                                             <span>الأقسام: {cats.length}</span>
                                         </div>
                                         <input
                                             value={menuSearch}
                                             onChange={(e) => setMenuSearch(e.target.value)}
                                             placeholder="🔍 ابحث عن صنف لإيقافه أو تفعيله بسرعة..."
-                                            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                            className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
                                         />
                                         {cats.length > 1 && (
                                             <div className="flex gap-1.5 overflow-x-auto pb-1">
@@ -1464,7 +1464,7 @@ export default function SarhGoMerchantPage() {
                                                     type="button"
                                                     onClick={() => setMenuCategoryFilter('الكل')}
                                                     className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${
-                                                        menuCategoryFilter === 'الكل' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 border border-slate-800 text-slate-300'
+                                                        menuCategoryFilter === 'الكل' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-50 border border-slate-200 text-slate-700'
                                                     }`}
                                                 >
                                                     الكل
@@ -1475,7 +1475,7 @@ export default function SarhGoMerchantPage() {
                                                         type="button"
                                                         onClick={() => setMenuCategoryFilter(c)}
                                                         className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${
-                                                            menuCategoryFilter === c ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 border border-slate-800 text-slate-300'
+                                                            menuCategoryFilter === c ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-50 border border-slate-200 text-slate-700'
                                                         }`}
                                                     >
                                                         {c}
@@ -1491,16 +1491,16 @@ export default function SarhGoMerchantPage() {
                                             return (
                                                 <div
                                                     key={idx}
-                                                    className={`bg-slate-900 border rounded-xl p-3 flex items-center justify-between gap-2 text-xs ${
-                                                        avail ? 'border-slate-800' : 'border-red-500/30 opacity-70'
+                                                    className={`bg-white shadow-sm border rounded-xl p-3 flex items-center justify-between gap-2 text-xs ${
+                                                        avail ? 'border-slate-200' : 'border-red-500/30 opacity-70'
                                                     }`}
                                                 >
                                                     <div className="min-w-0">
-                                                        <div className={`font-bold text-sm truncate ${avail ? 'text-white' : 'line-through text-slate-400'}`}>
+                                                        <div className={`font-bold text-sm truncate ${avail ? 'text-white' : 'line-through text-slate-500'}`}>
                                                             {m.name}
                                                         </div>
-                                                        <div className="text-[11px] text-slate-400">
-                                                            {m.category} • <span className="text-emerald-400 font-bold">{m.price} ج.م</span>
+                                                        <div className="text-[11px] text-slate-500">
+                                                            {m.category} • <span className="text-emerald-600 font-bold">{m.price} ج.م</span>
                                                         </div>
                                                     </div>
                                                     <div className="flex items-center gap-2 shrink-0">
@@ -1509,8 +1509,8 @@ export default function SarhGoMerchantPage() {
                                                             onClick={() => handleToggleMenuItem(idx)}
                                                             className={`px-3 py-1.5 rounded-lg font-black text-[11px] transition ${
                                                                 avail
-                                                                    ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
-                                                                    : 'bg-red-500/20 border border-red-500/40 text-red-300'
+                                                                    ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-700'
+                                                                    : 'bg-red-500/20 border border-red-500/40 text-red-600'
                                                             }`}
                                                         >
                                                             {avail ? 'متاح ✅' : 'خلصان ❌'}
@@ -1518,7 +1518,7 @@ export default function SarhGoMerchantPage() {
                                                         <button
                                                             type="button"
                                                             onClick={() => handleDeleteMenuItem(idx)}
-                                                            className="p-1.5 rounded-lg bg-slate-800 text-red-400"
+                                                            className="p-1.5 rounded-lg bg-slate-100 text-red-600"
                                                         >
                                                             <Trash2 className="w-4 h-4" />
                                                         </button>
@@ -1535,40 +1535,40 @@ export default function SarhGoMerchantPage() {
             </main>
 
             {incomingCallOrder && (
-                <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
-                    <div className="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-emerald-500/70 shadow-2xl p-6 space-y-5 text-center">
+                <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-md flex items-center justify-center p-4">
+                    <div className="w-full max-w-md rounded-3xl bg-white shadow-sm border-2 border-emerald-500/70 shadow-2xl p-6 space-y-5 text-center">
                         <div className="flex flex-col items-center gap-3">
                             <div className="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center animate-bounce shadow-lg shadow-emerald-500/30">
-                                <Phone className="w-10 h-10 text-emerald-400" />
+                                <Phone className="w-10 h-10 text-emerald-600" />
                             </div>
                             <div>
-                                <div className="text-xs font-black uppercase tracking-wider text-emerald-400 animate-pulse">
+                                <div className="text-xs font-black uppercase tracking-wider text-emerald-600 animate-pulse">
                                     📞 مكالمة طلب جديد وارد الآن
                                 </div>
-                                <h2 className="text-2xl font-black text-white mt-1">
+                                <h2 className="text-2xl font-black text-slate-900 mt-1">
                                     طلب #{incomingCallOrder.orderCode || incomingCallOrder._id.slice(-4).toUpperCase()}
                                 </h2>
-                                <p className="text-xs text-slate-400 mt-0.5">
+                                <p className="text-xs text-slate-500 mt-0.5">
                                     {incomingCallOrder.customerName} • {incomingCallOrder.dropoffAddress}
                                 </p>
                             </div>
                         </div>
 
-                        <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 text-right space-y-1.5 max-h-40 overflow-y-auto">
+                        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-right space-y-1.5 max-h-40 overflow-y-auto">
                             {incomingCallOrder.items?.map((it, i) => (
-                                <div key={i} className="flex items-center justify-between text-sm font-bold text-slate-100">
+                                <div key={i} className="flex items-center justify-between text-sm font-bold text-slate-900">
                                     <span>{it.qty}× {it.name}</span>
-                                    <span className="text-emerald-400">{it.price * it.qty} ج.م</span>
+                                    <span className="text-emerald-600">{it.price * it.qty} ج.م</span>
                                 </div>
                             ))}
                             {incomingCallOrder.freeTextOrder && (
-                                <div className="text-sm font-bold text-amber-300">📝 {incomingCallOrder.freeTextOrder}</div>
+                                <div className="text-sm font-bold text-orange-600">📝 {incomingCallOrder.freeTextOrder}</div>
                             )}
-                            <div className="pt-2 mt-2 border-t border-slate-800 flex items-center justify-between text-sm font-black">
-                                <span className="text-slate-400">
+                            <div className="pt-2 mt-2 border-t border-slate-200 flex items-center justify-between text-sm font-black">
+                                <span className="text-slate-500">
                                     {incomingCallOrder.paymentMethod === 'prepaid' ? '💳 دفع مسبق' : '💵 كاش المطعم'}
                                 </span>
-                                <span className="text-emerald-400 text-base">{incomingCallOrder.orderAmount} ج.م</span>
+                                <span className="text-emerald-600 text-base">{incomingCallOrder.orderAmount} ج.م</span>
                             </div>
                         </div>
 
@@ -1578,7 +1578,7 @@ export default function SarhGoMerchantPage() {
                                     type="button"
                                     disabled={busyId === incomingCallOrder._id}
                                     onClick={() => handleAction(incomingCallOrder._id, 'request_payment')}
-                                    className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base shadow-lg active:scale-95 transition"
+                                    className="w-full py-3.5 rounded-2xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25 font-black text-base shadow-lg active:scale-95 transition"
                                 >
                                     ✅ موافق — اطلب التحويل من العميل
                                 </button>
@@ -1588,7 +1588,7 @@ export default function SarhGoMerchantPage() {
                                         type="button"
                                         disabled={busyId === incomingCallOrder._id}
                                         onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 15)}
-                                        className="py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                        className="py-3.5 rounded-2xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-500/25 font-black text-sm shadow-lg active:scale-95 transition"
                                     >
                                         ✅ قبول (15 د)
                                     </button>
@@ -1596,7 +1596,7 @@ export default function SarhGoMerchantPage() {
                                         type="button"
                                         disabled={busyId === incomingCallOrder._id}
                                         onClick={() => handleAction(incomingCallOrder._id, 'accept_prepare', 30)}
-                                        className="py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+                                        className="py-3.5 rounded-2xl bg-gradient-to-l from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white shadow-md shadow-orange-500/25 font-black text-sm shadow-lg active:scale-95 transition"
                                     >
                                         ✅ قبول (30 د)
                                     </button>
@@ -1611,7 +1611,7 @@ export default function SarhGoMerchantPage() {
                                     setProposeAmountInput(String(incomingCallOrder.orderAmount || ''));
                                     setProposeNoteInput('');
                                 }}
-                                className="w-full py-2.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-200 font-bold text-xs active:scale-95 transition"
+                                className="w-full py-2.5 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-700 font-bold text-xs active:scale-95 transition"
                             >
                                 ✏️ تعديل السعر / إرسال ملاحظة للعميل
                             </button>
@@ -1624,14 +1624,14 @@ export default function SarhGoMerchantPage() {
                                         setRejectOrderTarget(incomingCallOrder);
                                         setRejectReasonInput('');
                                     }}
-                                    className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-xs active:scale-95 transition"
+                                    className="py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-600 font-bold text-xs active:scale-95 transition"
                                 >
                                     ❌ اعتذار
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setMutedCallIds((prev) => [...prev, incomingCallOrder._id])}
-                                    className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs active:scale-95 transition"
+                                    className="py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs active:scale-95 transition"
                                 >
                                     🔇 كتم الرنة
                                 </button>
@@ -1643,16 +1643,16 @@ export default function SarhGoMerchantPage() {
 
             {rejectOrderTarget && (
                 <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-red-500/40 p-5 space-y-4">
-                        <h3 className="text-base font-black text-red-300">❌ الاعتذار عن الطلب #{rejectOrderTarget.orderCode || rejectOrderTarget._id.slice(-4).toUpperCase()}</h3>
-                        <p className="text-xs text-slate-400">اكتب سبب الاعتذار (اختياري) ليصل للعميل بوضوح:</p>
+                    <div className="w-full max-w-sm rounded-2xl bg-white shadow-sm border border-red-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-red-600">❌ الاعتذار عن الطلب #{rejectOrderTarget.orderCode || rejectOrderTarget._id.slice(-4).toUpperCase()}</h3>
+                        <p className="text-xs text-slate-500">اكتب سبب الاعتذار (اختياري) ليصل للعميل بوضوح:</p>
                         <div className="flex flex-wrap gap-1.5">
                             {['الصنف غير متوفر حالياً', 'ضغط شديد في المطبخ', 'المطعم يغلق الآن'].map((preset) => (
                                 <button
                                     key={preset}
                                     type="button"
                                     onClick={() => setRejectReasonInput(preset)}
-                                    className="px-2.5 py-1 rounded-full bg-slate-800 text-[11px] text-slate-200 hover:bg-slate-700"
+                                    className="px-2.5 py-1 rounded-full bg-slate-100 text-[11px] text-slate-800 hover:bg-slate-200"
                                 >
                                     {preset}
                                 </button>
@@ -1662,7 +1662,7 @@ export default function SarhGoMerchantPage() {
                             value={rejectReasonInput}
                             onChange={(e) => setRejectReasonInput(e.target.value)}
                             placeholder="سبب الاعتذار (اختياري)..."
-                            className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
                         />
                         <div className="grid grid-cols-2 gap-2">
                             <button
@@ -1680,7 +1680,7 @@ export default function SarhGoMerchantPage() {
                             <button
                                 type="button"
                                 onClick={() => setRejectOrderTarget(null)}
-                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                                className="py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
                             >
                                 تراجع
                             </button>
@@ -1691,25 +1691,25 @@ export default function SarhGoMerchantPage() {
 
             {proposeOrderTarget && (
                 <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-blue-500/40 p-5 space-y-4">
-                        <h3 className="text-base font-black text-blue-300">✏️ تعديل السعر / ملاحظة للعميل</h3>
+                    <div className="w-full max-w-sm rounded-2xl bg-white shadow-sm border border-blue-500/40 p-5 space-y-4">
+                        <h3 className="text-base font-black text-blue-700">✏️ تعديل السعر / ملاحظة للعميل</h3>
                         <div className="space-y-2">
-                            <label className="text-xs text-slate-400 block">السعر الجديد للطلب (ج.م)</label>
+                            <label className="text-xs text-slate-500 block">السعر الجديد للطلب (ج.م)</label>
                             <input
                                 type="number"
                                 min={0}
                                 value={proposeAmountInput}
                                 onChange={(e) => setProposeAmountInput(e.target.value)}
                                 placeholder="مثال: 95"
-                                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-emerald-400"
+                                className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm font-bold text-emerald-600"
                             />
-                            <label className="text-xs text-slate-400 block">ملاحظة للعميل (مثال: تعديل سعر أو بديل متاح)</label>
+                            <label className="text-xs text-slate-500 block">ملاحظة للعميل (مثال: تعديل سعر أو بديل متاح)</label>
                             <textarea
                                 rows={2}
                                 value={proposeNoteInput}
                                 onChange={(e) => setProposeNoteInput(e.target.value)}
                                 placeholder="اكتب رسالتك للعميل..."
-                                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
                             />
                         </div>
                         <div className="grid grid-cols-2 gap-2">
@@ -1731,7 +1731,7 @@ export default function SarhGoMerchantPage() {
                             <button
                                 type="button"
                                 onClick={() => setProposeOrderTarget(null)}
-                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                                className="py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
                             >
                                 إلغاء
                             </button>
