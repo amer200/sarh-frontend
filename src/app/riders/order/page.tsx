@@ -78,6 +78,8 @@ interface CustomerOrderItem {
     merchantRejectionReason?: string;
     merchantProposalNote?: string;
     proposedOrderAmount?: number | null;
+    items?: Array<{ name: string; price: number; qty: number }>;
+    freeTextOrder?: string;
     prepMinutes?: number;
     riderArrivedAt?: string | null;
     selfDeliveredByMerchant?: boolean;
@@ -104,6 +106,10 @@ export default function SarhRidersOrderPage() {
     const [newResetPin, setNewResetPin] = useState('');
     const [activeTab, setActiveTab] = useState<'home' | 'new' | 'merchants' | 'orders'>('home');
     const [showMerchantCheckout, setShowMerchantCheckout] = useState(false);
+    const [editOrderModal, setEditOrderModal] = useState<CustomerOrderItem | null>(null);
+    const [editCart, setEditCart] = useState<Record<string, { name: string; price: number; qty: number }>>({});
+    const [editFreeText, setEditFreeText] = useState('');
+    const [editSearch, setEditSearch] = useState('');
     const [merchants, setMerchants] = useState<Array<{
         _id: string;
         name: string;
@@ -2032,6 +2038,23 @@ export default function SarhRidersOrderPage() {
                                                         <span className="text-emerald-600 font-black text-sm">{order.proposedOrderAmount} ج.م</span>
                                                     </div>
                                                 )}
+                                                <button
+                                                    type="button"
+                                                    disabled={busyOrderId === order._id}
+                                                    onClick={() => {
+                                                        const initial: Record<string, { name: string; price: number; qty: number }> = {};
+                                                        for (const it of order.items || []) {
+                                                            initial[it.name] = { name: it.name, price: it.price, qty: it.qty };
+                                                        }
+                                                        setEditCart(initial);
+                                                        setEditFreeText(order.freeTextOrder || '');
+                                                        setEditSearch('');
+                                                        setEditOrderModal(order);
+                                                    }}
+                                                    className="w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-xs shadow-sm"
+                                                >
+                                                    ✏️ تعديل الأصناف (حذف / إضافة من المنيو)
+                                                </button>
                                                 <div className="grid grid-cols-2 gap-2 pt-1">
                                                     <button
                                                         type="button"
@@ -2442,6 +2465,151 @@ export default function SarhRidersOrderPage() {
                     <button type="button" onClick={() => setLiveToast(null)} className="px-2 py-0.5 rounded bg-black/20">✕</button>
                 </div>
             )}
+
+            {/* Edit Order Items Modal (when restaurant sends a note/unavailable item) */}
+            {editOrderModal && (() => {
+                const mObj = merchants.find((x) => x._id === editOrderModal.merchantId?._id);
+                const availMenu = (mObj?.menu || []).filter((it) => it.isAvailable !== false);
+                const normAr = (s: string) =>
+                    String(s || '').trim().toLowerCase()
+                        .replace(/[\u064B-\u065F\u0670]/g, '')
+                        .replace(/[أإآ]/g, 'ا')
+                        .replace(/ة/g, 'ه')
+                        .replace(/ى/g, 'ي');
+                const q = normAr(editSearch);
+                const filteredMenu = availMenu
+                    .filter((it) => !q || normAr(it.name).includes(q) || normAr(it.category || '').includes(q))
+                    .slice(0, 30);
+                const selectedList = Object.values(editCart).filter((i) => i.qty > 0);
+                const newTotal = selectedList.reduce((s, i) => s + i.price * i.qty, 0);
+                return (
+                    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+                        <div className="w-full max-w-md my-auto rounded-2xl bg-white border border-orange-200 shadow-2xl p-4 space-y-3 max-h-[90vh] overflow-y-auto">
+                            <div className="flex items-center justify-between">
+                                <h3 className="text-sm font-black text-orange-600">
+                                    ✏️ تعديل طلبك من {editOrderModal.merchantId?.name || 'المطعم'}
+                                </h3>
+                                <button type="button" onClick={() => setEditOrderModal(null)} className="text-slate-400 px-2">✕</button>
+                            </div>
+                            {editOrderModal.merchantProposalNote && (
+                                <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800 font-bold">
+                                    💬 ملاحظة المطعم: «{editOrderModal.merchantProposalNote}»
+                                </div>
+                            )}
+
+                            {/* Current Selected Items */}
+                            <div className="space-y-1.5">
+                                <div className="text-[11px] font-black text-slate-600">الأصناف الحالية في طلبك ({selectedList.length}):</div>
+                                {selectedList.length === 0 ? (
+                                    <div className="text-xs text-slate-400 p-2 bg-slate-50 rounded-xl">لا توجد أصناف مختارة — أضف من المنيو بالأسفل</div>
+                                ) : (
+                                    selectedList.map((it) => (
+                                        <div key={it.name} className="flex items-center justify-between p-2 rounded-xl bg-orange-50/70 border border-orange-200 text-xs">
+                                            <div>
+                                                <div className="font-bold text-slate-900">{it.name}</div>
+                                                <div className="text-emerald-700 font-bold">{it.price * it.qty} ج.م</div>
+                                            </div>
+                                            <div className="flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditCart((prev) => ({ ...prev, [it.name]: { ...it, qty: Math.max(0, it.qty - 1) } }))}
+                                                    className="w-7 h-7 rounded-lg bg-white border border-slate-300 font-bold text-slate-700"
+                                                >
+                                                    -
+                                                </button>
+                                                <span className="font-black w-5 text-center">{it.qty}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditCart((prev) => ({ ...prev, [it.name]: { ...it, qty: it.qty + 1 } }))}
+                                                    className="w-7 h-7 rounded-lg bg-orange-500 text-white font-black"
+                                                >
+                                                    +
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+
+                            {/* Quick Search to Add Replacement Items */}
+                            {availMenu.length > 0 && (
+                                <div className="space-y-2 pt-1 border-t border-slate-200">
+                                    <div className="text-[11px] font-black text-slate-600">➕ أضف صنف بديل من المنيو:</div>
+                                    <input
+                                        value={editSearch}
+                                        onChange={(e) => setEditSearch(e.target.value)}
+                                        placeholder="🔍 ابحث في المنيو (مثال: كريب، وافل، سموزي)..."
+                                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                                    />
+                                    <div className="max-h-40 overflow-y-auto space-y-1.5">
+                                        {filteredMenu.map((it, idx) => (
+                                            <div key={idx} className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                                                <div className="min-w-0 pl-2">
+                                                    <div className="font-bold text-slate-900 truncate">{it.name}</div>
+                                                    <div className="text-[11px] text-emerald-700 font-bold">{it.price} ج.م</div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setEditCart((prev) => ({
+                                                            ...prev,
+                                                            [it.name]: { name: it.name, price: it.price, qty: (prev[it.name]?.qty || 0) + 1 }
+                                                        }))
+                                                    }
+                                                    className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-black text-[11px] shrink-0"
+                                                >
+                                                    + إضافة
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            <textarea
+                                rows={2}
+                                value={editFreeText}
+                                onChange={(e) => setEditFreeText(e.target.value)}
+                                placeholder="ملاحظة إضافية للمطعم (اختياري)..."
+                                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900"
+                            />
+
+                            <div className="flex items-center justify-between text-sm font-black p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                                <span className="text-slate-700">الإجمالي الجديد للأصناف:</span>
+                                <span className="text-emerald-700">{newTotal} ج.م</span>
+                            </div>
+
+                            <button
+                                type="button"
+                                disabled={busyOrderId === editOrderModal._id}
+                                onClick={async () => {
+                                    setBusyOrderId(editOrderModal._id);
+                                    try {
+                                        await customerFetch(`/customer/orders/${editOrderModal._id}/respond-proposal`, {
+                                            method: 'PATCH',
+                                            body: JSON.stringify({
+                                                decision: 'edit_items',
+                                                items: selectedList,
+                                                freeTextOrder: editFreeText
+                                            })
+                                        });
+                                        setEditOrderModal(null);
+                                        notifyCustomerLive('تم إرسال طلبك المعدّل للمطعم بنجاح ✅', 'success');
+                                        if (token) await loadCustomerData(token);
+                                    } catch (err: unknown) {
+                                        setErrorMsg(err instanceof Error ? err.message : 'تعذر تعديل الطلب');
+                                    } finally {
+                                        setBusyOrderId(null);
+                                    }
+                                }}
+                                className="w-full py-3 rounded-xl bg-gradient-to-l from-orange-500 to-amber-500 text-white font-black text-xs shadow-md"
+                            >
+                                📩 إرسال الطلب المعدّل للمطعم
+                            </button>
+                        </div>
+                    </div>
+                );
+            })()}
 
             {/* Floating Emerald Cart Bar (Talabat-Style) */}
             {activeTab === 'merchants' && selectedMerchantId && (() => {
