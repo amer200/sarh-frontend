@@ -178,6 +178,12 @@ export default function SarhRidersAdminPage() {
     const [paymentMethod, setPaymentMethod] = useState<'cash_on_delivery' | 'prepaid'>('cash_on_delivery');
     const [notes, setNotes] = useState('');
     const [creating, setCreating] = useState(false);
+    const [editMerchantModal, setEditMerchantModal] = useState<MerchantAdminItem | null>(null);
+    const [editMName, setEditMName] = useState('');
+    const [editMPhone, setEditMPhone] = useState('');
+    const [editMAddress, setEditMAddress] = useState('');
+    const [deleteMerchantModal, setDeleteMerchantModal] = useState<MerchantAdminItem | null>(null);
+    const [merchantActionBusy, setMerchantActionBusy] = useState(false);
 
     const adminFetch = useCallback(async (path: string, options: RequestInit = {}) => {
         const token = typeof window !== 'undefined' ? localStorage.getItem('sarh_token') : null;
@@ -1000,15 +1006,20 @@ export default function SarhRidersAdminPage() {
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2">
                                         <button
+                                            type="button"
+                                            disabled={merchantActionBusy}
                                             onClick={async () => {
+                                                setMerchantActionBusy(true);
                                                 try {
-                                                    await adminFetch(`/admin/merchants/${m._id}`, {
+                                                    await adminFetch(`/merchants/${m._id}`, {
                                                         method: 'PATCH',
                                                         body: JSON.stringify({ isActive: m.isActive === false ? true : false })
                                                     });
                                                     await loadOverview();
                                                 } catch (err: unknown) {
                                                     setErrorMsg(err instanceof Error ? err.message : 'تعذر تحديث حالة المحل');
+                                                } finally {
+                                                    setMerchantActionBusy(false);
                                                 }
                                             }}
                                             className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
@@ -1020,43 +1031,27 @@ export default function SarhRidersAdminPage() {
                                             {m.isActive === false ? '▶️ تشغيل' : '⏸️ إيقاف'}
                                         </button>
                                         <button
-                                            onClick={async () => {
-                                                const newName = window.prompt('اسم المحل:', m.name);
-                                                if (newName === null) return;
-                                                const newPhone = window.prompt('رقم موبايل المحل:', m.phone);
-                                                if (newPhone === null) return;
-                                                const newAddr = window.prompt('عنوان المحل:', m.address);
-                                                if (newAddr === null) return;
-                                                try {
-                                                    await adminFetch(`/admin/merchants/${m._id}`, {
-                                                        method: 'PATCH',
-                                                        body: JSON.stringify({ name: newName, phone: newPhone, address: newAddr })
-                                                    });
-                                                    await loadOverview();
-                                                } catch (err: unknown) {
-                                                    setErrorMsg(err instanceof Error ? err.message : 'تعذر تعديل المحل');
-                                                }
+                                            type="button"
+                                            onClick={() => {
+                                                setEditMerchantModal(m);
+                                                setEditMName(m.name);
+                                                setEditMPhone(m.phone);
+                                                setEditMAddress(m.address);
                                             }}
                                             className="px-3 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 text-xs font-bold"
                                         >
                                             ✏️ تعديل
                                         </button>
                                         <button
+                                            type="button"
                                             onClick={() => handleResetPin('merchant', m._id, m.name)}
                                             className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold"
                                         >
                                             🔑 PIN
                                         </button>
                                         <button
-                                            onClick={async () => {
-                                                if (!window.confirm(`هل أنت متأكد من حذف «${m.name}» نهائياً؟`)) return;
-                                                try {
-                                                    await adminFetch(`/admin/merchants/${m._id}`, { method: 'DELETE' });
-                                                    await loadOverview();
-                                                } catch (err: unknown) {
-                                                    setErrorMsg(err instanceof Error ? err.message : 'تعذر حذف المحل');
-                                                }
-                                            }}
+                                            type="button"
+                                            onClick={() => setDeleteMerchantModal(m)}
                                             className="px-3 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-bold"
                                         >
                                             🗑️ حذف
@@ -1151,6 +1146,102 @@ export default function SarhRidersAdminPage() {
                     </div>
                 </div>
             )}
+            {editMerchantModal && (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-blue-500/40 p-5 space-y-3">
+                        <h3 className="text-sm font-black text-blue-300">✏️ تعديل بيانات «{editMerchantModal.name}»</h3>
+                        <input
+                            value={editMName}
+                            onChange={(e) => setEditMName(e.target.value)}
+                            placeholder="اسم المحل"
+                            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                        />
+                        <input
+                            value={editMPhone}
+                            onChange={(e) => setEditMPhone(e.target.value)}
+                            placeholder="رقم الموبايل"
+                            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                        />
+                        <input
+                            value={editMAddress}
+                            onChange={(e) => setEditMAddress(e.target.value)}
+                            placeholder="العنوان"
+                            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                        />
+                        <div className="grid grid-cols-2 gap-2 pt-1">
+                            <button
+                                type="button"
+                                disabled={merchantActionBusy}
+                                onClick={async () => {
+                                    setMerchantActionBusy(true);
+                                    try {
+                                        await adminFetch(`/merchants/${editMerchantModal._id}`, {
+                                            method: 'PATCH',
+                                            body: JSON.stringify({ name: editMName, phone: editMPhone, address: editMAddress })
+                                        });
+                                        setEditMerchantModal(null);
+                                        await loadOverview();
+                                    } catch (err: unknown) {
+                                        setErrorMsg(err instanceof Error ? err.message : 'تعذر تعديل المحل');
+                                    } finally {
+                                        setMerchantActionBusy(false);
+                                    }
+                                }}
+                                className="py-2.5 rounded-xl bg-blue-500 text-slate-950 font-black text-xs"
+                            >
+                                حفظ التعديلات
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setEditMerchantModal(null)}
+                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                            >
+                                إلغاء
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {deleteMerchantModal && (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-red-500/40 p-5 space-y-4">
+                        <h3 className="text-sm font-black text-red-300">🗑️ تأكيد حذف المحل</h3>
+                        <p className="text-xs text-slate-300">
+                            هل أنت متأكد من حذف «<strong>{deleteMerchantModal.name}</strong>» نهائياً؟
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                disabled={merchantActionBusy}
+                                onClick={async () => {
+                                    setMerchantActionBusy(true);
+                                    try {
+                                        await adminFetch(`/merchants/${deleteMerchantModal._id}`, { method: 'DELETE' });
+                                        setDeleteMerchantModal(null);
+                                        await loadOverview();
+                                    } catch (err: unknown) {
+                                        setErrorMsg(err instanceof Error ? err.message : 'تعذر حذف المحل');
+                                    } finally {
+                                        setMerchantActionBusy(false);
+                                    }
+                                }}
+                                className="py-2.5 rounded-xl bg-red-600 text-white font-black text-xs"
+                            >
+                                نعم، احذف نهائياً
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setDeleteMerchantModal(null)}
+                                className="py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                            >
+                                إلغاء
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {zoomImage && (
                 <div
                     onClick={() => setZoomImage(null)}
