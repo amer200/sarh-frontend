@@ -102,7 +102,8 @@ export default function SarhRidersOrderPage() {
         resetToken?: string;
     } | null>(null);
     const [newResetPin, setNewResetPin] = useState('');
-    const [activeTab, setActiveTab] = useState<'new' | 'merchants' | 'orders'>('new');
+    const [activeTab, setActiveTab] = useState<'home' | 'new' | 'merchants' | 'orders'>('home');
+    const [showMerchantCheckout, setShowMerchantCheckout] = useState(false);
     const [merchants, setMerchants] = useState<Array<{
         _id: string;
         name: string;
@@ -1094,39 +1095,216 @@ export default function SarhRidersOrderPage() {
         cancelled: { label: 'ملغي', cls: 'bg-red-500/15 text-red-400' }
     };
 
+    const getCategoryEmoji = (cat: string) => {
+        const c = String(cat || '');
+        if (c.includes('كريب')) return '🌯';
+        if (c.includes('وافل')) return '🧇';
+        if (c.includes('بطاطس') || c.includes('فرايز') || c.includes('فريت')) return '🍟';
+        if (c.includes('زلابية')) return '🍩';
+        if (c.includes('ايس كريم')) return '🍨';
+        if (c.includes('حلويات') || c.includes('طواجن')) return '🍰';
+        if (c.includes('ساخنة') || c.includes('كوفي')) return '☕';
+        if (c.includes('سموزي') || c.includes('عصائر') || c.includes('ميلك') || c.includes('موخيتو') || c.includes('بوبا') || c.includes('غازية')) return '🥤';
+        if (c.includes('إضافات')) return '🧀';
+        return '🍽️';
+    };
+
     return (
-        <div dir="rtl" className="min-h-screen bg-slate-50 text-slate-900 pb-16">
-            <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
-                        <Bike className="w-5 h-5 text-orange-600" />
-                    </div>
-                    <div>
-                        <div className="font-bold text-sm leading-tight">{customer.name}</div>
-                        <div className="text-[11px] text-slate-500">
-                            {customer.accountType === 'merchant' ? 'حساب محل / مطعم' : 'حساب عميل'} • أسوان
+        <div dir="rtl" className="min-h-screen bg-[#FAF8F5] text-slate-900 pb-28">
+            {/* Compact Top Header (hidden on Home where the big warm hero header is shown) */}
+            {activeTab !== 'home' && (
+                <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center">
+                            <Bike className="w-5 h-5 text-orange-600" />
+                        </div>
+                        <div>
+                            <div className="font-bold text-sm leading-tight">{customer.name}</div>
+                            <div className="text-[11px] text-slate-500">
+                                {customer.accountType === 'merchant' ? 'حساب محل / مطعم' : 'صَرْح جو'} • أسوان
+                            </div>
                         </div>
                     </div>
-                </div>
-                <div className="flex items-center gap-2">
-                    <button
-                        onClick={() => token && loadCustomerData(token)}
-                        className="p-2 rounded-xl bg-slate-100 text-slate-700"
-                        title="تحديث"
-                    >
-                        <RefreshCw className="w-4 h-4" />
-                    </button>
-                    <button
-                        onClick={handleLogout}
-                        className="p-2 rounded-xl bg-slate-100 text-red-600"
-                        title="خروج"
-                    >
-                        <LogOut className="w-4 h-4" />
-                    </button>
-                </div>
-            </header>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => token && loadCustomerData(token)}
+                            className="p-2 rounded-xl bg-slate-100 text-slate-700"
+                            title="تحديث"
+                        >
+                            <RefreshCw className="w-4 h-4" />
+                        </button>
+                        <button
+                            onClick={handleLogout}
+                            className="p-2 rounded-xl bg-slate-100 text-red-600"
+                            title="خروج"
+                        >
+                            <LogOut className="w-4 h-4" />
+                        </button>
+                    </div>
+                </header>
+            )}
 
-            <main className="max-w-lg mx-auto p-4 space-y-4">
+            {/* Screen 1: Vibrant Home Screen (Talabat-Style) */}
+            {activeTab === 'home' && (
+                <div>
+                    <div className="bg-gradient-to-l from-orange-500 to-amber-500 text-white rounded-b-[28px] px-4 pt-5 pb-8 shadow-md">
+                        <div className="max-w-lg mx-auto space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <div className="text-xs text-white/90 font-medium">أهلاً بيك في صَرْح جو 👋</div>
+                                    <div className="text-lg font-black flex items-center gap-1 mt-0.5">
+                                        <span>📍 أسوان</span>
+                                        <span className="text-xs font-bold bg-white/20 px-2 py-0.5 rounded-full">{customer.name}</span>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => token && loadCustomerData(token)}
+                                        className="p-2 rounded-full bg-white/20 hover:bg-white/30 text-white"
+                                        title="تحديث"
+                                    >
+                                        <RefreshCw className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleLogout}
+                                        className="p-2 rounded-full bg-white/20 hover:bg-white/30 text-white"
+                                        title="خروج"
+                                    >
+                                        <LogOut className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab(merchants.length > 0 ? 'merchants' : 'new')}
+                                className="w-full px-4 py-3 rounded-2xl bg-white text-slate-400 text-xs font-bold text-right shadow-sm flex items-center gap-2"
+                            >
+                                <span>🔍</span>
+                                <span>بتدور على مطعم، أكلة، أو مشوار في أسوان؟</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="max-w-lg mx-auto px-4 -mt-4 space-y-5">
+                        {/* Two Primary Action Cards */}
+                        <div className="grid grid-cols-2 gap-3">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    playGoSfx('tap');
+                                    setActiveTab(merchants.length > 0 ? 'merchants' : 'new');
+                                }}
+                                className="bg-white rounded-2xl p-4 text-right shadow-md border border-orange-100 active:scale-95 transition space-y-2"
+                            >
+                                <div className="w-11 h-11 rounded-2xl bg-orange-50 flex items-center justify-center text-2xl">
+                                    🍔
+                                </div>
+                                <div>
+                                    <div className="font-black text-sm text-slate-900">اطلب أكل ومطاعم</div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5">منيو المطاعم وتوصيل سريع</div>
+                                </div>
+                                <div className="text-xs font-black text-orange-600 pt-1">تصفّح المطاعم ←</div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    playGoSfx('tap');
+                                    setActiveTab('new');
+                                }}
+                                className="bg-white rounded-2xl p-4 text-right shadow-md border border-emerald-100 active:scale-95 transition space-y-2"
+                            >
+                                <div className="w-11 h-11 rounded-2xl bg-emerald-50 flex items-center justify-center text-2xl">
+                                    🏍️
+                                </div>
+                                <div>
+                                    <div className="font-black text-sm text-slate-900">مشوار أو طلب حر</div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5">طيّار يوصّلك أو يجيبلك أي طلب</div>
+                                </div>
+                                <div className="text-xs font-black text-emerald-600 pt-1">اطلب طيّار الآن ←</div>
+                            </button>
+                        </div>
+
+                        {/* Featured Open Restaurants on Home */}
+                        {merchants.length > 0 && (
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <h2 className="font-black text-sm text-slate-900">🔥 مطاعم متاحة الآن في أسوان</h2>
+                                    <button
+                                        type="button"
+                                        onClick={() => setActiveTab('merchants')}
+                                        className="text-xs font-bold text-orange-600"
+                                    >
+                                        عرض الكل
+                                    </button>
+                                </div>
+                                {merchants.slice(0, 3).map((m) => (
+                                    <div
+                                        key={m._id}
+                                        className="bg-white rounded-2xl overflow-hidden shadow-md border border-orange-100"
+                                    >
+                                        <div className="bg-gradient-to-l from-amber-50 to-orange-50 p-4 flex items-center justify-between gap-3">
+                                            <div className="space-y-1">
+                                                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black ${m.isOpen ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600'}`}>
+                                                    {m.isOpen ? '🟢 مفتوح الآن' : '🔴 مغلق حالياً'}
+                                                </span>
+                                                <div className="font-black text-base text-slate-900">{m.name}</div>
+                                                <div className="text-[11px] text-slate-600">{m.address}</div>
+                                            </div>
+                                            <div className="w-14 h-14 rounded-2xl bg-white shadow-sm flex items-center justify-center text-3xl shrink-0">
+                                                🧇
+                                            </div>
+                                        </div>
+                                        <div className="px-4 py-3 flex items-center justify-between bg-white">
+                                            <div className="text-xs font-bold text-slate-600 flex items-center gap-2">
+                                                <span className="text-amber-500">⭐ {(m.ratingAvg ?? 5).toFixed(1)}</span>
+                                                <span>•</span>
+                                                <span>{m.menu?.length || 0} صنف</span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    playGoSfx('tap');
+                                                    setSelectedMerchantId(m._id);
+                                                    setMenuSearch('');
+                                                    setMenuCategory('الكل');
+                                                    setShowMerchantCheckout(false);
+                                                    setActiveTab('merchants');
+                                                }}
+                                                className="px-4 py-2 rounded-full bg-gradient-to-l from-orange-500 to-amber-500 text-white font-black text-xs shadow-sm active:scale-95 transition"
+                                            >
+                                                افتح المنيو ←
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {/* Quick Errand Banner */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                playGoSfx('tap');
+                                setServiceType('delivery');
+                                setActiveTab('new');
+                            }}
+                            className="w-full p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between text-right active:scale-95 transition"
+                        >
+                            <div>
+                                <div className="font-black text-xs text-slate-900">🚀 عايز تجيب حاجة من صيدلية أو محل؟</div>
+                                <div className="text-[11px] text-slate-600 mt-0.5">كباتن أسوان جاهزين يشتروها ويوصّلوهالك في ثواني</div>
+                            </div>
+                            <span className="text-2xl">🛍️</span>
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            <main className={`max-w-lg mx-auto p-4 space-y-4 ${activeTab === 'home' ? 'hidden' : ''}`}>
                 {errorMsg && (
                     <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 text-sm flex items-center gap-2">
                         <AlertCircle className="w-4 h-4 shrink-0" /> {errorMsg}
@@ -1220,11 +1398,11 @@ export default function SarhRidersOrderPage() {
                                                                     onClick={() => setMenuCategory(cat)}
                                                                     className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 transition ${
                                                                         menuCategory === cat
-                                                                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                                                            : 'bg-slate-50 border border-slate-200 text-slate-700'
+                                                                            ? 'bg-orange-500 text-white shadow-sm'
+                                                                            : 'bg-white border border-slate-200 text-slate-700'
                                                                     }`}
                                                                 >
-                                                                    {cat}
+                                                                    {getCategoryEmoji(cat)} {cat}
                                                                 </button>
                                                             ))}
                                                         </div>
@@ -1290,6 +1468,7 @@ export default function SarhRidersOrderPage() {
                                     })()}
 
                                     <textarea
+                                        id="merchant-checkout-section"
                                         value={freeTextOrder}
                                         onChange={(e) => setFreeTextOrder(e.target.value)}
                                         placeholder="أو اكتب طلبك هنا بحرية (مثال: 2 شاورما فراخ + 1 بيبسي / أو اسم الدواء)..."
@@ -2264,35 +2443,69 @@ export default function SarhRidersOrderPage() {
                 </div>
             )}
 
+            {/* Floating Emerald Cart Bar (Talabat-Style) */}
+            {activeTab === 'merchants' && selectedMerchantId && (() => {
+                const selectedM = merchants.find((x) => x._id === selectedMerchantId);
+                const itemsCount = Object.values(cart).reduce((s, i) => s + (i.qty || 0), 0);
+                const itemsTotal = Object.values(cart).reduce((s, i) => s + (i.price || 0) * (i.qty || 0), 0);
+                if (itemsCount <= 0) return null;
+                return (
+                    <div className="fixed bottom-20 inset-x-4 max-w-lg mx-auto z-30">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setShowMerchantCheckout(true);
+                                const el = document.getElementById('merchant-checkout-section');
+                                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }}
+                            className="w-full p-3.5 rounded-2xl bg-gradient-to-l from-emerald-600 to-teal-500 text-white shadow-xl shadow-emerald-600/30 flex items-center justify-between active:scale-95 transition"
+                        >
+                            <div className="flex items-center gap-2.5">
+                                <span className="w-8 h-8 rounded-xl bg-white/20 font-black text-sm flex items-center justify-center">
+                                    {itemsCount}
+                                </span>
+                                <div className="text-right">
+                                    <div className="font-black text-sm leading-tight">عرض السلة وإتمام الطلب</div>
+                                    <div className="text-[11px] text-white/90">
+                                        {selectedM?.name || ''} • الإجمالي {itemsTotal} ج.م
+                                    </div>
+                                </div>
+                            </div>
+                            <span className="px-3.5 py-1.5 rounded-full bg-white text-emerald-700 font-black text-xs">
+                                تأكيد ←
+                            </span>
+                        </button>
+                    </div>
+                );
+            })()}
+
             {/* Native Frosted-Glass Bottom Navigation Bar */}
-            <nav className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-3 py-2 shadow-2xl">
-                <div className={`max-w-lg mx-auto grid ${merchants.length > 0 ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
+            <nav className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-2 shadow-2xl">
+                <div className="max-w-lg mx-auto grid grid-cols-3 gap-2">
                     <button
                         type="button"
-                        onClick={() => { playGoSfx('tap'); setActiveTab('new'); }}
+                        onClick={() => { playGoSfx('tap'); setActiveTab('home'); }}
                         className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
-                            activeTab === 'new'
-                                ? 'bg-amber-500/15 text-orange-600 font-black'
+                            activeTab === 'home' || activeTab === 'new'
+                                ? 'bg-orange-50 text-orange-600 font-black'
                                 : 'text-slate-500 hover:text-slate-800 font-medium'
                         }`}
                     >
                         <PlusCircle className="w-5 h-5" />
-                        <span className="text-[11px]">اطلب طيّار</span>
+                        <span className="text-[11px]">الرئيسية</span>
                     </button>
-                    {merchants.length > 0 && (
-                        <button
-                            type="button"
-                            onClick={() => { playGoSfx('tap'); setActiveTab('merchants'); }}
-                            className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
-                                activeTab === 'merchants'
-                                    ? 'bg-emerald-500/15 text-emerald-600 font-black'
-                                    : 'text-slate-500 hover:text-slate-800 font-medium'
-                            }`}
-                        >
-                            <Store className="w-5 h-5" />
-                            <span className="text-[11px]">المطاعم</span>
-                        </button>
-                    )}
+                    <button
+                        type="button"
+                        onClick={() => { playGoSfx('tap'); setActiveTab(merchants.length > 0 ? 'merchants' : 'new'); }}
+                        className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
+                            activeTab === 'merchants'
+                                ? 'bg-orange-50 text-orange-600 font-black'
+                                : 'text-slate-500 hover:text-slate-800 font-medium'
+                        }`}
+                    >
+                        <Store className="w-5 h-5" />
+                        <span className="text-[11px]">المطاعم</span>
+                    </button>
                     <button
                         type="button"
                         onClick={() => { playGoSfx('tap'); setActiveTab('orders'); }}
