@@ -933,13 +933,29 @@ export default function SarhGoMerchantPage() {
                                 </button>
                             ))}
                         </div>
-                        <button
-                            disabled={busyId === o._id}
-                            onClick={() => handleAction(o._id, 'reject')}
-                            className="w-full py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 font-bold text-xs flex items-center justify-center gap-1.5"
-                        >
-                            <XCircle className="w-4 h-4" /> رفض الطلب
-                        </button>
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                disabled={busyId === o._id}
+                                onClick={() => {
+                                    setProposeOrderTarget(o);
+                                    setProposeAmountInput(String(o.orderAmount || ''));
+                                    setProposeNoteInput('');
+                                }}
+                                className="py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/35 text-blue-200 font-bold text-xs flex items-center justify-center gap-1"
+                            >
+                                ✏️ تعديل السعر / ملاحظة
+                            </button>
+                            <button
+                                disabled={busyId === o._id}
+                                onClick={() => {
+                                    setRejectOrderTarget(o);
+                                    setRejectReasonInput('');
+                                }}
+                                className="py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 font-bold text-xs flex items-center justify-center gap-1.5"
+                            >
+                                <XCircle className="w-4 h-4" /> اعتذار عن الطلب
+                            </button>
+                        </div>
                     </div>
                 )}
 
