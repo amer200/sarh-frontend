@@ -1143,11 +1143,6 @@ export default function SarhRidersOrderPage() {
                 {/* Merchants Directory Tab */}
                 {merchants.length > 0 && activeTab === 'merchants' && (
                     <div className="space-y-3">
-                        {freeOnlineRiders === 0 && (
-                            <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-orange-600 text-xs font-bold text-center">
-                                ⏳ كل الكباتن في مشاوير حالياً — جرّب بعد دقائق قليلة لطلب المطاعم.
-                            </div>
-                        )}
                         {selectedMerchantId ? (() => {
                             const m = merchants.find((x) => x._id === selectedMerchantId);
                             if (!m) return null;
