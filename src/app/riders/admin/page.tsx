@@ -1015,6 +1015,30 @@ export default function SarhRidersAdminPage() {
                             <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs">حفظ وإضافة المحل</button>
                         </form>
                         <div className="md:col-span-2 space-y-3">
+                            <div className="flex items-center justify-between bg-slate-900 border border-emerald-500/30 rounded-2xl p-3">
+                                <div className="text-xs text-slate-300 font-bold">
+                                    🔔 تذكير يومي تلقائي الساعة 11:00 ص (أو إرسال فوري الآن):
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={merchantActionBusy}
+                                    onClick={async () => {
+                                        setMerchantActionBusy(true);
+                                        try {
+                                            const res = await adminFetch('/merchants/remind-open', { method: 'POST' });
+                                            setErrorMsg(null);
+                                            window.alert(res.message || 'تم إرسال التذكير للمطاعم ✅');
+                                        } catch (err: unknown) {
+                                            setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال التذكير');
+                                        } finally {
+                                            setMerchantActionBusy(false);
+                                        }
+                                    }}
+                                    className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shrink-0"
+                                >
+                                    🔔 تذكير كل المطاعم الآن
+                                </button>
+                            </div>
                             {merchants.map((m) => (
                                 <div key={m._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
                                     <div>
