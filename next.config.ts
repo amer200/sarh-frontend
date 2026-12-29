@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async rewrites() {
+    const backendOrigin = (process.env.BACKEND_PROXY_ORIGIN || 'https://zad.onrender.com').replace(/\/$/, '');
+    return [
+      { source: '/api/v1/:path*', destination: `${backendOrigin}/api/v1/:path*` },
+    ];
+  },
   async redirects() {
     return [
       { source: '/pos', destination: '/lounge', permanent: false },

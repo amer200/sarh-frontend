@@ -33,7 +33,7 @@ import {
 import { playGoSfx, triggerMiniConfetti } from '@/lib/sarhGoFeedback';
 import { trackGoEvent } from '@/lib/sarhAnalytics';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+const API_BASE = '/api/v1';
 const CUSTOMER_TOKEN_KEY = 'sarh_rider_customer_token';
 // تبويب المطاعم يظهر تلقائياً للعملاء بمجرد وجود مطعم واحد على الأقل في النظام
 

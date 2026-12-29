@@ -24,7 +24,7 @@ import { playGoSfx, triggerMiniConfetti } from '@/lib/sarhGoFeedback';
 
 const AswanMapPicker = dynamic(() => import('@/components/AswanMapPicker'), { ssr: false });
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+const API_BASE = '/api/v1';
 const RIDER_TOKEN_KEY = 'sarh_rider_token';
 const RIDER_FCM_TOKEN_KEY = 'sarh_rider_fcm_token';
 const LOUD_PUSH_CHANNEL_ID = 'sarh_go_orders_loud';

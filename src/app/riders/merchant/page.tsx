@@ -28,7 +28,7 @@ import {
     type AswanPlace
 } from '@/lib/aswanPlaces';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+const API_BASE = '/api/v1';
 const MERCHANT_TOKEN_KEY = 'sarh_rider_merchant_token';
 
 interface MenuItem {
