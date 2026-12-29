@@ -111,6 +111,53 @@ export default function SarhRidersOrderPage() {
     const [editCart, setEditCart] = useState<Record<string, { name: string; price: number; qty: number }>>({});
     const [editFreeText, setEditFreeText] = useState('');
     const [editSearch, setEditSearch] = useState('');
+    const [webPushReady, setWebPushReady] = useState(false);
+    const [webPushBusy, setWebPushBusy] = useState(false);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        if ('Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window) {
+            if (Notification.permission === 'granted') setWebPushReady(true);
+        }
+    }, []);
+
+    const handleEnableWebPush = async () => {
+        if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+        setWebPushBusy(true);
+        try {
+            const perm = await Notification.requestPermission();
+            if (perm !== 'granted') return;
+            const reg = await navigator.serviceWorker.ready;
+            const keyRes = await fetch(`${API_BASE}/riders/public/vapid-key`).then((r) => r.json());
+            const publicKey = String(keyRes?.publicKey || '');
+            if (!publicKey) return;
+            const padding = '='.repeat((4 - (publicKey.length % 4)) % 4);
+            const base64 = (publicKey + padding).replace(/-/g, '+').replace(/_/g, '/');
+            const rawData = window.atob(base64);
+            const appServerKey = new Uint8Array(rawData.length);
+            for (let i = 0; i < rawData.length; i += 1) appServerKey[i] = rawData.charCodeAt(i);
+
+            let sub = await reg.pushManager.getSubscription();
+            if (!sub) {
+                sub = await reg.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: appServerKey
+                });
+            }
+            if (sub && token) {
+                await customerFetch('/customer/web-push', {
+                    method: 'PATCH',
+                    body: JSON.stringify({ subscription: sub.toJSON() })
+                }, token);
+                setWebPushReady(true);
+                notifyCustomerLive('تم تفعيل الإشعارات بنجاح 🔔 هتوصلك أحدث عروض المطاعم وحالة طلبك فوراً!', 'success');
+            }
+        } catch {
+            // ignore
+        } finally {
+            setWebPushBusy(false);
+        }
+    };
     const [merchants, setMerchants] = useState<Array<{
         _id: string;
         name: string;
@@ -1330,6 +1377,24 @@ export default function SarhRidersOrderPage() {
                                     </div>
                                 ))}
                             </div>
+                        )}
+
+                        {/* Enable Web Push Banner (Works on Browser & Existing APK without reinstalling) */}
+                        {!webPushReady && typeof window !== 'undefined' && 'PushManager' in window && (
+                            <button
+                                type="button"
+                                disabled={webPushBusy}
+                                onClick={handleEnableWebPush}
+                                className="w-full p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-right active:scale-95 transition"
+                            >
+                                <div>
+                                    <div className="font-black text-xs text-emerald-800">🔔 فعّل إشعارات عروض المطاعم وحالة طلبك</div>
+                                    <div className="text-[11px] text-emerald-700/80 mt-0.5">بضغطة واحدة — بدون تحميل أي تطبيق</div>
+                                </div>
+                                <span className="px-3 py-1.5 rounded-full bg-emerald-600 text-white font-black text-[11px] shrink-0">
+                                    {webPushBusy ? '...' : 'تفعيل'}
+                                </span>
+                            </button>
                         )}
 
                         {/* Quick Errand Banner */}
