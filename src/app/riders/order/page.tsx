@@ -129,9 +129,12 @@ export default function SarhRidersOrderPage() {
             const reg = await navigator.serviceWorker.register('/sw.js');
             await reg.update().catch(() => {});
             const readyReg = await navigator.serviceWorker.ready;
-            const keyRes = await fetch(`${API_BASE}/riders/public/vapid-key`).then((r) => r.json());
-            const publicKey = String(keyRes?.publicKey || '');
-            if (!publicKey) throw new Error('مفتاح الإشعارات غير متاح حالياً');
+            const keyRes: { publicKey?: string } = await fetch(`${API_BASE}/riders/public/vapid-key`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+            const publicKey = String(
+                keyRes?.publicKey ||
+                process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
+                'BMDlB3-O_5D1Ez-tMdrtMdK9Ob02i1Nc0cekHDalQ3658fgnOpqysdMwjPEu9MiCLgb5MirJhAjt6foKQNH6d28'
+            );
 
             const padding = '='.repeat((4 - (publicKey.length % 4)) % 4);
             const base64 = (publicKey + padding).replace(/-/g, '+').replace(/_/g, '/');
