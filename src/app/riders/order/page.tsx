@@ -452,6 +452,45 @@ export default function SarhRidersOrderPage() {
         return () => clearInterval(timer);
     }, [token, loadCustomerData]);
 
+    // Register Capacitor FCM token for customer push notifications inside SARH-Go APK
+    useEffect(() => {
+        if (!token || typeof window === 'undefined') return;
+        const cap = (window as unknown as {
+            Capacitor?: {
+                isNativePlatform?: () => boolean;
+                Plugins?: {
+                    PushNotifications?: {
+                        requestPermissions?: () => Promise<{ receive?: string }>;
+                        register?: () => Promise<void>;
+                        addListener?: (event: string, cb: (data: { value?: string }) => void) => Promise<{ remove?: () => void }>;
+                    };
+                };
+            };
+        }).Capacitor;
+        const push = cap?.Plugins?.PushNotifications;
+        if (!cap?.isNativePlatform?.() || !push) return;
+
+        let regHandle: { remove?: () => void } | null = null;
+        (async () => {
+            try {
+                const perm = await push.requestPermissions?.();
+                if (perm?.receive !== 'granted') return;
+                regHandle = (await push.addListener?.('registration', (t) => {
+                    if (t?.value) {
+                        customerFetch('/customer/fcm-token', {
+                            method: 'PATCH',
+                            body: JSON.stringify({ fcmToken: t.value })
+                        }, token).catch(() => {});
+                    }
+                })) || null;
+                await push.register?.();
+            } catch {
+                // ignore push init errors
+            }
+        })();
+        return () => { regHandle?.remove?.(); };
+    }, [token, customerFetch]);
+
     // Instant 0ms local fare estimate (Haversine x 1.25) + background OSRM server refinement
     useEffect(() => {
         if (!pickupCoords || !dropoffCoords) return;
