@@ -114,46 +114,70 @@ export default function SarhRidersOrderPage() {
     const [webPushReady, setWebPushReady] = useState(false);
     const [webPushBusy, setWebPushBusy] = useState(false);
 
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-        if ('Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window) {
-            if (Notification.permission === 'granted') setWebPushReady(true);
-        }
-    }, []);
-
-    const handleEnableWebPush = async () => {
+    const subscribeAndSaveWebPush = useCallback(async (tk: string, interactive: boolean) => {
         if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
-        setWebPushBusy(true);
         try {
-            const perm = await Notification.requestPermission();
-            if (perm !== 'granted') return;
-            const reg = await navigator.serviceWorker.ready;
+            if (interactive) {
+                const perm = await Notification.requestPermission();
+                if (perm !== 'granted') {
+                    setErrorMsg('يرجى السماح بالإشعارات من إعدادات المتصفح');
+                    return;
+                }
+            } else if (Notification.permission !== 'granted') {
+                return;
+            }
+            const reg = await navigator.serviceWorker.register('/sw.js');
+            await reg.update().catch(() => {});
+            const readyReg = await navigator.serviceWorker.ready;
             const keyRes = await fetch(`${API_BASE}/riders/public/vapid-key`).then((r) => r.json());
             const publicKey = String(keyRes?.publicKey || '');
-            if (!publicKey) return;
+            if (!publicKey) throw new Error('مفتاح الإشعارات غير متاح حالياً');
+
             const padding = '='.repeat((4 - (publicKey.length % 4)) % 4);
             const base64 = (publicKey + padding).replace(/-/g, '+').replace(/_/g, '/');
             const rawData = window.atob(base64);
             const appServerKey = new Uint8Array(rawData.length);
             for (let i = 0; i < rawData.length; i += 1) appServerKey[i] = rawData.charCodeAt(i);
 
-            let sub = await reg.pushManager.getSubscription();
+            let sub = await readyReg.pushManager.getSubscription();
             if (!sub) {
-                sub = await reg.pushManager.subscribe({
+                sub = await readyReg.pushManager.subscribe({
                     userVisibleOnly: true,
                     applicationServerKey: appServerKey
                 });
             }
-            if (sub && token) {
-                await customerFetch('/customer/web-push', {
+            if (sub) {
+                const saveResp = await fetch(`${API_BASE}/riders/customer/web-push`, {
                     method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${tk}`
+                    },
                     body: JSON.stringify({ subscription: sub.toJSON() })
-                }, token);
+                });
+                if (!saveResp.ok) throw new Error('تعذر حفظ الاشتراك على السيرفر');
                 setWebPushReady(true);
-                notifyCustomerLive('تم تفعيل الإشعارات بنجاح 🔔 هتوصلك أحدث عروض المطاعم وحالة طلبك فوراً!', 'success');
+                if (interactive) {
+                    setSuccessMsg('تم تفعيل الإشعارات بنجاح 🔔 هتوصلك أحدث عروض المطاعم وحالة طلبك فوراً!');
+                }
             }
-        } catch {
-            // ignore
+        } catch (err: unknown) {
+            if (interactive) {
+                setErrorMsg(err instanceof Error ? `تعذر تفعيل الإشعارات: ${err.message}` : 'تعذر تفعيل الإشعارات');
+            }
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!token) return;
+        void subscribeAndSaveWebPush(token, false);
+    }, [token, subscribeAndSaveWebPush]);
+
+    const handleEnableWebPush = async () => {
+        if (!token) return;
+        setWebPushBusy(true);
+        try {
+            await subscribeAndSaveWebPush(token, true);
         } finally {
             setWebPushBusy(false);
         }

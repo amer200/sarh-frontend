@@ -1,6 +1,6 @@
-// public/sw.js — SARH Lounge PWA Service Worker
-const CACHE_NAME = 'sarh-lounge-pwa-v1';
-const RUNTIME_CACHE = 'sarh-lounge-runtime-v1';
+// public/sw.js — SARH Cloud & SARH Go PWA Service Worker
+const CACHE_NAME = 'sarh-pwa-v2';
+const RUNTIME_CACHE = 'sarh-runtime-v2';
 
 const PRECACHE_URLS = [
     '/lounge',
