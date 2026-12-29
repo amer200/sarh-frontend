@@ -1,7 +1,7 @@
 // src/lib/api.ts
 import axios, { type InternalAxiosRequestConfig } from 'axios';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+const API_BASE_URL = '/api/v1';
 
 export const SERVER_WAKING_EVENT = 'sarh:server-waking';
 
