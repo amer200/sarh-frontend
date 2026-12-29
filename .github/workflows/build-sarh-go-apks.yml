@@ -158,6 +158,26 @@ jobs:
             echo "FIREBASE_MERCHANT_GOOGLE_SERVICES_JSON_B64 secret not set yet — graceful fallback without google-services.json."
           fi
 
+      - name: Configure Firebase FCM (Customer APK)
+        if: matrix.appId == 'com.sarh.go'
+        working-directory: mobile-apk
+        env:
+          FIREBASE_CUSTOMER_GOOGLE_SERVICES_JSON_B64: ${{ secrets.FIREBASE_CUSTOMER_GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -n "$FIREBASE_CUSTOMER_GOOGLE_SERVICES_JSON_B64" ]; then
+            printf '%s' "$FIREBASE_CUSTOMER_GOOGLE_SERVICES_JSON_B64" | tr -d '\r\n ' | base64 -d > android/app/google-services.json
+            node -e "JSON.parse(require('fs').readFileSync('android/app/google-services.json', 'utf8')); console.log('customer google-services.json decoded and validated.');"
+            if ! grep -q "com.google.gms:google-services" android/build.gradle; then
+              sed -i "/com.android.tools.build:gradle/a \        classpath 'com.google.gms:google-services:4.4.2'" android/build.gradle
+            fi
+            if ! grep -q "com.google.gms.google-services" android/app/build.gradle; then
+              printf "\napply plugin: 'com.google.gms.google-services'\n" >> android/app/build.gradle
+            fi
+            echo "Firebase google-services plugin verified for SARH-Go Customer."
+          else
+            echo "FIREBASE_CUSTOMER_GOOGLE_SERVICES_JSON_B64 secret not set yet — graceful fallback without google-services.json."
+          fi
+
       - name: Generate App Icon and Splash Screen
         working-directory: mobile-apk
         run: npx capacitor-assets generate --android --iconBackgroundColor '#060B14' --splashBackgroundColor '#060B14'

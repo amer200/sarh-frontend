@@ -198,6 +198,10 @@ export default function SarhRidersAdminPage() {
     const [bulkMenuModal, setBulkMenuModal] = useState<MerchantAdminItem | null>(null);
     const [bulkMenuText, setBulkMenuText] = useState('');
     const [merchantActionBusy, setMerchantActionBusy] = useState(false);
+    const [pushTitle, setPushTitle] = useState('');
+    const [pushBody, setPushBody] = useState('');
+    const [pushSending, setPushSending] = useState(false);
+    const [pushResultMsg, setPushResultMsg] = useState<string | null>(null);
 
     const adminFetch = useCallback(async (path: string, options: RequestInit = {}) => {
         const token = typeof window !== 'undefined' ? localStorage.getItem('sarh_token') : null;
@@ -1039,6 +1043,55 @@ export default function SarhRidersAdminPage() {
                                     🔔 تذكير كل المطاعم الآن
                                 </button>
                             </div>
+                            <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-4 space-y-2.5">
+                                <div className="text-xs font-black text-amber-400">📣 إرسال إشعار تسويقي لكل عملاء التطبيق (FCM Push)</div>
+                                <div className="grid sm:grid-cols-2 gap-2">
+                                    <input
+                                        value={pushTitle}
+                                        onChange={(e) => setPushTitle(e.target.value)}
+                                        placeholder="عنوان الإشعار (مثال: 🧇 سويت علي فاتح الآن في أسوان!)"
+                                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                    />
+                                    <input
+                                        value={pushBody}
+                                        onChange={(e) => setPushBody(e.target.value)}
+                                        placeholder="نص الإشعار (مثال: كريب ووافل وسموزي يوصلك في دقايق)"
+                                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                    />
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    {pushResultMsg ? (
+                                        <span className="text-[11px] text-emerald-400 font-bold">{pushResultMsg}</span>
+                                    ) : (
+                                        <span className="text-[11px] text-slate-400">يُرسل فقط للعملاء المثبّتين تطبيق SARH Go ومفعّلين الإشعارات</span>
+                                    )}
+                                    <button
+                                        type="button"
+                                        disabled={pushSending || !pushTitle.trim() || !pushBody.trim()}
+                                        onClick={async () => {
+                                            setPushSending(true);
+                                            setPushResultMsg(null);
+                                            try {
+                                                const res = await adminFetch('/broadcast-push', {
+                                                    method: 'POST',
+                                                    body: JSON.stringify({ title: pushTitle, body: pushBody })
+                                                });
+                                                setPushResultMsg(res.message || 'تم الإرسال ✅');
+                                                setPushTitle('');
+                                                setPushBody('');
+                                            } catch (err: unknown) {
+                                                setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال الإشعار');
+                                            } finally {
+                                                setPushSending(false);
+                                            }
+                                        }}
+                                        className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs disabled:opacity-50"
+                                    >
+                                        {pushSending ? 'جارٍ الإرسال...' : '🚀 إرسال الإشعار الآن'}
+                                    </button>
+                                </div>
+                            </div>
+
                             {merchants.map((m) => (
                                 <div key={m._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
                                     <div>
