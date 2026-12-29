@@ -4,7 +4,7 @@ import React, { useEffect, useState, use } from 'react';
 import axios from 'axios';
 import { Bell, Receipt, Gamepad2, Send, Plus, Minus, ShoppingBag, CheckCircle2, XCircle, Clock } from 'lucide-react';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+const API_BASE_URL = '/api/v1';
 
 interface Product {
     _id: string;
