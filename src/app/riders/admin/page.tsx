@@ -105,7 +105,19 @@ interface MerchantAdminItem {
 }
 
 export default function SarhRidersAdminPage() {
-    const [tab, setTab] = useState<'orders' | 'riders' | 'customers' | 'disputes' | 'merchants' | 'places'>('orders');
+    const [tab, setTab] = useState<'orders' | 'riders' | 'customers' | 'disputes' | 'merchants' | 'places' | 'analytics'>('orders');
+    const [analyticsData, setAnalyticsData] = useState<{
+        days: number;
+        totalEvents: number;
+        uniqueVisitors: number;
+        funnel: Record<string, { uniqueSessions: number; hits: number }>;
+        topPages: Array<{ page: string; views: number; uniqueVisitors: number }>;
+        topSources: Array<{ source: string; visitors: number; views: number }>;
+        topLabels: Array<{ event: string; label: string; count: number }>;
+        recentEvents: Array<{ _id: string; sessionId: string; event: string; page: string; label: string; source: string; createdAt: string }>;
+    } | null>(null);
+    const [analyticsDays, setAnalyticsDays] = useState<number>(7);
+    const [loadingAnalytics, setLoadingAnalytics] = useState(false);
     const [placeSearchLogs, setPlaceSearchLogs] = useState<Array<{ _id: string; query: string; hitsCount: number; foundInLocal: boolean; lastSearchedAt: string }>>([]);
     const [placeSuggestions, setPlaceSuggestions] = useState<Array<{ _id: string; name: string; note?: string; lat?: number | null; lng?: number | null; submittedByRole: string; submittedByPhone?: string; status: string }>>([]);
     const [stats, setStats] = useState<OverviewStats | null>(null);
@@ -604,6 +616,19 @@ export default function SarhRidersAdminPage() {
                     >
                         📍 الخريطة والبحث
                     </button>
+                    <button
+                        onClick={() => {
+                            setTab('analytics');
+                            setLoadingAnalytics(true);
+                            adminFetch(`/analytics?days=${analyticsDays}`)
+                                .then((d) => setAnalyticsData(d))
+                                .catch(() => {})
+                                .finally(() => setLoadingAnalytics(false));
+                        }}
+                        className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'analytics' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
+                    >
+                        📊 تحليلات العملاء
+                    </button>
                     {orders.length > 0 && (
                         <button
                             onClick={handlePurgeAllOrders}
@@ -1078,6 +1103,107 @@ export default function SarhRidersAdminPage() {
                     </div>
                 )}
             </div>
+            {!loading && tab === 'analytics' && (
+                <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                        <div>
+                            <h2 className="font-black text-base text-emerald-400">📊 تحليلات سلوك العملاء (SARH Go Funnel)</h2>
+                            <p className="text-xs text-slate-400">متابعة الزيارات والنقرات وأماكن التوقف بدون أي تتبع خارجي (حذف تلقائي بعد 30 يوم)</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            {[1, 7, 30].map((d) => (
+                                <button
+                                    key={d}
+                                    type="button"
+                                    onClick={() => {
+                                        setAnalyticsDays(d);
+                                        setLoadingAnalytics(true);
+                                        adminFetch(`/analytics?days=${d}`)
+                                            .then((res) => setAnalyticsData(res))
+                                            .catch(() => {})
+                                            .finally(() => setLoadingAnalytics(false));
+                                    }}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold ${analyticsDays === d ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
+                                >
+                                    {d === 1 ? 'آخر 24 ساعة' : `آخر ${d} أيام`}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {loadingAnalytics && <div className="text-center py-8 text-slate-400 text-sm">جارٍ تحميل التحليلات...</div>}
+
+                    {!loadingAnalytics && analyticsData && (
+                        <>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                    <div className="text-xs text-slate-400">زوار فريدون (Sessions)</div>
+                                    <div className="text-2xl font-black text-white mt-1">{analyticsData.uniqueVisitors}</div>
+                                </div>
+                                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                    <div className="text-xs text-slate-400">إجمالي الحركات والنقرات</div>
+                                    <div className="text-2xl font-black text-emerald-400 mt-1">{analyticsData.totalEvents}</div>
+                                </div>
+                                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                    <div className="text-xs text-slate-400">فتحوا منيو مطعم</div>
+                                    <div className="text-2xl font-black text-amber-400 mt-1">{analyticsData.funnel?.merchant_open?.uniqueSessions || 0}</div>
+                                </div>
+                                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                                    <div className="text-xs text-slate-400">أضافوا أصناف للسلة</div>
+                                    <div className="text-2xl font-black text-blue-400 mt-1">{analyticsData.funnel?.cart_add?.uniqueSessions || 0}</div>
+                                </div>
+                            </div>
+
+                            <div className="grid md:grid-cols-2 gap-4">
+                                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+                                    <h3 className="text-sm font-black text-amber-400">📄 أكثر الصفحات زيارة</h3>
+                                    {analyticsData.topPages.length === 0 ? (
+                                        <div className="text-xs text-slate-500">لا توجد زيارات مسجلة بعد</div>
+                                    ) : (
+                                        analyticsData.topPages.map((p) => (
+                                            <div key={p.page} className="flex items-center justify-between text-xs p-2 rounded-xl bg-slate-950 border border-slate-800">
+                                                <span className="font-mono text-slate-200">{p.page}</span>
+                                                <span className="text-emerald-400 font-bold">{p.views} زيارة ({p.uniqueVisitors} زائر)</span>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+
+                                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+                                    <h3 className="text-sm font-black text-blue-400">🌐 مصادر الزوار</h3>
+                                    {analyticsData.topSources.length === 0 ? (
+                                        <div className="text-xs text-slate-500">لا توجد بيانات بعد</div>
+                                    ) : (
+                                        analyticsData.topSources.map((s) => (
+                                            <div key={s.source} className="flex items-center justify-between text-xs p-2 rounded-xl bg-slate-950 border border-slate-800">
+                                                <span className="font-bold text-slate-200">{s.source}</span>
+                                                <span className="text-amber-400 font-bold">{s.visitors} زائر ({s.views} مشاهدة)</span>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+                                <h3 className="text-sm font-black text-emerald-400">⚡ آخر 30 حركة حية للعملاء</h3>
+                                <div className="max-h-72 overflow-y-auto space-y-1.5">
+                                    {analyticsData.recentEvents.map((ev) => (
+                                        <div key={ev._id} className="flex flex-wrap items-center justify-between gap-2 text-[11px] p-2 rounded-xl bg-slate-950 border border-slate-800">
+                                            <div className="flex items-center gap-2">
+                                                <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-bold">{ev.event}</span>
+                                                <span className="text-white font-bold">{ev.label || ev.page}</span>
+                                                <span className="text-slate-500">({ev.source})</span>
+                                            </div>
+                                            <span className="text-slate-400 font-mono">{new Date(ev.createdAt).toLocaleTimeString('ar-EG')}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </>
+                    )}
+                </div>
+            )}
+
             {!loading && tab === 'places' && (
                 <div className="max-w-5xl mx-auto mt-6 grid md:grid-cols-2 gap-6">
                     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">

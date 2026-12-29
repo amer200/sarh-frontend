@@ -31,6 +31,7 @@ import {
     type AswanPlace
 } from '@/lib/aswanPlaces';
 import { playGoSfx, triggerMiniConfetti } from '@/lib/sarhGoFeedback';
+import { trackGoEvent } from '@/lib/sarhAnalytics';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 const CUSTOMER_TOKEN_KEY = 'sarh_rider_customer_token';
@@ -286,6 +287,7 @@ export default function SarhRidersOrderPage() {
     const [nowMs, setNowMs] = useState(() => Date.now());
 
     useEffect(() => {
+        trackGoEvent('page_view', '/riders/order', '/riders/order');
         const tick = setInterval(() => setNowMs(Date.now()), 30000);
         return () => clearInterval(tick);
     }, []);
@@ -1274,6 +1276,7 @@ export default function SarhRidersOrderPage() {
                                                 type="button"
                                                 onClick={() => {
                                                     playGoSfx('tap');
+                                                    trackGoEvent('merchant_open', m.name);
                                                     setSelectedMerchantId(m._id);
                                                     setMenuSearch('');
                                                     setMenuCategory('الكل');
@@ -1455,6 +1458,7 @@ export default function SarhRidersOrderPage() {
                                                                                     type="button"
                                                                                     onClick={() => {
                                                                                         playGoSfx('tap');
+                                                                                        trackGoEvent('cart_add', it.name);
                                                                                         setCart((prev) => ({ ...prev, [it.name]: { name: it.name, price: it.price, qty: qty + 1 } }));
                                                                                     }}
                                                                                     className="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black"
