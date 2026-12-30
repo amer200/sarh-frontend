@@ -236,6 +236,19 @@ export default function SarhRidersAdminPage() {
     );
     const [waBroadcastSending, setWaBroadcastSending] = useState(false);
     const [waBroadcastResult, setWaBroadcastResult] = useState<string | null>(null);
+    const [simDuration, setSimDuration] = useState<5 | 10 | 15>(5);
+    const [simBusy, setSimBusy] = useState(false);
+    const [simResultMsg, setSimResultMsg] = useState<string | null>(null);
+    const [simLogs, setSimLogs] = useState<Array<{
+        id: string;
+        orderCode: string;
+        merchantName: string;
+        startedAt: string;
+        durationSeconds: number;
+        notifiedCount: number;
+        viewers: Array<{ riderId: string; name: string; phone: string; at: string }>;
+        clickers: Array<{ riderId: string; name: string; phone: string; at: string }>;
+    }>>([]);
 
     const adminFetch = useCallback(async (path: string, options: RequestInit = {}) => {
         const token = typeof window !== 'undefined' ? localStorage.getItem('sarh_token') : null;
@@ -1251,6 +1264,88 @@ export default function SarhRidersAdminPage() {
                                         {waBroadcastSending ? 'جارٍ الإرسال...' : '💬 إرسال ترحيب واتساب مجاني'}
                                     </button>
                                 </div>
+                            </div>
+
+                            <div className="bg-slate-900 border border-indigo-500/30 rounded-2xl p-4 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="font-bold text-sm text-indigo-300">⚡ إطلاق رحلة محاكاة للكباتن (معزولة عن الإحصائيات)</div>
+                                    <div className="flex items-center gap-1.5">
+                                        {([5, 10, 15] as const).map((sec) => (
+                                            <button
+                                                key={sec}
+                                                type="button"
+                                                onClick={() => setSimDuration(sec)}
+                                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                                                    simDuration === sec
+                                                        ? 'bg-indigo-500 text-white'
+                                                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                                                }`}
+                                            >
+                                                {sec} ثواني
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    {simResultMsg ? (
+                                        <span className="text-[11px] text-emerald-400 font-bold">{simResultMsg}</span>
+                                    ) : (
+                                        <span className="text-[11px] text-slate-400">ترن وتظهر للكباتن وتختفي تلقائياً مع تسجيل من فتح التطبيق وشافها</span>
+                                    )}
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                try {
+                                                    const res = await adminFetch('/simulated-order-logs');
+                                                    setSimLogs(res.logs || []);
+                                                } catch {}
+                                            }}
+                                            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs"
+                                        >
+                                            🔄 تحديث المشاهدات
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={simBusy}
+                                            onClick={async () => {
+                                                setSimBusy(true);
+                                                setSimResultMsg(null);
+                                                try {
+                                                    const res = await adminFetch('/simulated-order', {
+                                                        method: 'POST',
+                                                        body: JSON.stringify({ durationSeconds: simDuration })
+                                                    });
+                                                    setSimResultMsg(res.message || 'تم الإطلاق ✅');
+                                                    const logsRes = await adminFetch('/simulated-order-logs');
+                                                    setSimLogs(logsRes.logs || []);
+                                                } catch (err: unknown) {
+                                                    setErrorMsg(err instanceof Error ? err.message : 'تعذر إطلاق الرحلة');
+                                                } finally {
+                                                    setSimBusy(false);
+                                                }
+                                            }}
+                                            className="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-black text-xs disabled:opacity-50"
+                                        >
+                                            {simBusy ? 'جارٍ الإطلاق...' : `⚡ إطلاق (${simDuration}ث)`}
+                                        </button>
+                                    </div>
+                                </div>
+                                {simLogs.length > 0 && (
+                                    <div className="space-y-1.5 pt-2 border-t border-slate-800">
+                                        {simLogs.slice(0, 5).map((l) => (
+                                            <div key={l.id} className="text-[11px] bg-slate-950/70 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                                                <span className="font-bold text-slate-200">
+                                                    {l.orderCode} ({l.durationSeconds}ث) • رنّ: {l.notifiedCount}
+                                                </span>
+                                                <span className="text-emerald-400 font-bold">
+                                                    👁️ شافوها: {l.viewers.length} {l.viewers.length > 0 ? `(${l.viewers.map((v) => v.name).join('، ')})` : ''}
+                                                    {l.clickers.length > 0 ? ` | 👆 ضغطوا قبول: ${l.clickers.map((c) => c.name).join('، ')}` : ''}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
 
                             {merchants.map((m) => (
