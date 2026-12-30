@@ -230,6 +230,11 @@ export default function SarhRidersAdminPage() {
     const [pushBody, setPushBody] = useState('');
     const [pushSending, setPushSending] = useState(false);
     const [pushResultMsg, setPushResultMsg] = useState<string | null>(null);
+    const [waBroadcastMsg, setWaBroadcastMsg] = useState(
+        'أهلاً بيك في «صَرْح جو — SARH Go» أسوان 👋🚀\nنورتنا! لو محتاج أكل من المطاعم أو أي مشوار في أسوان، اطلب في 10 ثواني من هنا:\nhttps://sarh-eg.vercel.app/go\n\n📲 ولأسرع تجربة وإشعارات مجانية لطلباتك، حمّل تطبيق الأندرويد:\nhttps://github.com/amer200/sarh-frontend/releases/download/v1.0.0-sarh-go/SARH-Go.apk'
+    );
+    const [waBroadcastSending, setWaBroadcastSending] = useState(false);
+    const [waBroadcastResult, setWaBroadcastResult] = useState<string | null>(null);
 
     const adminFetch = useCallback(async (path: string, options: RequestInit = {}) => {
         const token = typeof window !== 'undefined' ? localStorage.getItem('sarh_token') : null;
@@ -1171,6 +1176,48 @@ export default function SarhRidersAdminPage() {
                                         className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs disabled:opacity-50"
                                     >
                                         {pushSending ? 'جارٍ الإرسال...' : '🚀 إرسال الإشعار الآن'}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="bg-slate-900 border border-emerald-500/30 rounded-2xl p-4 space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="font-bold text-sm text-emerald-300">💬 إرسال ترحيب واتساب مجاني من البوت (نافذة 24 ساعة — 0 ج.م)</div>
+                                </div>
+                                <textarea
+                                    rows={4}
+                                    value={waBroadcastMsg}
+                                    onChange={(e) => setWaBroadcastMsg(e.target.value)}
+                                    placeholder="اكتب رسالة الترحيب للعملاء داخل نافذة الـ 24 ساعة..."
+                                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                />
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    {waBroadcastResult ? (
+                                        <span className="text-[11px] text-emerald-400 font-bold">{waBroadcastResult}</span>
+                                    ) : (
+                                        <span className="text-[11px] text-slate-400">يُرسل مجاناً فقط للعملاء الذين تواصلوا مع البوت خلال آخر 24 ساعة</span>
+                                    )}
+                                    <button
+                                        type="button"
+                                        disabled={waBroadcastSending || !waBroadcastMsg.trim()}
+                                        onClick={async () => {
+                                            setWaBroadcastSending(true);
+                                            setWaBroadcastResult(null);
+                                            try {
+                                                const res = await adminFetch('/broadcast-whatsapp', {
+                                                    method: 'POST',
+                                                    body: JSON.stringify({ message: waBroadcastMsg })
+                                                });
+                                                setWaBroadcastResult(res.message || 'تم الإرسال ✅');
+                                            } catch (err: unknown) {
+                                                setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال رسالة الواتساب');
+                                            } finally {
+                                                setWaBroadcastSending(false);
+                                            }
+                                        }}
+                                        className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs disabled:opacity-50"
+                                    >
+                                        {waBroadcastSending ? 'جارٍ الإرسال...' : '💬 إرسال ترحيب واتساب مجاني'}
                                     </button>
                                 </div>
                             </div>
