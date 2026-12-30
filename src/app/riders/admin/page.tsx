@@ -231,7 +231,7 @@ export default function SarhRidersAdminPage() {
     const [pushSending, setPushSending] = useState(false);
     const [pushResultMsg, setPushResultMsg] = useState<string | null>(null);
     const [waBroadcastMsg, setWaBroadcastMsg] = useState(
-        'أهلاً بيك في «صَرْح جو — SARH Go» أسوان 👋🚀\nنورتنا! لو محتاج أكل من المطاعم أو أي مشوار في أسوان، اطلب في 10 ثواني من هنا:\nhttps://sarh-eg.vercel.app/go\n\n📲 ولأسرع تجربة وإشعارات مجانية لطلباتك، حمّل تطبيق الأندرويد:\nhttps://github.com/amer200/sarh-frontend/releases/download/v1.0.0-sarh-go/SARH-Go.apk'
+        'أهلاً بيك في «صَرْح جو — SARH Go» أسوان 👋🚀\nنورتنا! لو محتاج أكل من المطاعم أو أي مشوار في أسوان، اطلب في 10 ثواني أو حمّل تطبيق الأندرويد من موقعنا عشان توصلك عروضنا وإشعارات طلباتك لحظياً ببلاش:\nhttps://sarh-eg.vercel.app/go'
     );
     const [waBroadcastSending, setWaBroadcastSending] = useState(false);
     const [waBroadcastResult, setWaBroadcastResult] = useState<string | null>(null);
