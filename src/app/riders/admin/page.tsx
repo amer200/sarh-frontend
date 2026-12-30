@@ -228,6 +228,7 @@ export default function SarhRidersAdminPage() {
     const [merchantActionBusy, setMerchantActionBusy] = useState(false);
     const [pushTitle, setPushTitle] = useState('');
     const [pushBody, setPushBody] = useState('');
+    const [pushTarget, setPushTarget] = useState<'customers' | 'riders'>('customers');
     const [pushSending, setPushSending] = useState(false);
     const [pushResultMsg, setPushResultMsg] = useState<string | null>(null);
     const [waBroadcastMsg, setWaBroadcastMsg] = useState(
@@ -1132,18 +1133,44 @@ export default function SarhRidersAdminPage() {
                                 </button>
                             </div>
                             <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-4 space-y-2.5">
-                                <div className="text-xs font-black text-amber-400">📣 إرسال إشعار تسويقي لكل عملاء التطبيق (FCM Push)</div>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="text-xs font-black text-amber-400">📣 إرسال إشعار جماعي (FCM Push)</div>
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setPushTarget('customers')}
+                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                                                pushTarget === 'customers'
+                                                    ? 'bg-amber-500 text-slate-950'
+                                                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                                            }`}
+                                        >
+                                            👥 العملاء
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setPushTarget('riders')}
+                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                                                pushTarget === 'riders'
+                                                    ? 'bg-amber-500 text-slate-950'
+                                                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                                            }`}
+                                        >
+                                            🏍️ الكباتن
+                                        </button>
+                                    </div>
+                                </div>
                                 <div className="grid sm:grid-cols-2 gap-2">
                                     <input
                                         value={pushTitle}
                                         onChange={(e) => setPushTitle(e.target.value)}
-                                        placeholder="عنوان الإشعار (مثال: 🧇 سويت علي فاتح الآن في أسوان!)"
+                                        placeholder={pushTarget === 'riders' ? 'عنوان إشعار الكباتن (مثال: خلّي بالك على نفسك يا كابتن 🌧️)' : 'عنوان الإشعار (مثال: 🧇 سويت علي فاتح الآن في أسوان!)'}
                                         className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
                                     />
                                     <input
                                         value={pushBody}
                                         onChange={(e) => setPushBody(e.target.value)}
-                                        placeholder="نص الإشعار (مثال: كريب ووافل وسموزي يوصلك في دقايق)"
+                                        placeholder={pushTarget === 'riders' ? 'نص الإشعار للكباتن...' : 'نص الإشعار (مثال: كريب ووافل وسموزي يوصلك في دقايق)'}
                                         className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
                                     />
                                 </div>
@@ -1151,7 +1178,11 @@ export default function SarhRidersAdminPage() {
                                     {pushResultMsg ? (
                                         <span className="text-[11px] text-emerald-400 font-bold">{pushResultMsg}</span>
                                     ) : (
-                                        <span className="text-[11px] text-slate-400">يُرسل فقط للعملاء المثبّتين تطبيق SARH Go ومفعّلين الإشعارات</span>
+                                        <span className="text-[11px] text-slate-400">
+                                            {pushTarget === 'riders'
+                                                ? 'يُرسل فوراً لكل الكباتن المثبّتين تطبيق SARH Go Captain ومفعّلين الإشعارات'
+                                                : 'يُرسل فقط للعملاء المثبّتين تطبيق SARH Go ومفعّلين الإشعارات'}
+                                        </span>
                                     )}
                                     <button
                                         type="button"
@@ -1162,7 +1193,7 @@ export default function SarhRidersAdminPage() {
                                             try {
                                                 const res = await adminFetch('/broadcast-push', {
                                                     method: 'POST',
-                                                    body: JSON.stringify({ title: pushTitle, body: pushBody })
+                                                    body: JSON.stringify({ title: pushTitle, body: pushBody, target: pushTarget })
                                                 });
                                                 setPushResultMsg(res.message || 'تم الإرسال ✅');
                                                 setPushTitle('');
