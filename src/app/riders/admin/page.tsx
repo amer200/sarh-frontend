@@ -121,6 +121,19 @@ export default function SarhRidersAdminPage() {
     const [waSearch, setWaSearch] = useState('');
     const [waMediaUrls, setWaMediaUrls] = useState<Record<string, string>>({});
     const [loadingMediaId, setLoadingMediaId] = useState<string | null>(null);
+    const [merchantSurveys, setMerchantSurveys] = useState<Array<{
+        _id: string;
+        businessName: string;
+        phone: string;
+        area?: string;
+        mainPain?: string;
+        hasOwnRiders?: string;
+        topFeature?: string;
+        wantFreeMenu?: string;
+        notes?: string;
+        createdAt: string;
+    }>>([]);
+    const [loadingSurveys, setLoadingSurveys] = useState(false);
     const [analyticsData, setAnalyticsData] = useState<{
         days: number;
         totalEvents: number;
@@ -832,6 +845,48 @@ export default function SarhRidersAdminPage() {
                                 </div>
                             ))}
                         </div>
+
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 mt-6">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 className="font-black text-sm text-orange-400">📋 ردود استبيان مطاعم أسوان (/aswan-merchants)</h3>
+                                    <p className="text-[11px] text-slate-400">إجمالي الردود المحملة: {merchantSurveys.length}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setLoadingSurveys(true);
+                                        adminFetch('/merchant-surveys')
+                                            .then((d) => setMerchantSurveys(Array.isArray(d?.surveys) ? d.surveys : []))
+                                            .catch(() => {})
+                                            .finally(() => setLoadingSurveys(false));
+                                    }}
+                                    className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-black"
+                                >
+                                    {loadingSurveys ? 'جارٍ التحميل...' : '🔄 تحميل ردود الاستبيان'}
+                                </button>
+                            </div>
+                            {merchantSurveys.length === 0 ? (
+                                <p className="text-xs text-slate-400">اضغط «تحميل ردود الاستبيان» لعرض أحدث ردود أصحاب المطاعم.</p>
+                            ) : (
+                                <div className="space-y-2">
+                                    {merchantSurveys.map((s) => (
+                                        <div key={s._id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="font-black text-white text-sm">🏪 {s.businessName} {s.area ? `(${s.area})` : ''}</span>
+                                                <span className="font-mono text-emerald-400 font-bold" dir="ltr">{s.phone}</span>
+                                            </div>
+                                            {s.mainPain && <div className="text-slate-300">💢 المشكلة: {s.mainPain}</div>}
+                                            {s.hasOwnRiders && <div className="text-slate-300">🏍️ الطيّارين: {s.hasOwnRiders}</div>}
+                                            {s.topFeature && <div className="text-slate-300">⭐ أهم ميزة: {s.topFeature}</div>}
+                                            {s.wantFreeMenu && <div className="text-emerald-300 font-bold">📋 المنيو المجاني: {s.wantFreeMenu}</div>}
+                                            {s.notes && <div className="text-amber-300">📝 ملاحظة: {s.notes}</div>}
+                                            <div className="text-[10px] text-slate-500 font-mono">{new Date(s.createdAt).toLocaleString('ar-EG')}</div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
                     </div>
                 )}
 
@@ -1204,6 +1259,48 @@ export default function SarhRidersAdminPage() {
                                     </div>
                                 </div>
                             ))}
+                        </div>
+
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 mt-6">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 className="font-black text-sm text-orange-400">📋 ردود استبيان مطاعم أسوان (/aswan-merchants)</h3>
+                                    <p className="text-[11px] text-slate-400">إجمالي الردود المحملة: {merchantSurveys.length}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setLoadingSurveys(true);
+                                        adminFetch('/merchant-surveys')
+                                            .then((d) => setMerchantSurveys(Array.isArray(d?.surveys) ? d.surveys : []))
+                                            .catch(() => {})
+                                            .finally(() => setLoadingSurveys(false));
+                                    }}
+                                    className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-black"
+                                >
+                                    {loadingSurveys ? 'جارٍ التحميل...' : '🔄 تحميل ردود الاستبيان'}
+                                </button>
+                            </div>
+                            {merchantSurveys.length === 0 ? (
+                                <p className="text-xs text-slate-400">اضغط «تحميل ردود الاستبيان» لعرض أحدث ردود أصحاب المطاعم.</p>
+                            ) : (
+                                <div className="space-y-2">
+                                    {merchantSurveys.map((s) => (
+                                        <div key={s._id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="font-black text-white text-sm">🏪 {s.businessName} {s.area ? `(${s.area})` : ''}</span>
+                                                <span className="font-mono text-emerald-400 font-bold" dir="ltr">{s.phone}</span>
+                                            </div>
+                                            {s.mainPain && <div className="text-slate-300">💢 المشكلة: {s.mainPain}</div>}
+                                            {s.hasOwnRiders && <div className="text-slate-300">🏍️ الطيّارين: {s.hasOwnRiders}</div>}
+                                            {s.topFeature && <div className="text-slate-300">⭐ أهم ميزة: {s.topFeature}</div>}
+                                            {s.wantFreeMenu && <div className="text-emerald-300 font-bold">📋 المنيو المجاني: {s.wantFreeMenu}</div>}
+                                            {s.notes && <div className="text-amber-300">📝 ملاحظة: {s.notes}</div>}
+                                            <div className="text-[10px] text-slate-500 font-mono">{new Date(s.createdAt).toLocaleString('ar-EG')}</div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}
