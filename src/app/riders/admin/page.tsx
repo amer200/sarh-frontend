@@ -105,7 +105,22 @@ interface MerchantAdminItem {
 }
 
 export default function SarhRidersAdminPage() {
-    const [tab, setTab] = useState<'orders' | 'riders' | 'customers' | 'disputes' | 'merchants' | 'places' | 'analytics'>('orders');
+    const [tab, setTab] = useState<'orders' | 'riders' | 'customers' | 'disputes' | 'merchants' | 'places' | 'analytics' | 'whatsapp'>('orders');
+    const [waLogs, setWaLogs] = useState<Array<{
+        _id: string;
+        direction: 'in' | 'out';
+        phone: string;
+        contactName?: string;
+        messageType: string;
+        body: string;
+        mediaId?: string;
+        mediaMimeType?: string;
+        createdAt: string;
+    }>>([]);
+    const [loadingWaLogs, setLoadingWaLogs] = useState(false);
+    const [waSearch, setWaSearch] = useState('');
+    const [waMediaUrls, setWaMediaUrls] = useState<Record<string, string>>({});
+    const [loadingMediaId, setLoadingMediaId] = useState<string | null>(null);
     const [analyticsData, setAnalyticsData] = useState<{
         days: number;
         totalEvents: number;
@@ -632,6 +647,19 @@ export default function SarhRidersAdminPage() {
                         className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'analytics' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
                     >
                         📊 تحليلات العملاء
+                    </button>
+                    <button
+                        onClick={() => {
+                            setTab('whatsapp');
+                            setLoadingWaLogs(true);
+                            adminFetch(`/whatsapp-logs?q=${encodeURIComponent(waSearch)}`)
+                                .then((d) => setWaLogs(Array.isArray(d?.logs) ? d.logs : []))
+                                .catch(() => {})
+                                .finally(() => setLoadingWaLogs(false));
+                        }}
+                        className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 ${tab === 'whatsapp' ? 'bg-green-500 text-slate-950' : 'bg-slate-900 text-slate-400 border border-slate-800'}`}
+                    >
+                        💬 رسائل البوت
                     </button>
                     {orders.length > 0 && (
                         <button
@@ -1277,6 +1305,127 @@ export default function SarhRidersAdminPage() {
                                 </div>
                             </div>
                         </>
+                    )}
+                </div>
+            )}
+
+            {!loading && tab === 'whatsapp' && (
+                <div className="max-w-5xl mx-auto mt-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                        <div>
+                            <h2 className="font-black text-base text-green-400">💬 سجل رسائل وصور بوت الواتساب (آخر 30 يوم)</h2>
+                            <p className="text-xs text-slate-400 mt-0.5">يعرض كل الرسائل الواردة من العملاء/المطاعم والصادرة من البوت تلقائياً.</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <input
+                                type="text"
+                                value={waSearch}
+                                onChange={(e) => setWaSearch(e.target.value)}
+                                placeholder="بحث بالرقم أو الاسم أو النص..."
+                                className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white w-52"
+                            />
+                            <button
+                                onClick={() => {
+                                    setLoadingWaLogs(true);
+                                    adminFetch(`/whatsapp-logs?q=${encodeURIComponent(waSearch)}`)
+                                        .then((d) => setWaLogs(Array.isArray(d?.logs) ? d.logs : []))
+                                        .catch(() => {})
+                                        .finally(() => setLoadingWaLogs(false));
+                                }}
+                                className="px-3.5 py-2 rounded-xl bg-green-500 hover:bg-green-400 text-slate-950 text-xs font-black"
+                            >
+                                🔄 تحديث
+                            </button>
+                        </div>
+                    </div>
+
+                    {loadingWaLogs ? (
+                        <div className="text-center py-12 text-slate-400 text-sm">جارٍ تحميل سجل رسائل البوت...</div>
+                    ) : waLogs.length === 0 ? (
+                        <div className="text-center py-12 bg-slate-900 border border-slate-800 rounded-2xl text-slate-400 text-sm">
+                            لا توجد رسائل مسجلة بعد — أي رسالة جديدة واردة أو صادرة ستظهر هنا فوراً.
+                        </div>
+                    ) : (
+                        <div className="space-y-2.5">
+                            {waLogs.map((m) => (
+                                <div
+                                    key={m._id}
+                                    className={`rounded-2xl p-4 border ${
+                                        m.direction === 'in'
+                                            ? 'bg-emerald-950/30 border-emerald-500/30'
+                                            : 'bg-amber-950/20 border-amber-500/30'
+                                    }`}
+                                >
+                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                        <div className="flex items-center gap-2 text-xs">
+                                            <span
+                                                className={`px-2 py-0.5 rounded-lg font-black ${
+                                                    m.direction === 'in'
+                                                        ? 'bg-emerald-500/20 text-emerald-300'
+                                                        : 'bg-amber-500/20 text-amber-300'
+                                                }`}
+                                            >
+                                                {m.direction === 'in' ? '📥 وارد' : '📤 صادر من البوت'}
+                                            </span>
+                                            <span className="font-mono font-bold text-white" dir="ltr">{m.phone || '—'}</span>
+                                            {m.contactName && <span className="text-slate-300 font-bold">({m.contactName})</span>}
+                                            <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px] font-mono">{m.messageType}</span>
+                                        </div>
+                                        <span className="text-[11px] text-slate-400 font-mono">
+                                            {new Date(m.createdAt).toLocaleString('ar-EG')}
+                                        </span>
+                                    </div>
+                                    <p className="text-sm text-slate-100 whitespace-pre-wrap leading-relaxed">{m.body || '(بدون نص)'}</p>
+                                    {m.mediaId && (
+                                        <div className="mt-3">
+                                            {waMediaUrls[m.mediaId] ? (
+                                                m.messageType === 'image' ? (
+                                                    <img
+                                                        src={waMediaUrls[m.mediaId]}
+                                                        alt="صورة واتساب"
+                                                        className="max-w-xs max-h-72 rounded-xl border border-slate-700 object-contain bg-slate-950"
+                                                    />
+                                                ) : (
+                                                    <a
+                                                        href={waMediaUrls[m.mediaId]}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-500/20 text-blue-300 text-xs font-bold"
+                                                    >
+                                                        📎 فتح المرفق
+                                                    </a>
+                                                )
+                                            ) : (
+                                                <button
+                                                    disabled={loadingMediaId === m.mediaId}
+                                                    onClick={async () => {
+                                                        if (!m.mediaId) return;
+                                                        setLoadingMediaId(m.mediaId);
+                                                        try {
+                                                            const token = localStorage.getItem('sarh_token') || '';
+                                                            const res = await fetch(`${API_BASE}/riders/admin/whatsapp-media/${m.mediaId}`, {
+                                                                headers: { Authorization: `Bearer ${token}` }
+                                                            });
+                                                            if (!res.ok) throw new Error('failed');
+                                                            const blob = await res.blob();
+                                                            const url = URL.createObjectURL(blob);
+                                                            setWaMediaUrls((prev) => ({ ...prev, [m.mediaId!]: url }));
+                                                        } catch {
+                                                            window.alert('تعذر تحميل الصورة من Meta (قد تكون منتهية الصلاحية)');
+                                                        } finally {
+                                                            setLoadingMediaId(null);
+                                                        }
+                                                    }}
+                                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold border border-slate-700"
+                                                >
+                                                    {loadingMediaId === m.mediaId ? 'جارٍ التحميل...' : '🖼️ عرض الصورة / المرفق'}
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
                     )}
                 </div>
             )}
