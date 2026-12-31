@@ -14,6 +14,7 @@ import {
     Loader2,
 } from 'lucide-react';
 import { pingBackend } from '@/lib/api';
+import Winter2027Overlay, { isWinter2027Active } from '@/components/Winter2027Overlay';
 
 const API_BASE_URL = '/api/v1';
 
@@ -249,7 +250,8 @@ export default function AswanRidersSurveyPage() {
     const progressPct = Math.round((answeredCount / 7) * 100);
 
     return (
-        <main className="min-h-screen bg-slate-950 text-slate-100 pb-16">
+        <main className={`min-h-screen bg-slate-950 text-slate-100 pb-16 relative ${isWinter2027Active() ? 'winter-2027-active' : ''}`}>
+            <Winter2027Overlay variant="dark" />
             {/* Top Sticky Brand & Progress Bar */}
             <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
                 <div className="mx-auto max-w-2xl px-4 py-3 flex items-center justify-between gap-3">
