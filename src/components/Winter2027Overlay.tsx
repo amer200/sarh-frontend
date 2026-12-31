@@ -71,11 +71,13 @@ export default function Winter2027Overlay({ variant = 'dark' }: { variant?: 'dar
                     animation-timing-function: linear;
                     animation-iteration-count: infinite;
                 }
-                .winter-2027-active .rounded-2xl {
+                .winter-2027-active .rounded-2xl,
+                .winter-2027-active .rounded-3xl {
                     position: relative;
                     border-top: 2px solid ${isLight ? 'rgba(56, 189, 248, 0.7)' : 'rgba(224, 242, 254, 0.75)'};
                 }
-                .winter-2027-active .rounded-2xl::before {
+                .winter-2027-active .rounded-2xl::before,
+                .winter-2027-active .rounded-3xl::before {
                     content: '';
                     position: absolute;
                     top: -2px;
@@ -92,18 +94,26 @@ export default function Winter2027Overlay({ variant = 'dark' }: { variant?: 'dar
                 }
             `}</style>
 
+            {/* علامة مائية جليدية 2027 في الخلفية (تحت الكروت والعدادات) */}
             <div
                 aria-hidden="true"
-                className="fixed inset-0 overflow-hidden pointer-events-none select-none"
-                style={{ zIndex: 45 }}
+                className="fixed inset-0 overflow-hidden pointer-events-none select-none flex items-center justify-center"
+                style={{ zIndex: 0 }}
             >
-                {/* علامة مائية جليدية 2027 */}
                 <div
-                    className={`absolute inset-0 flex items-center justify-center font-black tracking-widest ${isLight ? 'text-sky-700' : 'text-sky-200'}`}
+                    className={`font-black tracking-widest ${isLight ? 'text-sky-700' : 'text-sky-200'}`}
                     style={{ fontSize: 'clamp(7rem, 22vw, 18rem)', opacity: isLight ? 0.07 : 0.09 }}
                 >
                     2027
                 </div>
+            </div>
+
+            {/* تلج الزوايا الـ 4 والندف فوق الخلفية وتحت المودالات (zIndex: 35) */}
+            <div
+                aria-hidden="true"
+                className="fixed inset-0 overflow-hidden pointer-events-none select-none"
+                style={{ zIndex: 35 }}
+            >
 
                 {/* زاوية أعلى اليسار: ثلج متراكم + أنياب جليد */}
                 <svg className="fixed top-0 left-0 w-36 h-28 sm:w-52 sm:h-36" viewBox="0 0 200 130" fill="none">
