@@ -19,6 +19,7 @@ import { LoungeQrAlerts, RoomQrGalleryButton } from '@/components/LoungeQrAlerts
 import { Button } from '@/components/ui/Button';
 import { SarhIcon } from '@/components/ui/Logo';
 import SubscriptionModal from '@/components/SubscriptionModal';
+import Winter2027Overlay, { isWinter2027Active } from '@/components/Winter2027Overlay';
 import {
     clearFailedOps,
     getCurrentTenantKey,
@@ -1655,7 +1656,8 @@ export default function LoungePosPage() {
     const shiftDiff = actualCashNum - expectedCashNum;
 
     return (
-        <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none" dir="rtl">
+        <div className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none relative ${isWinter2027Active() ? 'winter-2027-active' : ''}`} dir="rtl">
+            <Winter2027Overlay />
 
             {/* شاشة بدء الوردية الإلزامية */}
             {!activeShift && !loading && !isBlocked && !showAdminPinModal && !showAdminModal && (
