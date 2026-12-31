@@ -29,9 +29,14 @@ export function isWinter2027Active(): boolean {
     return Date.now() <= WINTER_2027_EXPIRES_AT;
 }
 
-export default function Winter2027Overlay() {
+export default function Winter2027Overlay({ variant = 'dark' }: { variant?: 'dark' | 'light' }) {
     const active = useMemo(() => isWinter2027Active(), []);
     if (!active) return null;
+
+    const isLight = variant === 'light';
+    const flakeColor = isLight ? '#7dd3fc' : '#e0f2fe';
+    const watermarkClass = isLight ? 'text-sky-600' : 'text-sky-200';
+    const flakesToRender = isLight ? SNOWFLAKES.slice(0, 14) : SNOWFLAKES;
 
     return (
         <>
@@ -44,7 +49,6 @@ export default function Winter2027Overlay() {
                     position: fixed;
                     top: -10px;
                     border-radius: 9999px;
-                    background: #e0f2fe;
                     pointer-events: none;
                     will-change: transform;
                     animation-name: sarhWinterFall;
@@ -52,8 +56,8 @@ export default function Winter2027Overlay() {
                     animation-iteration-count: infinite;
                 }
                 .winter-2027-active .rounded-2xl {
-                    border-top-color: rgba(186, 230, 253, 0.32);
-                    box-shadow: inset 0 2px 6px rgba(186, 230, 253, 0.08);
+                    border-top-color: ${isLight ? 'rgba(186, 230, 253, 0.85)' : 'rgba(186, 230, 253, 0.32)'};
+                    box-shadow: inset 0 2px 6px ${isLight ? 'rgba(186, 230, 253, 0.35)' : 'rgba(186, 230, 253, 0.08)'};
                 }
             `}</style>
             <div
@@ -62,12 +66,12 @@ export default function Winter2027Overlay() {
                 style={{ zIndex: 0 }}
             >
                 <div
-                    className="absolute inset-0 flex items-center justify-center font-black tracking-widest text-sky-200"
-                    style={{ fontSize: 'clamp(7rem, 22vw, 18rem)', opacity: 0.045 }}
+                    className={`absolute inset-0 flex items-center justify-center font-black tracking-widest ${watermarkClass}`}
+                    style={{ fontSize: 'clamp(7rem, 22vw, 18rem)', opacity: isLight ? 0.05 : 0.045 }}
                 >
                     2027
                 </div>
-                {SNOWFLAKES.map((f, idx) => (
+                {flakesToRender.map((f, idx) => (
                     <span
                         key={idx}
                         className="sarh-winter-flake"
@@ -75,7 +79,8 @@ export default function Winter2027Overlay() {
                             left: f.left,
                             width: `${f.size}px`,
                             height: `${f.size}px`,
-                            opacity: f.opacity,
+                            background: flakeColor,
+                            opacity: isLight ? Math.min(f.opacity + 0.14, 0.4) : f.opacity,
                             animationDuration: `${f.duration}s`,
                             animationDelay: `${f.delay}s`
                         }}
