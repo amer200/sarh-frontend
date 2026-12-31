@@ -34,7 +34,7 @@ import {
 } from '@/lib/aswanPlaces';
 import { playGoSfx, triggerMiniConfetti } from '@/lib/sarhGoFeedback';
 import { trackGoEvent } from '@/lib/sarhAnalytics';
-import Winter2027Overlay, { isWinter2027Active } from '@/components/Winter2027Overlay';
+import Winter2027Overlay from '@/components/Winter2027Overlay';
 
 const API_BASE = '/api/v1';
 const CUSTOMER_TOKEN_KEY = 'sarh_rider_customer_token';
@@ -1257,7 +1257,7 @@ export default function SarhRidersOrderPage() {
     };
 
     return (
-        <div dir="rtl" className={`min-h-screen bg-[#FAF8F5] text-slate-900 pb-28 relative ${isWinter2027Active() ? 'winter-2027-active' : ''}`}>
+        <div dir="rtl" className="min-h-screen bg-[#FAF8F5] text-slate-900 pb-28 relative">
             <Winter2027Overlay variant="light" />
             {/* Compact Top Header (hidden on Home where the big warm hero header is shown) */}
             {activeTab !== 'home' && (
