@@ -236,7 +236,16 @@ export default function SarhRidersAdminPage() {
     );
     const [waBroadcastSending, setWaBroadcastSending] = useState(false);
     const [waBroadcastResult, setWaBroadcastResult] = useState<string | null>(null);
-    const [simDuration, setSimDuration] = useState<5 | 10 | 15>(5);
+    const [simDuration, setSimDuration] = useState<5 | 10 | 15 | 30>(5);
+    const [simMerchant, setSimMerchant] = useState('');
+    const [simPickup, setSimPickup] = useState('');
+    const [simDropoff, setSimDropoff] = useState('');
+    const [simServiceType, setSimServiceType] = useState<'errand' | 'restaurant' | 'ride'>('errand');
+    const [simFee, setSimFee] = useState('30');
+    const [simAmount, setSimAmount] = useState('0');
+    const [simDistance, setSimDistance] = useState('2.8');
+    const [simNotes, setSimNotes] = useState('');
+    const [simTargetRiderId, setSimTargetRiderId] = useState('');
     const [simBusy, setSimBusy] = useState(false);
     const [simResultMsg, setSimResultMsg] = useState<string | null>(null);
     const [simLogs, setSimLogs] = useState<Array<{
@@ -1270,7 +1279,7 @@ export default function SarhRidersAdminPage() {
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="font-bold text-sm text-indigo-300">⚡ إطلاق رحلة محاكاة للكباتن (معزولة عن الإحصائيات)</div>
                                     <div className="flex items-center gap-1.5">
-                                        {([5, 10, 15] as const).map((sec) => (
+                                        {([5, 10, 15, 30] as const).map((sec) => (
                                             <button
                                                 key={sec}
                                                 type="button"
@@ -1286,11 +1295,80 @@ export default function SarhRidersAdminPage() {
                                         ))}
                                     </div>
                                 </div>
+                                <div className="grid sm:grid-cols-3 gap-2">
+                                    <input
+                                        value={simMerchant}
+                                        onChange={(e) => setSimMerchant(e.target.value)}
+                                        placeholder="اسم المحل / الطلب (اختياري)"
+                                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                    />
+                                    <input
+                                        value={simPickup}
+                                        onChange={(e) => setSimPickup(e.target.value)}
+                                        placeholder="عنوان الاستلام (اختياري)"
+                                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                    />
+                                    <input
+                                        value={simDropoff}
+                                        onChange={(e) => setSimDropoff(e.target.value)}
+                                        placeholder="عنوان التسليم (اختياري)"
+                                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                    />
+                                    <select
+                                        value={simServiceType}
+                                        onChange={(e) => setSimServiceType(e.target.value as 'errand' | 'restaurant' | 'ride')}
+                                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                    >
+                                        <option value="errand">طلب خاص</option>
+                                        <option value="restaurant">مطعم</option>
+                                        <option value="ride">مشوار</option>
+                                    </select>
+                                    <input
+                                        type="number"
+                                        value={simFee}
+                                        onChange={(e) => setSimFee(e.target.value)}
+                                        placeholder="أجر التوصيل (30 ج.م)"
+                                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                    />
+                                    <input
+                                        type="number"
+                                        value={simAmount}
+                                        onChange={(e) => setSimAmount(e.target.value)}
+                                        placeholder="قيمة الأوردر (0 ج.م)"
+                                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                    />
+                                    <input
+                                        type="number"
+                                        step="0.1"
+                                        value={simDistance}
+                                        onChange={(e) => setSimDistance(e.target.value)}
+                                        placeholder="المسافة كم (2.8)"
+                                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                    />
+                                    <input
+                                        value={simNotes}
+                                        onChange={(e) => setSimNotes(e.target.value)}
+                                        placeholder="ملاحظات للطلب (اختياري)"
+                                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                    />
+                                    <select
+                                        value={simTargetRiderId}
+                                        onChange={(e) => setSimTargetRiderId(e.target.value)}
+                                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                    >
+                                        <option value="">🎯 كل الكباتن المتاحين</option>
+                                        {riders.map((r) => (
+                                            <option key={r._id} value={r._id}>
+                                                كابتن: {r.name} ({r.phone})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     {simResultMsg ? (
                                         <span className="text-[11px] text-emerald-400 font-bold">{simResultMsg}</span>
                                     ) : (
-                                        <span className="text-[11px] text-slate-400">ترن وتظهر للكباتن وتختفي تلقائياً مع تسجيل من فتح التطبيق وشافها</span>
+                                        <span className="text-[11px] text-slate-400">تظهر كرحلة حقيقية وعند القبول تكتب «تم القبول من كابتن آخر» مع تسجيل المشاهدات</span>
                                     )}
                                     <div className="flex items-center gap-2">
                                         <button
@@ -1314,7 +1392,18 @@ export default function SarhRidersAdminPage() {
                                                 try {
                                                     const res = await adminFetch('/simulated-order', {
                                                         method: 'POST',
-                                                        body: JSON.stringify({ durationSeconds: simDuration })
+                                                        body: JSON.stringify({
+                                                            durationSeconds: simDuration,
+                                                            merchantName: simMerchant,
+                                                            pickupAddress: simPickup,
+                                                            dropoffAddress: simDropoff,
+                                                            serviceType: simServiceType,
+                                                            deliveryFee: Number(simFee) || 30,
+                                                            orderAmount: Number(simAmount) || 0,
+                                                            distanceKm: Number(simDistance) || 2.8,
+                                                            notes: simNotes,
+                                                            targetRiderId: simTargetRiderId || undefined
+                                                        })
                                                     });
                                                     setSimResultMsg(res.message || 'تم الإطلاق ✅');
                                                     const logsRes = await adminFetch('/simulated-order-logs');
