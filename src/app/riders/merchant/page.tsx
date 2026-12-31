@@ -24,6 +24,8 @@ import AswanMapPicker, { type LatLng } from '@/components/AswanMapPicker';
 import {
     POPULAR_ASWAN_CHIPS,
     parseCoordsFromMapLink,
+    isShortGoogleMapsLink,
+    resolveShortMapLink,
     searchLocalAswanPlaces,
     type AswanPlace
 } from '@/lib/aswanPlaces';
@@ -828,6 +830,14 @@ export default function SarhGoMerchantPage() {
                                     } else {
                                         setRrDropoff(val);
                                         setRrSuggestions(searchLocalAswanPlaces(val));
+                                        if (isShortGoogleMapsLink(val)) {
+                                            resolveShortMapLink(val, API_BASE).then((resolved) => {
+                                                if (!resolved) return;
+                                                setRrDropoff(resolved.label);
+                                                setRrDropoffCoords({ lat: resolved.lat, lng: resolved.lng });
+                                                setRrSuggestions([]);
+                                            });
+                                        }
                                     }
                                 }}
                                 placeholder="🏁 عنوان العميل (اكتب المنطقة أو الصق رابط خريطة) *"
@@ -1613,6 +1623,14 @@ export default function SarhGoMerchantPage() {
                                     } else {
                                         setRrDropoff(val);
                                         setRrSuggestions(searchLocalAswanPlaces(val));
+                                        if (isShortGoogleMapsLink(val)) {
+                                            resolveShortMapLink(val, API_BASE).then((resolved) => {
+                                                if (!resolved) return;
+                                                setRrDropoff(resolved.label);
+                                                setRrDropoffCoords({ lat: resolved.lat, lng: resolved.lng });
+                                                setRrSuggestions([]);
+                                            });
+                                        }
                                     }
                                 }}
                                 placeholder="🏁 عنوان العميل (اكتب المنطقة أو الصق رابط خريطة) *"
@@ -2232,6 +2250,14 @@ export default function SarhGoMerchantPage() {
                                     } else {
                                         setRrDropoff(val);
                                         setRrSuggestions(searchLocalAswanPlaces(val));
+                                        if (isShortGoogleMapsLink(val)) {
+                                            resolveShortMapLink(val, API_BASE).then((resolved) => {
+                                                if (!resolved) return;
+                                                setRrDropoff(resolved.label);
+                                                setRrDropoffCoords({ lat: resolved.lat, lng: resolved.lng });
+                                                setRrSuggestions([]);
+                                            });
+                                        }
                                     }
                                 }}
                                 placeholder="🏁 عنوان العميل (اكتب المنطقة أو الصق رابط خريطة) *"
