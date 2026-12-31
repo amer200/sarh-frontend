@@ -263,36 +263,120 @@ export const searchLocalAswanPlaces = (query: string): AswanPlace[] => {
     }).slice(0, 6);
 };
 
-// Fast Photon Geocoder (replaces slow Nominatim, bounded to Greater Aswan)
-export const searchPhotonAswan = async (query: string): Promise<AswanPlace[]> => {
+// Detect short Google Maps share links (e.g. https://maps.app.goo.gl/xxxx)
+export const isShortGoogleMapsLink = (input: string): boolean => {
+    return /https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/[^\s]+/i.test(String(input || '').trim());
+};
+
+// Resolve short Google Maps links safely via backend SSRF-protected endpoint
+export const resolveShortMapLink = async (
+    input: string,
+    apiBase: string
+): Promise<{ lat: number; lng: number; label: string } | null> => {
+    const match = String(input || '').trim().match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/[^\s]+/i);
+    if (!match) return null;
+    try {
+        const res = await fetch(`${apiBase}/riders/public/resolve-map-link`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: match[0] })
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        const lat = Number(data?.lat);
+        const lng = Number(data?.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        const nearest = findNearestAswanPlace(lat, lng);
+        return {
+            lat,
+            lng,
+            label: nearest ? `قرب ${nearest.name}` : `موقع محدد (${lat.toFixed(4)}, ${lng.toFixed(4)})`
+        };
+    } catch {
+        return null;
+    }
+};
+
+// Free ArcGIS World Geocoder bounded to Greater Aswan (no API key or credit card required)
+export const searchArcGisAswan = async (query: string): Promise<AswanPlace[]> => {
     const q = query.trim();
-    if (q.length < 3) return [];
+    if (q.length < 2) return [];
     try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 2500);
-        const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=24.0889&lon=32.8998&bbox=32.70,23.90,33.10,24.48&limit=5`;
+        const timer = setTimeout(() => controller.abort(), 2800);
+        const url = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&SingleLine=${encodeURIComponent(q)}&searchExtent=32.70,23.95,33.05,24.45&countryCode=EGY&langCode=ar&maxLocations=6`;
         const res = await fetch(url, { signal: controller.signal });
         clearTimeout(timer);
         if (!res.ok) return [];
         const data = await res.json();
-        const features = Array.isArray(data?.features) ? data.features : [];
-        return features
-            .map((f: { properties?: { name?: string; street?: string; district?: string }; geometry?: { coordinates?: [number, number] } }) => {
-                const coords = f.geometry?.coordinates;
-                if (!coords || coords.length < 2) return null;
-                const label = [f.properties?.name, f.properties?.street, f.properties?.district]
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .join(' - ');
-                if (!label) return null;
+        const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
+        return candidates
+            .map((c: { address?: string; location?: { x?: number; y?: number } }) => {
+                const lat = Number(c?.location?.y);
+                const lng = Number(c?.location?.x);
+                const label = String(c?.address || '').trim();
+                if (!label || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+                if (lat < 23.8 || lat > 24.6 || lng < 32.6 || lng > 33.2) return null;
                 return {
                     name: label,
-                    lat: Math.round(Number(coords[1]) * 100000) / 100000,
-                    lng: Math.round(Number(coords[0]) * 100000) / 100000
+                    lat: Math.round(lat * 100000) / 100000,
+                    lng: Math.round(lng * 100000) / 100000
                 };
             })
             .filter(Boolean) as AswanPlace[];
     } catch {
         return [];
     }
+};
+
+// Parallel Geocoder: ArcGIS (Arabic Aswan POIs) + Photon, deduplicated & bounded to Greater Aswan
+export const searchPhotonAswan = async (query: string): Promise<AswanPlace[]> => {
+    const q = query.trim();
+    if (q.length < 3) return [];
+
+    const runPhoton = async (): Promise<AswanPlace[]> => {
+        try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 2500);
+            const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=24.0889&lon=32.8998&bbox=32.70,23.90,33.10,24.48&limit=5`;
+            const res = await fetch(url, { signal: controller.signal });
+            clearTimeout(timer);
+            if (!res.ok) return [];
+            const data = await res.json();
+            const features = Array.isArray(data?.features) ? data.features : [];
+            return features
+                .map((f: { properties?: { name?: string; street?: string; district?: string }; geometry?: { coordinates?: [number, number] } }) => {
+                    const coords = f.geometry?.coordinates;
+                    if (!coords || coords.length < 2) return null;
+                    const lat = Number(coords[1]);
+                    const lng = Number(coords[0]);
+                    if (lat < 23.8 || lat > 24.6 || lng < 32.6 || lng > 33.2) return null;
+                    const label = [f.properties?.name, f.properties?.street, f.properties?.district]
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .join(' - ');
+                    if (!label) return null;
+                    return {
+                        name: label,
+                        lat: Math.round(lat * 100000) / 100000,
+                        lng: Math.round(lng * 100000) / 100000
+                    };
+                })
+                .filter(Boolean) as AswanPlace[];
+        } catch {
+            return [];
+        }
+    };
+
+    const [arcgis, photon] = await Promise.all([searchArcGisAswan(q), runPhoton()]);
+    const merged: AswanPlace[] = [];
+    const seen = new Set<string>();
+    for (const item of [...arcgis, ...photon]) {
+        const key = `${normalizeArabic(item.name).slice(0, 20)}_${item.lat.toFixed(3)}_${item.lng.toFixed(3)}`;
+        if (!seen.has(key)) {
+            seen.add(key);
+            merged.push(item);
+        }
+    }
+    return merged.slice(0, 6);
 };

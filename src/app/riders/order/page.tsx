@@ -25,6 +25,8 @@ import AswanMapPicker, { type LatLng } from '@/components/AswanMapPicker';
 import {
     POPULAR_ASWAN_CHIPS,
     parseCoordsFromMapLink,
+    isShortGoogleMapsLink,
+    resolveShortMapLink,
     searchLocalAswanPlaces,
     searchPhotonAswan,
     setDynamicApprovedPlaces,
@@ -382,6 +384,18 @@ export default function SarhRidersOrderPage() {
             setPickupSuggestions([]);
             return;
         }
+        if (isShortGoogleMapsLink(pickupAddress)) {
+            let cancelled = false;
+            resolveShortMapLink(pickupAddress, API_BASE).then((resolved) => {
+                if (cancelled || !resolved) return;
+                suppressPickupSuggestRef.current = true;
+                setPickupAddress(resolved.label);
+                setPickupCoords({ lat: resolved.lat, lng: resolved.lng });
+                setActiveMapPin('dropoff');
+                setPickupSuggestions([]);
+            });
+            return () => { cancelled = true; };
+        }
         const local = searchLocalAswanPlaces(pickupAddress);
         setPickupSuggestions(local);
         if (pickupAddress.trim().length < 3 || local.length >= 3) return;
@@ -407,6 +421,17 @@ export default function SarhRidersOrderPage() {
             setDropoffCoords({ lat: parsedLink.lat, lng: parsedLink.lng });
             setDropoffSuggestions([]);
             return;
+        }
+        if (isShortGoogleMapsLink(dropoffAddress)) {
+            let cancelled = false;
+            resolveShortMapLink(dropoffAddress, API_BASE).then((resolved) => {
+                if (cancelled || !resolved) return;
+                suppressDropoffSuggestRef.current = true;
+                setDropoffAddress(resolved.label);
+                setDropoffCoords({ lat: resolved.lat, lng: resolved.lng });
+                setDropoffSuggestions([]);
+            });
+            return () => { cancelled = true; };
         }
         const local = searchLocalAswanPlaces(dropoffAddress);
         setDropoffSuggestions(local);
