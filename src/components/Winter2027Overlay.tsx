@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 
 const WINTER_2027_EXPIRES_AT = new Date('2027-01-05T23:59:59+02:00').getTime();
 
@@ -30,12 +30,19 @@ const CARD_SNOW_SVG_DARK =
 const CARD_SNOW_SVG_LIGHT =
     "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 16' preserveAspectRatio='none'%3E%3Cpath d='M0,0 L240,0 L240,7 C228,11 222,4 212,9 C202,14 196,5 184,8 C172,11 168,15 162,7 C154,12 142,5 130,9 C118,13 112,6 100,10 C88,14 82,4 70,8 C58,12 50,15 44,7 C34,11 22,5 12,9 C6,11 2,8 0,7 Z' fill='%237dd3fc' fill-opacity='0.78'/%3E%3Cpath d='M0,0 L240,0 L240,4 C220,7 200,3 180,6 C160,9 140,3 120,6 C100,9 80,3 60,6 C40,9 20,3 0,5 Z' fill='%23bae6fd' fill-opacity='0.92'/%3E%3C/svg%3E\")";
 
-export function isWinter2027Active(): boolean {
-    return Date.now() <= WINTER_2027_EXPIRES_AT;
-}
-
 export default function Winter2027Overlay({ variant = 'dark' }: { variant?: 'dark' | 'light' }) {
-    const active = useMemo(() => isWinter2027Active(), []);
+    const [active, setActive] = useState(false);
+
+    useEffect(() => {
+        const isActive = Date.now() <= WINTER_2027_EXPIRES_AT;
+        setActive(isActive);
+        if (!isActive) return;
+        document.body.classList.add('winter-2027-active');
+        return () => {
+            document.body.classList.remove('winter-2027-active');
+        };
+    }, []);
+
     if (!active) return null;
 
     const isLight = variant === 'light';

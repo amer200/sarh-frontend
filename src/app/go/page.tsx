@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
 import GoPageTracker from '@/components/GoPageTracker';
-import Winter2027Overlay, { isWinter2027Active } from '@/components/Winter2027Overlay';
+import Winter2027Overlay from '@/components/Winter2027Overlay';
 
 export const metadata: Metadata = {
     title: 'صَرْح جو — SARH Go | توصيل طلبات ومشاوير سريعة في أسوان',
@@ -51,7 +51,7 @@ const CAPTAIN_APK_URL = 'https://github.com/amer200/sarh-frontend/releases/downl
 
 export default function SarhGoLandingPage() {
     return (
-        <div dir="rtl" className={`min-h-screen bg-[#060B14] text-white selection:bg-amber-500/30 relative ${isWinter2027Active() ? 'winter-2027-active' : ''}`}>
+        <div dir="rtl" className="min-h-screen bg-[#060B14] text-white selection:bg-amber-500/30 relative">
             <Winter2027Overlay variant="dark" />
             <GoPageTracker page="/go" />
             {/* Header */}
