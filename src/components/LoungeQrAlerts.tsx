@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
-import { BellRing, Check, X, Volume2, VolumeX, QrCode, Printer } from 'lucide-react';
+import { BellRing, Check, X, Volume2, VolumeX, QrCode, Printer, Copy } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import api from '@/lib/api';
 
@@ -159,29 +159,90 @@ export function LoungeQrAlerts({ onAccepted }: { onAccepted?: () => void }) {
     );
 }
 
+function resolveTenantSubdomain(): string {
+    if (typeof window === 'undefined') return '';
+    try {
+        const impSub = sessionStorage.getItem('sarh_impersonate_subdomain')?.trim();
+        if (impSub) return impSub;
+
+        const storedSub = localStorage.getItem('sarh_tenant_subdomain')?.trim();
+        if (storedSub) return storedSub;
+
+        const rawUser = localStorage.getItem('sarh_user');
+        if (rawUser) {
+            const parsed = JSON.parse(rawUser);
+            const fallbackSub = String(
+                parsed?.tenantId?.subdomain ||
+                parsed?.tenant?.subdomain ||
+                parsed?.subdomain ||
+                ''
+            ).trim();
+            if (fallbackSub) {
+                localStorage.setItem('sarh_tenant_subdomain', fallbackSub);
+                return fallbackSub;
+            }
+        }
+    } catch {
+        // ignore storage/JSON parse errors
+    }
+    return '';
+}
+
 export function RoomQrGalleryButton({ rooms }: { rooms: Array<{ _id: string; name: string; qrToken?: string }> }) {
     const [open, setOpen] = useState(false);
     const [tokens, setTokens] = useState<Record<string, string>>({});
     const [subdomain, setSubdomain] = useState('');
+    const [loadingTokens, setLoadingTokens] = useState(false);
+    const [copiedId, setCopiedId] = useState<string | null>(null);
 
     const handleOpen = async () => {
         setOpen(true);
-        const sub = localStorage.getItem('sarh_tenant_subdomain') || '';
+        const sub = resolveTenantSubdomain();
         setSubdomain(sub);
+        setLoadingTokens(true);
+
         const map: Record<string, string> = {};
+        const missingRooms: Array<{ _id: string; name: string; qrToken?: string }> = [];
         for (const r of rooms) {
             if (r.qrToken) {
                 map[r._id] = r.qrToken;
             } else {
-                try {
-                    const res = await api.post(`/lounge/rooms/${r._id}/qr-token`);
-                    if (res.data?.data?.qrToken) map[r._id] = res.data.data.qrToken;
-                } catch {
-                    // ignore
-                }
+                missingRooms.push(r);
             }
         }
-        setTokens(map);
+        if (Object.keys(map).length > 0) {
+            setTokens((prev) => ({ ...prev, ...map }));
+        }
+
+        if (missingRooms.length > 0) {
+            await Promise.all(
+                missingRooms.map(async (r) => {
+                    try {
+                        const res = await api.post(`/lounge/rooms/${r._id}/qr-token`);
+                        if (res.data?.data?.qrToken) {
+                            map[r._id] = res.data.data.qrToken;
+                        }
+                    } catch {
+                        // ignore individual failure
+                    }
+                })
+            );
+            setTokens((prev) => ({ ...prev, ...map }));
+        }
+
+        setLoadingTokens(false);
+    };
+
+    const handleCopyUrl = async (roomId: string, url: string) => {
+        try {
+            await navigator.clipboard?.writeText(url);
+            setCopiedId(roomId);
+            setTimeout(() => {
+                setCopiedId((prev) => (prev === roomId ? null : prev));
+            }, 2000);
+        } catch {
+            // ignore clipboard errors
+        }
     };
 
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -221,23 +282,46 @@ export function RoomQrGalleryButton({ rooms }: { rooms: Array<{ _id: string; nam
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                            {rooms.map((r) => {
-                                const tok = tokens[r._id] || r.qrToken;
-                                const url = tok && subdomain ? `${origin}/qr/${subdomain}/${tok}` : '';
-                                return (
-                                    <div key={r._id} className="bg-white text-slate-950 rounded-2xl p-4 flex flex-col items-center gap-2 text-center">
-                                        <div className="font-black text-sm">{r.name}</div>
-                                        {url ? (
-                                            <QRCodeCanvas value={url} size={140} />
-                                        ) : (
-                                            <div className="h-[140px] flex items-center text-xs text-slate-500">جاري التوليد...</div>
-                                        )}
-                                        <div className="text-[10px] text-slate-600 font-bold">امسح الكود للطلب أو نداء الكاشير</div>
-                                    </div>
-                                );
-                            })}
-                        </div>
+                        {rooms.length === 0 ? (
+                            <div className="py-10 text-center text-xs text-slate-400">
+                                لا توجد غرف أو ترابيزات مضافة بعد — أضف غرفك من لوحة المدير أولاً لتوليد أكواد الـ QR.
+                            </div>
+                        ) : !subdomain ? (
+                            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs text-center">
+                                تعذر تحديد معرّف الصالة تلقائياً — يرجى تسجيل الخروج وإعادة الدخول لتحديث بيانات الصالة.
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                                {rooms.map((r) => {
+                                    const tok = tokens[r._id] || r.qrToken;
+                                    const url = tok && subdomain ? `${origin}/qr/${subdomain}/${tok}` : '';
+                                    const isCopied = copiedId === r._id;
+                                    return (
+                                        <div key={r._id} className="bg-white text-slate-950 rounded-2xl p-4 flex flex-col items-center gap-2 text-center">
+                                            <div className="font-black text-sm">{r.name}</div>
+                                            {url ? (
+                                                <QRCodeCanvas value={url} size={140} />
+                                            ) : (
+                                                <div className="h-[140px] flex items-center text-xs text-slate-500">
+                                                    {loadingTokens ? 'جاري التوليد...' : 'تعذر التوليد — أعد المحاولة'}
+                                                </div>
+                                            )}
+                                            <div className="text-[10px] text-slate-600 font-bold">امسح الكود للطلب أو نداء الكاشير</div>
+                                            {url && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleCopyUrl(r._id, url)}
+                                                    className="no-print mt-0.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-bold transition"
+                                                >
+                                                    {isCopied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                                                    {isCopied ? 'تم النسخ' : 'نسخ الرابط'}
+                                                </button>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
