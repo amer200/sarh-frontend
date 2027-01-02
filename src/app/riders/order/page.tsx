@@ -199,7 +199,7 @@ export default function SarhRidersOrderPage() {
         ratingAvg?: number;
         ratingCount?: number;
         isOpen: boolean;
-        menu: Array<{ name: string; price: number; category: string; isAvailable: boolean }>;
+        menu: Array<{ name: string; price: number; category: string; description?: string; imageUrl?: string; isAvailable: boolean }>;
     }>>([]);
     const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>(null);
     const [menuSearch, setMenuSearch] = useState('');
@@ -1521,7 +1521,7 @@ export default function SarhRidersOrderPage() {
                                         const q = normAr(menuSearch);
                                         const filtered = availItems.filter((it) => {
                                             const catMatch = menuCategory === 'الكل' || (it.category || 'عام') === menuCategory;
-                                            const qMatch = !q || normAr(it.name).includes(q) || normAr(it.category || '').includes(q);
+                                            const qMatch = !q || normAr(it.name).includes(q) || normAr(it.category || '').includes(q) || normAr(it.description || '').includes(q);
                                             return catMatch && qMatch;
                                         });
                                         const grouped = filtered.reduce<Record<string, typeof filtered>>((acc, it) => {
@@ -1602,9 +1602,26 @@ export default function SarhRidersOrderPage() {
                                                                                 qty > 0 ? 'border-emerald-500/60 bg-emerald-500/5' : 'border-slate-200'
                                                                             }`}
                                                                         >
-                                                                            <div className="min-w-0 pl-2">
-                                                                                <div className="font-bold text-slate-900 leading-snug">{it.name}</div>
-                                                                                <div className="text-emerald-600 font-black mt-0.5">{it.price} ج.م</div>
+                                                                            <div className="flex items-start gap-2.5 min-w-0 pl-2">
+                                                                                {it.imageUrl ? (
+                                                                                    <img
+                                                                                        src={it.imageUrl}
+                                                                                        alt={it.name}
+                                                                                        loading="lazy"
+                                                                                        className="w-14 h-14 rounded-xl object-cover shrink-0 border border-slate-200 bg-white"
+                                                                                    />
+                                                                                ) : (
+                                                                                    <div className="w-11 h-11 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-lg shrink-0">
+                                                                                        {getCategoryEmoji(it.category || catName)}
+                                                                                    </div>
+                                                                                )}
+                                                                                <div className="min-w-0">
+                                                                                    <div className="font-bold text-slate-900 leading-snug break-words">{it.name}</div>
+                                                                                    {it.description && (
+                                                                                        <div className="text-[11px] text-slate-500 leading-snug mt-0.5 break-words">{it.description}</div>
+                                                                                    )}
+                                                                                    <div className="text-emerald-600 font-black mt-1">{it.price} ج.م</div>
+                                                                                </div>
                                                                             </div>
                                                                             <div className="flex items-center gap-2 shrink-0">
                                                                                 {qty > 0 && (
