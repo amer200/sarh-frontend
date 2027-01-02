@@ -1931,7 +1931,7 @@ export default function SarhRidersAdminPage() {
                     <div className="w-full max-w-lg rounded-2xl bg-slate-900 border border-emerald-500/40 p-5 space-y-3">
                         <h3 className="text-sm font-black text-emerald-300">📋 استيراد منيو جماعي — «{bulkMenuModal.name}»</h3>
                         <p className="text-[11px] text-slate-400">
-                            الصق مصفوفة JSON للأصناف (مثال: <code>[{`{"name":"وافل نوتيلا","price":80,"category":"وافل"}`}]</code>) واضغط حفظ:
+                            الصق مصفوفة JSON للأصناف (مثال: <code>[{`{"name":"بيتزا مارجريتا","price":170,"category":"بيتزا","description":"صوص طماطم وريحان وموزاريلا","imageUrl":"https://..."}`}]</code>) واضغط حفظ:
                         </p>
                         <textarea
                             rows={10}

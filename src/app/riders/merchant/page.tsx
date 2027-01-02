@@ -37,6 +37,8 @@ interface MenuItem {
     name: string;
     price: number;
     category: string;
+    description?: string;
+    imageUrl?: string;
     isAvailable: boolean;
 }
 
@@ -101,6 +103,8 @@ export default function SarhGoMerchantPage() {
     const [itemName, setItemName] = useState('');
     const [itemPrice, setItemPrice] = useState('');
     const [itemCategory, setItemCategory] = useState('رئيسي');
+    const [itemDescription, setItemDescription] = useState('');
+    const [itemImageUrl, setItemImageUrl] = useState('');
     const [menuSearch, setMenuSearch] = useState('');
     const [menuCategoryFilter, setMenuCategoryFilter] = useState('الكل');
     const [instapayInput, setInstapayInput] = useState('');
@@ -466,7 +470,14 @@ export default function SarhGoMerchantPage() {
         if (!merchant || !itemName.trim()) return;
         const nextMenu = [
             ...(merchant.menu || []),
-            { name: itemName.trim(), price: Number(itemPrice) || 0, category: itemCategory || 'عام', isAvailable: true }
+            {
+                name: itemName.trim(),
+                price: Number(itemPrice) || 0,
+                category: itemCategory || 'عام',
+                description: itemDescription.trim(),
+                imageUrl: itemImageUrl.trim(),
+                isAvailable: true
+            }
         ];
         try {
             playGoSfx('success');
@@ -1854,6 +1865,8 @@ export default function SarhGoMerchantPage() {
                                 <input required type="number" min="0" value={itemPrice} onChange={(e) => setItemPrice(e.target.value)} placeholder="السعر (ج.م) *" className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
                             </div>
                             <input value={itemCategory} onChange={(e) => setItemCategory(e.target.value)} placeholder="القسم (مثال: ساندوتشات / مشروبات)" className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+                            <input value={itemDescription} onChange={(e) => setItemDescription(e.target.value)} placeholder="وصف المكونات (اختياري)" className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+                            <input value={itemImageUrl} onChange={(e) => setItemImageUrl(e.target.value)} placeholder="رابط صورة الصنف (اختياري https://...)" dir="ltr" className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
                             <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-1">
                                 <Plus className="w-4 h-4" /> إضافة للمنيو
                             </button>
@@ -1924,12 +1937,20 @@ export default function SarhGoMerchantPage() {
                                                         avail ? 'border-slate-200' : 'border-red-500/30 opacity-70'
                                                     }`}
                                                 >
-                                                    <div className="min-w-0">
-                                                        <div className={`font-bold text-sm leading-snug break-words ${avail ? 'text-slate-900' : 'line-through text-slate-500'}`}>
-                                                            {m.name}
-                                                        </div>
-                                                        <div className="text-[11px] text-slate-500">
-                                                            {m.category} • <span className="text-emerald-600 font-bold">{m.price} ج.م</span>
+                                                    <div className="flex items-start gap-2.5 min-w-0">
+                                                        {m.imageUrl && (
+                                                            <img src={m.imageUrl} alt={m.name} loading="lazy" className="w-11 h-11 rounded-lg object-cover shrink-0 border border-slate-200" />
+                                                        )}
+                                                        <div className="min-w-0">
+                                                            <div className={`font-bold text-sm leading-snug break-words ${avail ? 'text-slate-900' : 'line-through text-slate-500'}`}>
+                                                                {m.name}
+                                                            </div>
+                                                            {m.description && (
+                                                                <div className="text-[11px] text-slate-500 leading-snug mt-0.5 break-words">{m.description}</div>
+                                                            )}
+                                                            <div className="text-[11px] text-slate-500 mt-0.5">
+                                                                {m.category} • <span className="text-emerald-600 font-bold">{m.price} ج.م</span>
+                                                            </div>
                                                         </div>
                                                     </div>
                                                     <div className="flex items-center gap-2 shrink-0">
