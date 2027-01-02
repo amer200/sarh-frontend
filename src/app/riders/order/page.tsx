@@ -205,6 +205,7 @@ export default function SarhRidersOrderPage() {
     const [menuSearch, setMenuSearch] = useState('');
     const [menuCategory, setMenuCategory] = useState('الكل');
     const [freeOnlineRiders, setFreeOnlineRiders] = useState<number | null>(null);
+    const [inOperatingWindow, setInOperatingWindow] = useState<boolean>(true);
     const [cart, setCart] = useState<Record<string, { name: string; price: number; qty: number }>>({});
     const [freeTextOrder, setFreeTextOrder] = useState('');
     const [merchantDropoff, setMerchantDropoff] = useState('');
@@ -764,6 +765,7 @@ export default function SarhRidersOrderPage() {
             .then((d) => {
                 setMerchants(d.merchants || []);
                 if (typeof d.freeOnlineRiders === 'number') setFreeOnlineRiders(d.freeOnlineRiders);
+                if (typeof d.inOperatingWindow === 'boolean') setInOperatingWindow(d.inOperatingWindow);
             })
             .catch(() => {});
     }, [activeTab, customerFetch, merchants.length]);
@@ -905,7 +907,10 @@ export default function SarhRidersOrderPage() {
         setBusyOrderId(orderId);
         setErrorMsg(null);
         try {
-            await customerFetch(`/customer/orders/${orderId}/cancel`, { method: 'PATCH' });
+            await customerFetch(`/customer/orders/${orderId}/cancel`, {
+                method: 'POST',
+                body: JSON.stringify({})
+            });
             setSuccessMsg('تم إلغاء الطلب بنجاح');
             if (token) await loadCustomerData(token);
         } catch (err: unknown) {
@@ -1768,10 +1773,10 @@ export default function SarhRidersOrderPage() {
 
                                     <button
                                         type="submit"
-                                        disabled={submitting || freeOnlineRiders === 0}
+                                        disabled={submitting || (freeOnlineRiders === 0 && !inOperatingWindow)}
                                         className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-sm"
                                     >
-                                        {freeOnlineRiders === 0
+                                        {freeOnlineRiders === 0 && !inOperatingWindow
                                             ? 'كل الكباتن في مشاوير حالياً'
                                             : submitting
                                                 ? 'جاري الإرسال...'
@@ -2707,7 +2712,7 @@ export default function SarhRidersOrderPage() {
                                         {filteredMenu.map((it, idx) => (
                                             <div key={idx} className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
                                                 <div className="min-w-0 pl-2">
-                                                    <div className="font-bold text-slate-900 truncate">{it.name}</div>
+                                                    <div className="font-bold text-slate-900 leading-snug break-words">{it.name}</div>
                                                     <div className="text-[11px] text-emerald-700 font-bold">{it.price} ج.م</div>
                                                 </div>
                                                 <button

@@ -1925,7 +1925,7 @@ export default function SarhGoMerchantPage() {
                                                     }`}
                                                 >
                                                     <div className="min-w-0">
-                                                        <div className={`font-bold text-sm truncate ${avail ? 'text-white' : 'line-through text-slate-500'}`}>
+                                                        <div className={`font-bold text-sm leading-snug break-words ${avail ? 'text-slate-900' : 'line-through text-slate-500'}`}>
                                                             {m.name}
                                                         </div>
                                                         <div className="text-[11px] text-slate-500">
