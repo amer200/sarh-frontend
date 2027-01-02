@@ -66,6 +66,7 @@ interface RiderProfile {
     vehicleType: string;
     status: 'pending_approval' | 'active' | 'suspended';
     isOnline: boolean;
+    availabilityCheckSentAt?: string | null;
     completedOrdersCount?: number;
     docsStatus?: 'missing' | 'submitted' | 'approved' | 'rejected';
     docsDeadlineAt?: string | null;
@@ -648,6 +649,20 @@ export default function SarhRidersAppPage() {
         }
     };
 
+    const handleAvailabilityResponse = async (available: boolean) => {
+        if (!rider) return;
+        try {
+            const data = await riderFetch('/me/availability-check', {
+                method: 'POST',
+                body: JSON.stringify({ available })
+            });
+            setRider(data.rider);
+            setSuccessMsg(available ? 'تم تأكيد توفرك لـ 6 ساعات إضافية ✅' : 'تم إغلاق حالة المتاح — هنفكرك بعد 8 ساعات 🔴');
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'تعذر تسجيل الرد');
+        }
+    };
+
     const handleClaimOrder = async (orderId: string) => {
         setBusyOrderId(orderId);
         setErrorMsg(null);
@@ -988,6 +1003,29 @@ export default function SarhRidersAppPage() {
                     </button>
                 </div>
             </header>
+
+            {rider.isOnline && rider.availabilityCheckSentAt && (
+                <div className="mx-4 mt-3 p-4 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-100 space-y-3">
+                    <div className="text-sm font-black text-amber-300">🛵 بقالك 6 ساعات متاح — لسه متاح في الشارع؟</div>
+                    <p className="text-xs text-slate-300">أكد تواجدك عشان تفضل تستلم أوردرات، أو اقفل متاح وهنفكرك تاني بعد 8 ساعات.</p>
+                    <div className="flex gap-2">
+                        <button
+                            type="button"
+                            onClick={() => handleAvailabilityResponse(true)}
+                            className="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs"
+                        >
+                            ✅ أيوه متاح
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleAvailabilityResponse(false)}
+                            className="flex-1 py-2.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-red-300 font-black text-xs"
+                        >
+                            🔴 لأ — اقفل متاح
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <main className="max-w-lg mx-auto p-4 space-y-4">
                 {errorMsg && (
